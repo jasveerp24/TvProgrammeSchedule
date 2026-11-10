@@ -1,4 +1,6 @@
-﻿namespace TvProgrammeSchedule.Tests;
+﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace TvProgrammeSchedule.Tests;
 
 [TestClass]
 public sealed class Test1
