@@ -2,8 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
+<<<<<<< HEAD
 using TvProgrammeSchedule.Core;
 using TvProgrammeSchedule.Core.Data;
+=======
+using TvProgrammeSchedulingSystem.Models;
+using TvProgrammeSchedulingSystem.Services;
+
+>>>>>>> origin/feature-preetish
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
@@ -11,6 +17,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
     // Task 23: Sign-out and consistent feedback.
     public partial class DashboardForm : Form
     {
+<<<<<<< HEAD
         private readonly SessionContext session;
         private readonly IChannelGuruData data;
         private readonly Panel pageHost = new Panel();
@@ -20,11 +27,24 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly List<Label> accountLabels = new List<Label>();
 
         public DashboardForm(SessionContext currentUser, IChannelGuruData repository)
+=======
+        private readonly AuthenticationService session;
+        private readonly Panel pageHost = new Panel();
+        private readonly List<Button> menuButtons = new List<Button>();
+        private readonly ToolStripStatusLabel statusText = new ToolStripStatusLabel("Ready");
+        private Panel brandPanel = null!;
+        private readonly List<Label> accountLabels = new List<Label>();
+
+        public DashboardForm(AuthenticationService currentUser)
+>>>>>>> origin/feature-preetish
         {
             InitializeComponent();
             Permissions.Require(Permissions.CanView(currentUser));
             session = currentUser;
+<<<<<<< HEAD
             data = repository;
+=======
+>>>>>>> origin/feature-preetish
             Text = "ChannelGuru - TV Programme Scheduler";
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(1330, 785);
@@ -34,7 +54,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             AutoScaleMode = AutoScaleMode.Dpi;
             BuildLayout();
             ShowPage("welcome"); // New entry screen. Home / Schedule opens the broadcast page.
+<<<<<<< HEAD
             FormClosed += delegate { session.SignOut(); };
+=======
+            FormClosed += delegate { session.Logout(); };
+>>>>>>> origin/feature-preetish
         }
 
         private void BuildLayout()
@@ -67,7 +91,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Label brand = Ui.Label("ChannelGuru", 13, true);
             brand.ForeColor = Color.White;
             brand.Location = new Point(69, 19);
+<<<<<<< HEAD
             Label tagline = Ui.Label(session.Role + " Dashboard", 9, false);
+=======
+            Label tagline = Ui.Label(session.CurrentUser!.Role + " Dashboard", 9, false);
+>>>>>>> origin/feature-preetish
             tagline.ForeColor = Color.FromArgb(163, 185, 215);
             tagline.Location = new Point(69, 47);
             brandPanel.Controls.Add(logo);
@@ -138,13 +166,21 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 BackColor = Color.FromArgb(40, 67, 102), Image = Ui.SmallIcon("user", "white", 22), SizeMode = PictureBoxSizeMode.CenterImage };
             Ui.RoundCorners(avatar, 19);
             footer.Controls.Add(avatar);
+<<<<<<< HEAD
             Label name = Ui.Label(session.DisplayName, 9, true);
+=======
+            Label name = Ui.Label(session.CurrentUser!.Username, 9, true);
+>>>>>>> origin/feature-preetish
             name.ForeColor = Color.White;
             name.Location = new Point(69, 22);
             name.MaximumSize = new Size(160, 0);
             footer.Controls.Add(name);
             accountLabels.Add(name);
+<<<<<<< HEAD
             Label roleText = Ui.Label(session.Role == UserRole.Admin ? "Administrator" : session.Role.ToString(), 9, false);
+=======
+            Label roleText = Ui.Label(session.CurrentUser!.Role == UserRole.Admin ? "Administrator" : session.CurrentUser!.Role.ToString(), 9, false);
+>>>>>>> origin/feature-preetish
             roleText.ForeColor = Color.FromArgb(163, 185, 215);
             roleText.Location = new Point(69, 44);
             footer.Controls.Add(roleText);
@@ -173,14 +209,22 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 SizeMode = PictureBoxSizeMode.CenterImage, Location = new Point(7, 12), Size = new Size(38, 38) };
             Ui.RoundCorners(topAvatar, 19);
             account.Controls.Add(topAvatar);
+<<<<<<< HEAD
             Label userName = Ui.Label(session.DisplayName, 9, true);
+=======
+            Label userName = Ui.Label(session.CurrentUser!.Username, 9, true);
+>>>>>>> origin/feature-preetish
             userName.AutoSize = false;
             userName.Location = new Point(54, 9);
             userName.Size = new Size(168, 23);
             userName.TextAlign = ContentAlignment.MiddleLeft;
             account.Controls.Add(userName);
             accountLabels.Add(userName);
+<<<<<<< HEAD
             Label role = Ui.Label(session.Role == UserRole.Admin ? "Administrator" : session.Role.ToString(), 9, false);
+=======
+            Label role = Ui.Label(session.CurrentUser!.Role == UserRole.Admin ? "Administrator" : session.CurrentUser!.Role.ToString(), 9, false);
+>>>>>>> origin/feature-preetish
             role.ForeColor = Ui.Muted;
             role.AutoSize = false;
             role.Location = new Point(54, 33);
@@ -209,7 +253,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             StatusStrip status = new StatusStrip { Dock = DockStyle.Fill, SizingGrip = false, BackColor = Color.White };
             status.Items.Add(statusText);
             status.Items.Add(new ToolStripStatusLabel { Spring = true });
+<<<<<<< HEAD
             status.Items.Add(new ToolStripStatusLabel("Role: " + session.Role));
+=======
+            status.Items.Add(new ToolStripStatusLabel("Role: " + session.CurrentUser!.Role));
+>>>>>>> origin/feature-preetish
             outer.Controls.Add(status, 0, 1);
         }
 
@@ -257,11 +305,19 @@ namespace TvProgrammeSchedule.WinForms.Forms
             switch (page)
             {
                 case "welcome": control = new WelcomePage(session, delegate { ShowPage("schedule"); }); break;
+<<<<<<< HEAD
                 case "schedule": control = new ScheduleForm(session, data); break;
                 case "programmes": control = new ProgrammeForm(session, data); break;
                 case "channels": control = new ChannelForm(session, data); break;
                 case "profile": control = new MyProfileForm(session, data, RefreshCurrentUser); break;
                 case "users": control = new AdminManagementForm(session, data); break;
+=======
+                case "schedule": control = new ModuleUnavailableForm(session, "Schedules"); break;
+                case "programmes": control = new ModuleUnavailableForm(session, "Programmes"); break;
+                case "channels": control = new ModuleUnavailableForm(session, "Channels"); break;
+                case "profile": control = new AccountForm(session); break;
+                case "users": control = new ModuleUnavailableForm(session, "User management"); break;
+>>>>>>> origin/feature-preetish
                 default: return;
             }
 
@@ -285,6 +341,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             statusText.Text = page == "welcome" ? "Welcome to ChannelGuru" : "Ready";
         }
 
+<<<<<<< HEAD
         private void RefreshCurrentUser()
         {
             // Show updated name in the header/sidebar after a successful profile edit.
@@ -298,6 +355,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             session.SignOut();
             Close();
             // Preview returns to role selector. Your teammate's LoginForm replaces it later.
+=======
+        private void Logout()
+        {
+            if (!Feedback.ConfirmLogout(this)) return;
+            session.Logout();
+            Close();
+            // Closing the modal dashboard returns to Preetish's login form.
+>>>>>>> origin/feature-preetish
         }
     }
 }

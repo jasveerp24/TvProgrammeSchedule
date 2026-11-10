@@ -1,7 +1,12 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+<<<<<<< HEAD
 using TvProgrammeSchedule.Core;
+=======
+using TvProgrammeSchedulingSystem.Models;
+using TvProgrammeSchedulingSystem.Services;
+>>>>>>> origin/feature-preetish
 using TvProgrammeSchedule.WinForms.Forms;
 
 namespace TvProgrammeSchedule.WinForms.Forms
@@ -9,8 +14,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
     // Entry page after login (Task 17). The broadcast schedule remains a separate page (Task 18).
     public class WelcomePage : Form
     {
+<<<<<<< HEAD
         public WelcomePage(SessionContext user, Action openSchedule)
         {
+=======
+        public WelcomePage(AuthenticationService authentication, Action openSchedule)
+        {
+            Permissions.Require(Permissions.CanView(authentication));
+            var user = authentication.CurrentUser!;
+>>>>>>> origin/feature-preetish
             BackColor = Ui.Background;
             AutoScroll = true;
             TableLayoutPanel layout = new TableLayoutPanel
@@ -45,11 +57,19 @@ namespace TvProgrammeSchedule.WinForms.Forms
             PictureBox picture = new PictureBox { Dock = DockStyle.Fill, Image = Ui.SmallIcon("tv", "blue", 30), SizeMode = PictureBoxSizeMode.CenterImage };
             iconBack.Controls.Add(picture);
             hero.Controls.Add(iconBack);
+<<<<<<< HEAD
             Label welcome = Ui.Label("Hello, " + user.DisplayName + "!", 17, true);
             welcome.Location = new Point(86, 25);
             hero.Controls.Add(welcome);
             Label about = Ui.Label("ChannelGuru helps you explore television programmes, channels and scheduled broadcasts.\n" +
                 "Browse the schedule, find a programme and view details in one place.", 10, false);
+=======
+            Label welcome = Ui.Label("Hello, " + user.Username + "!", 17, true);
+            welcome.Location = new Point(86, 25);
+            hero.Controls.Add(welcome);
+            Label about = Ui.Label("ChannelGuru helps you explore television programmes, channels and scheduled broadcasts.\n" +
+                "Programme, channel and schedule modules are awaiting SQL/custom-structure integration.", 10, false);
+>>>>>>> origin/feature-preetish
             about.ForeColor = Ui.Muted;
             about.Location = new Point(23, 87);
             about.MaximumSize = new Size(740, 0);
@@ -93,6 +113,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel permissions = Ui.Card();
             permissions.Dock = DockStyle.Fill;
             permissions.Margin = new Padding(10, 0, 0, 0);
+<<<<<<< HEAD
             Label allowedTitle = Ui.Label("What you can do", 12, true);
             allowedTitle.Location = new Point(17, 16);
             permissions.Controls.Add(allowedTitle);
@@ -101,6 +122,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 : user.Role == UserRole.Scheduler
                     ? "• Browse programmes, channels and broadcasts\n• Manage schedules through the scheduling module\n• Manage programme details (pending team confirmation)"
                     : "• Browse scheduled television broadcasts\n• Search and filter programmes and channels\n• View your own profile";
+=======
+            Label allowedTitle = Ui.Label("Role permissions", 12, true);
+            allowedTitle.Location = new Point(17, 16);
+            permissions.Controls.Add(allowedTitle);
+            string capability = user.Role == UserRole.Admin
+                ? "• View programmes, channels and broadcasts\n• Programme/channel/user management permissions\n• Scheduling permission (module pending)"
+                : user.Role == UserRole.Scheduler
+                    ? "• Browse programmes, channels and broadcasts\n• Scheduling permission (module pending)\n• Programme editing permission (module pending)"
+                    : "• Browse scheduled television broadcasts\n• Browse access (modules pending)\n• View your own profile";
+>>>>>>> origin/feature-preetish
             Label allowed = Ui.Label(capability, 10, false);
             allowed.Location = new Point(17, 57);
             allowed.MaximumSize = new Size(520, 0);

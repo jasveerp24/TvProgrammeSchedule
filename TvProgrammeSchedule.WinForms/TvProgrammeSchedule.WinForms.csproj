@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+<<<<<<< HEAD
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
@@ -11,5 +12,14 @@
   <ItemGroup>
     <ProjectReference Include="..\TvProgrammeSchedule.Core\TvProgrammeSchedule.Core.csproj" />
     <EmbeddedResource Include="Forms\*.png" />
+=======
+    <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+    <RootNamespace>TvProgrammeSchedule.WinForms</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../TvProgrammeSchedule.Core/TvProgrammeSchedule.Core.csproj" />
+    <EmbeddedResource Include="Forms/*.png" />
+>>>>>>> origin/feature-preetish
   </ItemGroup>
 </Project>

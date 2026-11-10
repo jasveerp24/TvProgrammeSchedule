@@ -19,7 +19,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             string message = error is UnauthorizedAccessException || error is ArgumentException
                 ? error.Message
                 : "Something went wrong. Please try again or contact an administrator.";
+<<<<<<< HEAD
             Debug.WriteLine(error.ToString());
+=======
+            Debug.WriteLine(error.GetType().Name);
+>>>>>>> origin/feature-preetish
             ShowNotice("Action not completed", message, true);
         }
 
