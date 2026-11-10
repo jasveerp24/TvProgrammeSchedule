@@ -1,0 +1,65 @@
+using TvProgrammeSchedulingSystem.Data;
+using TvProgrammeSchedulingSystem.Models;
+using TvProgrammeSchedulingSystem.Security;
+
+namespace TvProgrammeSchedulingSystem.Services
+{
+    public class AuthenticationService
+    {
+        private readonly IUserRepository userRepository;
+
+        public User? CurrentUser { get; private set; }
+
+        public AuthenticationService() : this(new UserRepository())
+        {
+        }
+
+        public AuthenticationService(IUserRepository repository)
+        {
+            userRepository = repository ?? throw new ArgumentNullException(nameof(repository));
+        }
+
+        public bool Login(string username, string password)
+        {
+            // Clear any previous authenticated user.
+            CurrentUser = null;
+
+            if (string.IsNullOrWhiteSpace(username) ||
+                string.IsNullOrWhiteSpace(password))
+            {
+                return false;
+            }
+
+            User? user =
+                userRepository.GetByUsername(username.Trim());
+
+            if (user == null)
+            {
+                return false;
+            }
+
+            bool passwordMatches = PasswordHasher.VerifyPassword(
+                password,
+                user.PasswordHash);
+
+            if (!passwordMatches)
+            {
+                return false;
+            }
+
+            CurrentUser = user;
+            return true;
+        }
+
+        public void Logout()
+        {
+            CurrentUser = null;
+        }
+
+        public bool HasRole(UserRole requiredRole)
+        {
+            return CurrentUser != null &&
+                   CurrentUser.HasRole(requiredRole);
+        }
+    }
+}
