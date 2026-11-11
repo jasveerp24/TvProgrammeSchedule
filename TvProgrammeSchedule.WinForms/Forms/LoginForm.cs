@@ -2,9 +2,9 @@ using TvProgrammeSchedule.WinForms.Forms;
 using Microsoft.Data.SqlClient;
 using TvProgrammeSchedulingSystem.Services;
 
-namespace TvProgrammeSchedulingSystem
+namespace TvProgrammeSchedule.WinForms.Forms
 {
-    public partial class Form1 : Form
+    public partial class LoginForm : Form
     {
         private readonly AuthenticationService authentication = new();
 
@@ -27,7 +27,7 @@ namespace TvProgrammeSchedulingSystem
 
         private bool signingIn;
 
-        public Form1()
+        public LoginForm()
         {
             InitializeComponent();
             BuildLoginScreen();
@@ -35,8 +35,8 @@ namespace TvProgrammeSchedulingSystem
 
         private void BuildLoginScreen()
         {
-            Text = "TV Programme Scheduler - Sign in";
-            ClientSize = new Size(900, 520);
+            Text = "ChannelGuru - Sign in";
+            ClientSize = new Size(980, 600);
             MinimumSize = new Size(850, 560);
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 10F);
@@ -58,11 +58,11 @@ namespace TvProgrammeSchedulingSystem
             layout.RowStyles.Add(
                 new RowStyle(SizeType.Percent, 100F));
 
-            // Left branding panel.
+            // Branding panel.
             var branding = new Panel
             {
                 Dock = DockStyle.Fill,
-                BackColor = Color.FromArgb(12, 32, 58),
+                BackColor = Ui.Navy,
                 Margin = Padding.Empty
             };
 
@@ -81,12 +81,13 @@ namespace TvProgrammeSchedulingSystem
                 Margin = new Padding(0, 0, 0, 12)
             };
 
-            tvIcon.Paint += DrawTvIcon;
+            tvIcon.BackgroundImage = Ui.SmallIcon("tv", "white", 38);
+            tvIcon.BackgroundImageLayout = ImageLayout.Center;
             brandContent.Controls.Add(tvIcon);
 
             brandContent.Controls.Add(new Label
             {
-                Text = "ArcticTV",
+                Text = "ChannelGuru",
                 AutoSize = true,
                 Font = new Font(
                     "Segoe UI", 23F, FontStyle.Bold),
@@ -104,13 +105,13 @@ namespace TvProgrammeSchedulingSystem
 
             branding.Controls.Add(brandContent);
 
-            // Right sign-in panel.
+            // Sign-in panel.
             var right = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
                 RowCount = 1,
-                BackColor = Color.FromArgb(238, 244, 252),
+                BackColor = Ui.Background,
                 Margin = Padding.Empty,
                 Padding = new Padding(24),
                 AutoScroll = true
@@ -186,9 +187,11 @@ namespace TvProgrammeSchedulingSystem
             btnShowPassword.BackColor = Color.White;
             btnShowPassword.Cursor = Cursors.Hand;
             btnShowPassword.TabIndex = 1;
+            btnShowPassword.TabStop = true;
             btnShowPassword.AccessibleName = "Show password";
 
-            btnShowPassword.Paint += DrawEyeIcon;
+            btnShowPassword.Image = Ui.SmallIcon("eye", "muted", 20);
+            btnShowPassword.ImageAlign = ContentAlignment.MiddleCenter;
             btnShowPassword.Click += TogglePasswordVisibility;
 
             passwordBorder.Controls.Add(txtPassword);
@@ -208,7 +211,8 @@ namespace TvProgrammeSchedulingSystem
             // Sign-in button.
             btnLogin.Text = "Sign in";
             btnLogin.Size = new Size(330, 44);
-            btnLogin.BackColor = Color.FromArgb(30, 110, 230);
+            btnLogin.BackColor = Ui.Blue;
+            btnLogin.FlatAppearance.MouseOverBackColor = Ui.HoverBlue;
             btnLogin.ForeColor = Color.White;
             btnLogin.FlatStyle = FlatStyle.Flat;
             btnLogin.FlatAppearance.BorderSize = 0;
@@ -252,9 +256,11 @@ namespace TvProgrammeSchedulingSystem
 
             border.Paint += (sender, e) =>
             {
-                Color colour = border.Tag is true
-                    ? errorBorder
-                    : normalBorder;
+                Color colour = normalBorder;
+                if (border.Tag is true)
+                {
+                    colour = errorBorder;
+                }
 
                 using var pen = new Pen(colour);
 
@@ -267,86 +273,21 @@ namespace TvProgrammeSchedulingSystem
             };
         }
 
-        private void DrawTvIcon(object? sender, PaintEventArgs e)
-        {
-            e.Graphics.SmoothingMode =
-                System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-
-            using var pen = new Pen(
-                Color.FromArgb(91, 160, 255), 3F);
-
-            pen.StartCap =
-                System.Drawing.Drawing2D.LineCap.Round;
-
-            pen.EndCap =
-                System.Drawing.Drawing2D.LineCap.Round;
-
-            pen.LineJoin =
-                System.Drawing.Drawing2D.LineJoin.Round;
-
-            // Television screen.
-            e.Graphics.DrawRectangle(pen, 5, 15, 32, 23);
-
-            // Antennas.
-            e.Graphics.DrawLine(pen, 21, 15, 13, 7);
-            e.Graphics.DrawLine(pen, 21, 15, 29, 7);
-        }
-
-        private void DrawEyeIcon(object? sender, PaintEventArgs e)
-        {
-            e.Graphics.SmoothingMode =
-                System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-
-            float centreX =
-                btnShowPassword.ClientSize.Width / 2F;
-
-            float centreY =
-                btnShowPassword.ClientSize.Height / 2F;
-
-            Color colour = btnShowPassword.Enabled
-                ? Color.FromArgb(70, 90, 115)
-                : Color.Gray;
-
-            using var pen = new Pen(colour, 1.3F);
-            using var brush = new SolidBrush(colour);
-
-            // Upper eye outline.
-            e.Graphics.DrawBezier(
-                pen,
-                centreX - 8, centreY,
-                centreX - 4, centreY - 7,
-                centreX + 4, centreY - 7,
-                centreX + 8, centreY);
-
-            // Lower eye outline.
-            e.Graphics.DrawBezier(
-                pen,
-                centreX - 8, centreY,
-                centreX - 4, centreY + 7,
-                centreX + 4, centreY + 7,
-                centreX + 8, centreY);
-
-            // Pupil.
-            e.Graphics.FillEllipse(
-                brush,
-                centreX - 2,
-                centreY - 2,
-                4,
-                4);
-        }
-
         private void TogglePasswordVisibility(
             object? sender, EventArgs e)
         {
-            txtPassword.UseSystemPasswordChar =
-                !txtPassword.UseSystemPasswordChar;
-
-            btnShowPassword.AccessibleName =
-                txtPassword.UseSystemPasswordChar
-                    ? "Show password"
-                    : "Hide password";
-
-            btnShowPassword.Invalidate();
+            if (txtPassword.UseSystemPasswordChar)
+            {
+                txtPassword.UseSystemPasswordChar = false;
+                btnShowPassword.AccessibleName = "Hide password";
+                btnShowPassword.Image = Ui.SmallIcon("eye-off", "blue", 20);
+            }
+            else
+            {
+                txtPassword.UseSystemPasswordChar = true;
+                btnShowPassword.AccessibleName = "Show password";
+                btnShowPassword.Image = Ui.SmallIcon("eye", "muted", 20);
+            }
         }
 
         private void ClearLoginError(object? sender, EventArgs e)
@@ -447,6 +388,12 @@ namespace TvProgrammeSchedulingSystem
                     "Sign-in is unavailable. Check the configuration.",
                     false);
             }
+            catch (Exception error)
+            {
+                authentication.Logout();
+                System.Diagnostics.Debug.WriteLine(error.GetType().Name);
+                ShowLoginError("Sign-in failed. Please try again.", false);
+            }
             finally
             {
                 signingIn = false;
@@ -480,7 +427,7 @@ namespace TvProgrammeSchedulingSystem
             txtPassword.UseSystemPasswordChar = true;
             btnShowPassword.Text = "";
             btnShowPassword.AccessibleName = "Show password";
-            btnShowPassword.Invalidate();
+            btnShowPassword.Image = Ui.SmallIcon("eye", "muted", 20);
         }
 
         protected override void OnFormClosing(
@@ -494,7 +441,7 @@ namespace TvProgrammeSchedulingSystem
             }
         }
 
-        private void Form1_Load(object sender, EventArgs e)
+        private void LoginForm_Load(object sender, EventArgs e)
         {
             ActiveControl = txtUsername;
         }

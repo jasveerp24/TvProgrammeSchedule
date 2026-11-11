@@ -6,6 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../TvProgrammeSchedule.Core/TvProgrammeSchedule.Core.csproj" />
-    <EmbeddedResource Include="Forms/*.png" />
+    <EmbeddedResource Include="Assets/Icons/*.png" LogicalName="TvProgrammeSchedule.WinForms.Assets.Icons.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

@@ -1,9 +1,8 @@
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.IO;
 using System.Windows.Forms;
+using TvProgrammeSchedule.WinForms.Assets;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
@@ -25,51 +24,34 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public static readonly Color LightRed = ColorTranslator.FromHtml("#FEE2E2");
         public static readonly Color RowHover = ColorTranslator.FromHtml("#EFF6FF");
 
-        private static readonly Dictionary<string, Image> iconCache = new Dictionary<string, Image>();
-
+        // Public method names remain stable until teammates agree on a shared rename.
         public static Image Icon(string name, string colour = "blue")
         {
-            string key = name + "-" + colour;
-            if (iconCache.ContainsKey(key)) return iconCache[key];
-            // PNGs are embedded next to the Forms code, without any extra folders.
-            string resourceName = "TvProgrammeSchedule.WinForms.Forms." + key + ".png";
-            using (System.IO.Stream stream = typeof(Ui).Assembly.GetManifestResourceStream(resourceName))
-            {
-                if (stream == null) return null;
-                using (Image original = Image.FromStream(stream))
-                    iconCache[key] = new Bitmap(original);
-            }
-            return iconCache[key];
+            return IconAssets.getIcon(name, colour);
         }
 
-        // Resize the existing 48px PNG assets for buttons and navigation.
-        // WinForms otherwise draws Button.Image at its original (oversized) dimensions.
         public static Image SmallIcon(string name, string colour, int size)
         {
-            string key = name + "-" + colour + "-" + size;
-            if (iconCache.ContainsKey(key)) return iconCache[key];
-            Image original = Icon(name, colour);
-            if (original == null) return null;
-            Bitmap resized = new Bitmap(size, size);
-            using (Graphics graphics = Graphics.FromImage(resized))
-            {
-                graphics.Clear(Color.Transparent);
-                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                graphics.DrawImage(original, new Rectangle(0, 0, size, size));
-            }
-            iconCache[key] = resized;
-            return resized;
+            return IconAssets.getSmallIcon(name, colour, size);
         }
 
         public static Label Label(string text, int size, bool bold)
         {
+            FontStyle fontStyle;
+            if (bold)
+            {
+                fontStyle = FontStyle.Bold;
+            }
+            else
+            {
+                fontStyle = FontStyle.Regular;
+            }
+
             return new Label
             {
                 Text = text,
                 AutoSize = true,
-                Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular),
+                Font = new Font("Segoe UI", size, fontStyle),
                 ForeColor = Ink,
                 BackColor = Color.Transparent
             };
@@ -77,25 +59,48 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         public static Panel Card()
         {
-            return new RoundedCard { BackColor = Color.White, Padding = new Padding(14) };
+            return new roundedCard { BackColor = Color.White, Padding = new Padding(14) };
         }
 
         public static Button Button(string text, bool primary)
         {
+            FontStyle fontStyle;
+            Color backgroundColour;
+            Color textColour;
+            Color hoverColour;
+            int borderSize;
+
+            if (primary)
+            {
+                fontStyle = FontStyle.Bold;
+                backgroundColour = Blue;
+                textColour = Color.White;
+                hoverColour = HoverBlue;
+                borderSize = 0;
+            }
+            else
+            {
+                fontStyle = FontStyle.Regular;
+                backgroundColour = Color.White;
+                textColour = Ink;
+                hoverColour = Background;
+                borderSize = 1;
+            }
+
             Button button = new Button
             {
                 Text = text,
                 Height = 34,
-                Font = new Font("Segoe UI", 9, primary ? FontStyle.Bold : FontStyle.Regular),
-                BackColor = primary ? Blue : Color.White,
-                ForeColor = primary ? Color.White : Ink,
+                Font = new Font("Segoe UI", 9, fontStyle),
+                BackColor = backgroundColour,
+                ForeColor = textColour,
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand,
                 UseVisualStyleBackColor = false
             };
-            button.FlatAppearance.BorderSize = primary ? 0 : 1;
+            button.FlatAppearance.BorderSize = borderSize;
             button.FlatAppearance.BorderColor = Border;
-            button.FlatAppearance.MouseOverBackColor = primary ? HoverBlue : Background;
+            button.FlatAppearance.MouseOverBackColor = hoverColour;
             RoundCorners(button, 8);
             return button;
         }
@@ -103,11 +108,26 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public static Button IconButton(string label, string icon, bool primary, string colour = "white")
         {
             Button button = Button("  " + label, primary);
-            button.Image = SmallIcon(icon, colour, icon == "arrow-right" ? 17 : 18);
-            // The arrow on the schedule button points forward, after its label.
-            bool arrow = icon == "arrow-right";
-            button.ImageAlign = arrow ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
-            button.TextImageRelation = arrow ? TextImageRelation.TextBeforeImage : TextImageRelation.ImageBeforeText;
+            int iconSize;
+            ContentAlignment imageAlignment;
+            TextImageRelation imageRelation;
+
+            if (icon == "arrow-right")
+            {
+                iconSize = 17;
+                imageAlignment = ContentAlignment.MiddleRight;
+                imageRelation = TextImageRelation.TextBeforeImage;
+            }
+            else
+            {
+                iconSize = 18;
+                imageAlignment = ContentAlignment.MiddleLeft;
+                imageRelation = TextImageRelation.ImageBeforeText;
+            }
+
+            button.Image = SmallIcon(icon, colour, iconSize);
+            button.ImageAlign = imageAlignment;
+            button.TextImageRelation = imageRelation;
             button.TextAlign = ContentAlignment.MiddleCenter;
             button.Padding = new Padding(10, 0, 10, 0);
             return button;
@@ -242,7 +262,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             grid.CellMouseLeave += (sender, e) =>
             {
                 if (e.RowIndex < 0 || e.RowIndex >= grid.Rows.Count) return;
-                grid.Rows[e.RowIndex].DefaultCellStyle.BackColor = e.RowIndex % 2 == 0 ? Color.White : ColorTranslator.FromHtml("#F8FAFC");
+                if (e.RowIndex % 2 == 0)
+                {
+                    grid.Rows[e.RowIndex].DefaultCellStyle.BackColor = Color.White;
+                }
+                else
+                {
+                    grid.Rows[e.RowIndex].DefaultCellStyle.BackColor = ColorTranslator.FromHtml("#F8FAFC");
+                }
             };
             return grid;
         }
@@ -347,9 +374,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
     }
 
     // Native WinForms card, no UI library or NuGet package.
-    internal class RoundedCard : Panel
+    internal class roundedCard : Panel
     {
-        public RoundedCard()
+        public roundedCard()
         {
             DoubleBuffered = true;
             ResizeRedraw = true;

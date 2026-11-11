@@ -4,6 +4,8 @@ using System.Drawing;
 using System.Windows.Forms;
 using TvProgrammeSchedulingSystem.Models;
 using TvProgrammeSchedulingSystem.Services;
+using TvProgrammeSchedule.Core.Preview.Data;
+using Preview = TvProgrammeSchedule.Core.Preview;
 
 
 namespace TvProgrammeSchedule.WinForms.Forms
@@ -13,6 +15,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
     public partial class DashboardForm : Form
     {
         private readonly AuthenticationService session;
+        private readonly Preview.SessionContext previewSession;
+        private readonly IChannelGuruData previewData;
         private readonly Panel pageHost = new Panel();
         private readonly List<Button> menuButtons = new List<Button>();
         private readonly ToolStripStatusLabel statusText = new ToolStripStatusLabel("Ready");
@@ -24,6 +28,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
             InitializeComponent();
             Permissions.Require(Permissions.CanView(currentUser));
             session = currentUser;
+            User signedInUser = currentUser.CurrentUser!;
+            Preview.UserRole previewRole = ConvertRole(signedInUser.Role);
+            previewSession = new Preview.SessionContext(signedInUser.Username, signedInUser.Username, previewRole);
+            previewData = new DemoDataStore(signedInUser.Username, previewRole);
             Text = "ChannelGuru - TV Programme Scheduler";
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(1330, 785);
@@ -32,19 +40,23 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Font = new Font("Segoe UI", 10);
             AutoScaleMode = AutoScaleMode.Dpi;
             BuildLayout();
-            ShowPage("welcome"); // New entry screen. Home / Schedule opens the broadcast page.
-            FormClosed += delegate { session.Logout(); };
+            ShowPage("welcome");
+            FormClosed += delegate
+            {
+                previewSession.SignOut();
+                session.Logout();
+            };
         }
 
         private void BuildLayout()
         {
-            TableLayoutPanel outer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty, Padding = Padding.Empty };
+            TableLayoutPanel outer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
             outer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             outer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             outer.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
             Controls.Add(outer);
 
-            TableLayoutPanel shell = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
+            TableLayoutPanel shell = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
             shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 245));
             shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -91,7 +103,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
             sidebarRows.Controls.Add(brandPanel, 0, 0);
 
-            Panel navArea = new Panel { Dock = DockStyle.Fill, Padding = new Padding(11, 8, 11, 0) };
+            Panel navArea = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(11, 8, 11, 0) };
             sidebarRows.Controls.Add(navArea, 0, 1);
             int y = 4;
             Label mainLabel = Ui.Label("MAIN MENU", 8, true);
@@ -99,7 +111,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             mainLabel.Location = new Point(9, y);
             navArea.Controls.Add(mainLabel);
             y += 31;
-            AddNav(navArea, "Home / Schedule", "house", "schedule", ref y);
+            AddNav(navArea, "Home", "house", "welcome", ref y);
+            AddNav(navArea, "TV Schedule", "calendar", "schedule", ref y);
             AddNav(navArea, "Programmes", "clapperboard", "programmes", ref y);
             AddNav(navArea, "Channels", "radio", "channels", ref y);
             AddNav(navArea, "My Profile", "user", "profile", ref y);
@@ -137,13 +150,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 BackColor = Color.FromArgb(40, 67, 102), Image = Ui.SmallIcon("user", "white", 22), SizeMode = PictureBoxSizeMode.CenterImage };
             Ui.RoundCorners(avatar, 19);
             footer.Controls.Add(avatar);
-            Label name = Ui.Label(session.CurrentUser!.Username, 9, true);
+            Label name = Ui.Label(previewSession.DisplayName, 9, true);
             name.ForeColor = Color.White;
             name.Location = new Point(69, 22);
             name.MaximumSize = new Size(160, 0);
             footer.Controls.Add(name);
             accountLabels.Add(name);
-            Label roleText = Ui.Label(session.CurrentUser!.Role == UserRole.Admin ? "Administrator" : session.CurrentUser!.Role.ToString(), 9, false);
+            Label roleText = Ui.Label(FormatRole(session.CurrentUser!.Role), 9, false);
             roleText.ForeColor = Color.FromArgb(163, 185, 215);
             roleText.Location = new Point(69, 44);
             footer.Controls.Add(roleText);
@@ -172,14 +185,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 SizeMode = PictureBoxSizeMode.CenterImage, Location = new Point(7, 12), Size = new Size(38, 38) };
             Ui.RoundCorners(topAvatar, 19);
             account.Controls.Add(topAvatar);
-            Label userName = Ui.Label(session.CurrentUser!.Username, 9, true);
+            Label userName = Ui.Label(previewSession.DisplayName, 9, true);
             userName.AutoSize = false;
             userName.Location = new Point(54, 9);
             userName.Size = new Size(168, 23);
             userName.TextAlign = ContentAlignment.MiddleLeft;
             account.Controls.Add(userName);
             accountLabels.Add(userName);
-            Label role = Ui.Label(session.CurrentUser!.Role == UserRole.Admin ? "Administrator" : session.CurrentUser!.Role.ToString(), 9, false);
+            Label role = Ui.Label(FormatRole(session.CurrentUser!.Role), 9, false);
             role.ForeColor = Ui.Muted;
             role.AutoSize = false;
             role.Location = new Point(54, 33);
@@ -208,7 +221,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             StatusStrip status = new StatusStrip { Dock = DockStyle.Fill, SizingGrip = false, BackColor = Color.White };
             status.Items.Add(statusText);
             status.Items.Add(new ToolStripStatusLabel { Spring = true });
-            status.Items.Add(new ToolStripStatusLabel("Role: " + session.CurrentUser!.Role));
+            status.Items.Add(new ToolStripStatusLabel("Role: " + FormatRole(session.CurrentUser!.Role)));
             outer.Controls.Add(status, 0, 1);
         }
 
@@ -255,12 +268,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Form control;
             switch (page)
             {
-                case "welcome": control = new WelcomePage(session, delegate { ShowPage("schedule"); }); break;
-                case "schedule": control = new ModuleUnavailableForm(session, "Schedules"); break;
-                case "programmes": control = new ModuleUnavailableForm(session, "Programmes"); break;
-                case "channels": control = new ModuleUnavailableForm(session, "Channels"); break;
-                case "profile": control = new AccountForm(session); break;
-                case "users": control = new ModuleUnavailableForm(session, "User management"); break;
+                case "welcome": control = new WelcomePage(session, delegate { ShowPage("schedule"); }, previewSession.DisplayName); break;
+                case "schedule": control = new ScheduleForm(previewSession, previewData); break;
+                case "programmes": control = new ProgrammeForm(previewSession, previewData); break;
+                case "channels": control = new ChannelForm(previewSession, previewData); break;
+                case "profile": control = new MyProfileForm(previewSession, previewData, RefreshAccountLabels); break;
+                case "users": control = new AdminManagementForm(previewSession, previewData); break;
                 default: return;
             }
 
@@ -278,10 +291,64 @@ namespace TvProgrammeSchedule.WinForms.Forms
             foreach (Button button in menuButtons)
             {
                 bool selected = (string)button.Tag == page;
-                button.BackColor = selected ? Ui.Blue : Ui.Navy;
+                if (selected)
+                {
+                    button.BackColor = Ui.Blue;
+                }
+                else
+                {
+                    button.BackColor = Ui.Navy;
+                }
                 button.ForeColor = Color.White;
             }
-            statusText.Text = page == "welcome" ? "Welcome to ChannelGuru" : "Ready";
+            if (page == "welcome")
+            {
+                statusText.Text = "Welcome to ChannelGuru";
+            }
+            else if (page == "profile")
+            {
+                statusText.Text = "Profile preview: edits are kept only for this session";
+            }
+            else
+            {
+                statusText.Text = "Preview records: changes are not saved to SQL";
+            }
+        }
+
+        private void RefreshAccountLabels()
+        {
+            foreach (Label accountLabel in accountLabels)
+            {
+                accountLabel.Text = previewSession.DisplayName;
+            }
+        }
+
+        private static string FormatRole(UserRole role)
+        {
+            if (role == UserRole.Admin)
+            {
+                return "Administrator";
+            }
+            else
+            {
+                return role.ToString();
+            }
+        }
+
+        private static Preview.UserRole ConvertRole(UserRole role)
+        {
+            if (role == UserRole.Admin)
+            {
+                return Preview.UserRole.Admin;
+            }
+            else if (role == UserRole.Scheduler)
+            {
+                return Preview.UserRole.Scheduler;
+            }
+            else
+            {
+                return Preview.UserRole.Viewer;
+            }
         }
 
         private void Logout()
@@ -289,7 +356,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (!Feedback.ConfirmLogout(this)) return;
             session.Logout();
             Close();
-            // Closing the modal dashboard returns to Preetish's login form.
+            // The login form becomes visible when this dialog closes.
         }
     }
 }

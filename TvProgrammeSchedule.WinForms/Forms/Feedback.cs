@@ -5,22 +5,33 @@ using System.Windows.Forms;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
-    // Task 23: Simple, consistent feedback windows made with built-in WinForms controls.
+    // Dialog utilities used by the existing WinForms pages.
     public static class Feedback
     {
+        // Public method names are retained for compatibility with the team's code.
         public static void Success(string message)
         {
-            ShowNotice("Action completed", message, false);
+            showNotice("Action completed", message, false);
         }
 
         public static void Error(Exception error)
         {
-            // Do not reveal database connection strings, passwords or stack traces.
-            string message = error is UnauthorizedAccessException || error is ArgumentException
-                ? error.Message
-                : "Something went wrong. Please try again or contact an administrator.";
-            Debug.WriteLine(error.GetType().Name);
-            ShowNotice("Action not completed", message, true);
+            string message;
+            if (error is UnauthorizedAccessException)
+            {
+                message = error.Message;
+            }
+            else if (error is ArgumentException)
+            {
+                message = error.Message;
+            }
+            else
+            {
+                message = "Something went wrong. Please try again or contact an administrator.";
+            }
+
+            Debug.WriteLine(error.GetType().Name + ": " + error.Message);
+            showNotice("Action not completed", message, true);
         }
 
         public static bool ConfirmLogout(IWin32Window owner)
@@ -32,49 +43,63 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         public static bool Confirm(IWin32Window owner, string heading, string message, string action, bool danger)
         {
-            using (Form dialog = MakeDialog(heading, message, danger))
+            using (Form dialog = createDialog(heading, message, danger))
             {
-                Button confirm = Ui.Button(action, true);
-                confirm.BackColor = danger ? Ui.Red : Ui.Blue;
-                confirm.FlatAppearance.MouseOverBackColor = danger ? Color.FromArgb(185, 28, 28) : Ui.HoverBlue;
-                confirm.Size = new Size(118, 39);
+                Button confirmButton = Ui.Button(action, true);
                 if (danger)
                 {
-                    confirm.Image = Ui.SmallIcon("log-out", "white", 15);
-                    confirm.ImageAlign = ContentAlignment.MiddleLeft;
-                    confirm.TextImageRelation = TextImageRelation.ImageBeforeText;
-                    confirm.Padding = new Padding(5, 0, 0, 0);
+                    confirmButton.BackColor = Ui.Red;
+                    confirmButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(185, 28, 28);
+                    confirmButton.Image = Ui.SmallIcon("log-out", "white", 15);
+                    confirmButton.ImageAlign = ContentAlignment.MiddleLeft;
+                    confirmButton.TextImageRelation = TextImageRelation.ImageBeforeText;
+                    confirmButton.Padding = new Padding(5, 0, 0, 0);
                 }
-                confirm.Location = new Point(288, 178);
-                confirm.DialogResult = DialogResult.Yes;
-                dialog.Controls.Add(confirm);
+                else
+                {
+                    confirmButton.BackColor = Ui.Blue;
+                    confirmButton.FlatAppearance.MouseOverBackColor = Ui.HoverBlue;
+                }
 
-                Button cancel = Ui.Button("Cancel", false);
-                cancel.Size = new Size(118, 39);
-                cancel.Location = new Point(159, 178);
-                cancel.DialogResult = DialogResult.No;
-                dialog.Controls.Add(cancel);
-                dialog.AcceptButton = cancel; // Enter should not accidentally log out.
-                dialog.CancelButton = cancel;
-                return owner == null ? dialog.ShowDialog() == DialogResult.Yes : dialog.ShowDialog(owner) == DialogResult.Yes;
+                confirmButton.Size = new Size(118, 39);
+                confirmButton.Location = new Point(288, 178);
+                confirmButton.DialogResult = DialogResult.Yes;
+                dialog.Controls.Add(confirmButton);
+
+                Button cancelButton = Ui.Button("Cancel", false);
+                cancelButton.Size = new Size(118, 39);
+                cancelButton.Location = new Point(159, 178);
+                cancelButton.DialogResult = DialogResult.No;
+                dialog.Controls.Add(cancelButton);
+                dialog.AcceptButton = cancelButton;
+                dialog.CancelButton = cancelButton;
+
+                if (owner == null)
+                {
+                    return dialog.ShowDialog() == DialogResult.Yes;
+                }
+                else
+                {
+                    return dialog.ShowDialog(owner) == DialogResult.Yes;
+                }
             }
         }
 
-        private static void ShowNotice(string heading, string message, bool danger)
+        private static void showNotice(string heading, string message, bool danger)
         {
-            using (Form dialog = MakeDialog(heading, message, danger))
+            using (Form dialog = createDialog(heading, message, danger))
             {
-                Button ok = Ui.Button("OK", true);
-                ok.Size = new Size(113, 39);
-                ok.Location = new Point(293, 178);
-                ok.DialogResult = DialogResult.OK;
-                dialog.Controls.Add(ok);
-                dialog.AcceptButton = ok;
+                Button okButton = Ui.Button("OK", true);
+                okButton.Size = new Size(113, 39);
+                okButton.Location = new Point(293, 178);
+                okButton.DialogResult = DialogResult.OK;
+                dialog.Controls.Add(okButton);
+                dialog.AcceptButton = okButton;
                 dialog.ShowDialog();
             }
         }
 
-        private static Form MakeDialog(string heading, string message, bool danger)
+        private static Form createDialog(string heading, string message, bool danger)
         {
             Form dialog = new Form
             {
@@ -88,31 +113,57 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 ShowInTaskbar = false,
                 Font = new Font("Segoe UI", 10)
             };
-            Panel top = new Panel { Dock = DockStyle.Top, Height = 52, BackColor = Ui.Navy };
-            Label brand = Ui.Label("ChannelGuru", 11, true);
-            brand.ForeColor = Color.White;
-            brand.Location = new Point(20, 14);
-            top.Controls.Add(brand);
-            dialog.Controls.Add(top);
+
+            Panel headerPanel = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 52,
+                BackColor = Ui.Navy
+            };
+            Label brandLabel = Ui.Label("ChannelGuru", 11, true);
+            brandLabel.ForeColor = Color.White;
+            brandLabel.Location = new Point(20, 14);
+            headerPanel.Controls.Add(brandLabel);
+            dialog.Controls.Add(headerPanel);
+
+            string iconName;
+            string iconColour;
+            Color iconBackground;
+            if (danger)
+            {
+                iconName = "log-out";
+                iconColour = "red";
+                iconBackground = Ui.LightRed;
+            }
+            else
+            {
+                iconName = "check";
+                iconColour = "green";
+                iconBackground = Ui.LightGreen;
+            }
+
             PictureBox symbol = new PictureBox
             {
-                Image = Ui.SmallIcon(danger ? "log-out" : "check", danger ? "red" : "green", 24),
-                Location = new Point(20, 77), Size = new Size(44, 44),
-                BackColor = danger ? Ui.LightRed : Ui.LightGreen,
+                Image = Ui.SmallIcon(iconName, iconColour, 24),
+                Location = new Point(20, 77),
+                Size = new Size(44, 44),
+                BackColor = iconBackground,
                 SizeMode = PictureBoxSizeMode.CenterImage
             };
             Ui.RoundCorners(symbol, 12);
             dialog.Controls.Add(symbol);
-            Label title = Ui.Label(heading, 15, true);
-            title.ForeColor = Ui.Ink;
-            title.Location = new Point(78, 75);
-            dialog.Controls.Add(title);
-            Label text = Ui.Label(message, 10, false);
-            text.ForeColor = Ui.Muted;
-            text.Location = new Point(78, 119);
-            text.AutoSize = false;
-            text.Size = new Size(321, 53);
-            dialog.Controls.Add(text);
+
+            Label headingLabel = Ui.Label(heading, 15, true);
+            headingLabel.ForeColor = Ui.Ink;
+            headingLabel.Location = new Point(78, 75);
+            dialog.Controls.Add(headingLabel);
+
+            Label messageLabel = Ui.Label(message, 10, false);
+            messageLabel.ForeColor = Ui.Muted;
+            messageLabel.Location = new Point(78, 119);
+            messageLabel.AutoSize = false;
+            messageLabel.Size = new Size(321, 53);
+            dialog.Controls.Add(messageLabel);
             return dialog;
         }
     }

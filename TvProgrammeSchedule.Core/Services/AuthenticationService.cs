@@ -16,7 +16,12 @@ namespace TvProgrammeSchedulingSystem.Services
 
         public AuthenticationService(IUserRepository repository)
         {
-            userRepository = repository ?? throw new ArgumentNullException(nameof(repository));
+            if (repository == null)
+            {
+                throw new ArgumentNullException(nameof(repository));
+            }
+
+            userRepository = repository;
         }
 
         public bool Login(string username, string password)

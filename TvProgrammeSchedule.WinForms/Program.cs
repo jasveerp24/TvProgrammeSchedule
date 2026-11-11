@@ -1,4 +1,4 @@
-using TvProgrammeSchedulingSystem;
+using TvProgrammeSchedule.WinForms.Forms;
 
 namespace TvProgrammeSchedule.WinForms;
 
@@ -8,6 +8,6 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
-        Application.Run(new Form1());
+        Application.Run(new LoginForm());
     }
 }

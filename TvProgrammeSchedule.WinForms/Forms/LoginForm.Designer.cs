@@ -1,6 +1,6 @@
-﻿namespace TvProgrammeSchedulingSystem
+namespace TvProgrammeSchedule.WinForms.Forms
 {
-    partial class Form1
+    partial class LoginForm
     {
         /// <summary>
         ///  Required designer variable.
@@ -30,14 +30,14 @@
         {
             SuspendLayout();
             // 
-            // Form1
+            // LoginForm
             // 
             AutoScaleDimensions = new SizeF(8F, 20F);
             AutoScaleMode = AutoScaleMode.Font;
             ClientSize = new Size(800, 450);
-            Name = "Form1";
-            Text = "Form1";
-            Load += Form1_Load;
+            Name = "LoginForm";
+            Text = "ChannelGuru - Sign in";
+            Load += LoginForm_Load;
             ResumeLayout(false);
         }
 
