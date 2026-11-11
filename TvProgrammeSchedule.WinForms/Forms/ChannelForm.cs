@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
-using TvProgrammeSchedule.Core;
-using TvProgrammeSchedule.Core.Data;
+using TvProgrammeSchedule.Core.Preview;
+using TvProgrammeSchedule.Core.Preview.Data;
 using TvProgrammeSchedule.WinForms.Forms;
-using TvProgrammeSchedule.Core.Models;
+using TvProgrammeSchedule.Core.Preview.Models;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
@@ -33,6 +33,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public ChannelForm(SessionContext currentUser, IChannelGuruData repository)
         {
             InitializeComponent();
+            Text = "Preview records: changes are temporary and not saved to SQL.";
             Permissions.Require(Permissions.CanView(currentUser));
             user = currentUser;
             data = repository;
@@ -131,15 +132,30 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
 
             Label broadcasts = Ui.Label("Today's scheduled programmes", 10, true);
-            broadcasts.Location = new Point(14, canEdit ? 306 : 251);
+            int broadcastsTop = 251;
+            if (canEdit)
+            {
+                broadcastsTop = 306;
+            }
+            broadcasts.Location = new Point(14, broadcastsTop);
             card.Controls.Add(broadcasts);
-            associated.Location = new Point(14, canEdit ? 335 : 281);
+            int associatedTop = 281;
+            if (canEdit)
+            {
+                associatedTop = 335;
+            }
+            associated.Location = new Point(14, associatedTop);
             associated.Size = new Size(220, 162);
             associated.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             associated.Font = new Font("Segoe UI", 9);
             associated.BorderStyle = BorderStyle.FixedSingle;
             card.Controls.Add(associated);
-            emptyMessage.Location = new Point(14, canEdit ? 508 : 453);
+            int emptyTop = 453;
+            if (canEdit)
+            {
+                emptyTop = 508;
+            }
+            emptyMessage.Location = new Point(14, emptyTop);
             emptyMessage.ForeColor = Ui.Muted;
             emptyMessage.MaximumSize = new Size(225, 0);
             card.Controls.Add(emptyMessage);
@@ -172,11 +188,23 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 grid.Rows.Clear();
                 foreach (Channel c in channels)
                 {
-                    int row = grid.Rows.Add(c.Id, c.Name, c.Type, c.ScheduleSource, c.OnAir ? "On Air" : "Off Air");
+                    string channelStatus = "Off Air";
+                    if (c.OnAir)
+                    {
+                        channelStatus = "On Air";
+                    }
+                    int row = grid.Rows.Add(c.Id, c.Name, c.Type, c.ScheduleSource, channelStatus);
                     grid.Rows[row].Tag = c;
                 }
                 emptyList.Visible = channels.Count == 0;
-                emptyMessage.Text = channels.Count == 0 ? "No channels match these filters." : "";
+                if (channels.Count == 0)
+                {
+                    emptyMessage.Text = "No channels match these filters.";
+                }
+                else
+                {
+                    emptyMessage.Text = "";
+                }
                 if (channels.Count == 0) ClearEditor();
                 else { grid.Rows[0].Selected = true; ShowSelected(); }
             }
@@ -185,7 +213,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private Channel Selected()
         {
-            return grid.CurrentRow == null ? null : grid.CurrentRow.Tag as Channel;
+            if (grid.CurrentRow == null)
+            {
+                return null;
+            }
+            else
+            {
+                return grid.CurrentRow.Tag as Channel;
+            }
         }
 
         private void ShowSelected()
@@ -193,7 +228,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Channel channel = Selected();
             if (channel == null) return;
             editingId = channel.Id;
-            editorTitle.Text = canEdit ? "Edit channel" : "Channel details";
+            if (canEdit)
+            {
+                editorTitle.Text = "Edit channel";
+            }
+            else
+            {
+                editorTitle.Text = "Channel details";
+            }
             name.Text = channel.Name;
             if (!type.Items.Contains(channel.Type)) type.Items.Add(channel.Type);
             if (!source.Items.Contains(channel.ScheduleSource)) source.Items.Add(channel.ScheduleSource);
@@ -213,15 +255,34 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 Programme programme = programmes.Find(p => p.Id == item.ProgrammeId);
                 associated.Items.Add(item.Start.ToString("HH:mm") + "  " +
-                    (programme == null ? "Unknown programme" : programme.Title));
+                    GetProgrammeTitle(programme));
             }
             if (entries.Count == 0) associated.Items.Add("No broadcasts scheduled today.");
+        }
+
+        private static string GetProgrammeTitle(Programme programme)
+        {
+            if (programme == null)
+            {
+                return "Unknown programme";
+            }
+            else
+            {
+                return programme.Title;
+            }
         }
 
         private void ClearEditor()
         {
             editingId = 0;
-            editorTitle.Text = canEdit ? "Add channel" : "Channel details";
+            if (canEdit)
+            {
+                editorTitle.Text = "Add channel";
+            }
+            else
+            {
+                editorTitle.Text = "Channel details";
+            }
             name.Text = "";
             type.SelectedIndex = 0;
             source.SelectedIndex = 0;
@@ -242,7 +303,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 data.SaveChannel(user, channel);
                 FillTypes();
                 RefreshGrid();
-                Feedback.Success("Channel saved successfully.");
+                Feedback.Success("Channel saved to the preview catalogue (not SQL).");
             }
             catch (Exception error) { Feedback.Error(error); }
         }
@@ -266,7 +327,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     data.DeleteChannel(user, c.Id);
                     FillTypes();
                     RefreshGrid();
-                    Feedback.Success("Channel deleted.");
+                    Feedback.Success("Preview channel deleted (not SQL).");
                 }
                 catch (Exception error) { Feedback.Error(error); }
             }

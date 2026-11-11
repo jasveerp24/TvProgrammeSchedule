@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
-using TvProgrammeSchedule.Core;
-using TvProgrammeSchedule.Core.Data;
+using TvProgrammeSchedule.Core.Preview;
+using TvProgrammeSchedule.Core.Preview.Data;
 using TvProgrammeSchedule.WinForms.Forms;
-using TvProgrammeSchedule.Core.Models;
+using TvProgrammeSchedule.Core.Preview.Models;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
@@ -34,6 +34,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public ProgrammeForm(SessionContext currentUser, IChannelGuruData repository)
         {
             InitializeComponent();
+            Text = "Preview records: changes are temporary and not saved to SQL.";
             Permissions.Require(Permissions.CanView(currentUser));
             user = currentUser;
             data = repository;
@@ -50,7 +51,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             left.Controls.Add(emptyList);
             emptyList.BringToFront();
             Panel right = BuildEditor();
-            Controls.Add(Ui.PageLayout("Programmes", "Browse, manage and update your programme library",
+            Controls.Add(Ui.PageLayout("Programmes", "PREVIEW CATALOGUE: changes are not saved to SQL",
                 filter, Ui.TwoColumnContent(left, right)));
 
             Ui.AddTextColumn(grid, "Title", "Title", 32);
@@ -145,7 +146,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 card.Controls.Add(clear);
             }
             footer.ForeColor = Ui.Muted;
-            footer.Location = new Point(14, canEdit ? 472 : 421);
+            int footerTop = 421;
+            if (canEdit)
+            {
+                footerTop = 472;
+            }
+            footer.Location = new Point(14, footerTop);
             footer.MaximumSize = new Size(230, 0);
             card.Controls.Add(footer);
             return card;
@@ -186,8 +192,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     grid.Rows[row].Tag = p;
                 }
                 emptyList.Visible = list.Count == 0;
-                footer.Text = list.Count == 0 ? "No programmes available for these filters." :
-                    list.Count + " programme(s) displayed";
+                if (list.Count == 0)
+                {
+                    footer.Text = "No programmes available for these filters.";
+                }
+                else
+                {
+                    footer.Text = list.Count + " programme(s) displayed";
+                }
                 if (grid.Rows.Count == 0) ClearEditor();
                 else { grid.Rows[0].Selected = true; ShowSelected(); }
             }
@@ -196,7 +208,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private Programme Selected()
         {
-            return grid.CurrentRow == null ? null : grid.CurrentRow.Tag as Programme;
+            if (grid.CurrentRow == null)
+            {
+                return null;
+            }
+            else
+            {
+                return grid.CurrentRow.Tag as Programme;
+            }
         }
 
         private void ShowSelected()
@@ -204,7 +223,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Programme p = Selected();
             if (p == null) return;
             editingId = p.Id;
-            editorTitle.Text = canEdit ? "Edit programme" : "Programme details";
+            if (canEdit)
+            {
+                editorTitle.Text = "Edit programme";
+            }
+            else
+            {
+                editorTitle.Text = "Programme details";
+            }
             title.Text = p.Title;
             description.Text = p.Description;
             if (!genre.Items.Contains(p.Genre)) genre.Items.Add(p.Genre);
@@ -217,7 +243,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private void ClearEditor()
         {
             editingId = 0;
-            editorTitle.Text = canEdit ? "Add programme" : "Programme details";
+            if (canEdit)
+            {
+                editorTitle.Text = "Add programme";
+            }
+            else
+            {
+                editorTitle.Text = "Programme details";
+            }
             title.Text = "";
             description.Text = "";
             genre.SelectedIndex = 0;
@@ -244,7 +277,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 data.SaveProgramme(user, programme);
                 FillGenres();
                 RefreshGrid();
-                Feedback.Success("Programme saved successfully.");
+                Feedback.Success("Programme saved to the preview catalogue (not SQL).");
             }
             catch (Exception error) { Feedback.Error(error); }
         }
@@ -268,7 +301,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     data.DeleteProgramme(user, p.Id);
                     FillGenres();
                     RefreshGrid();
-                    Feedback.Success("Programme deleted.");
+                    Feedback.Success("Preview programme deleted (not SQL).");
                 }
                 catch (Exception error) { Feedback.Error(error); }
             }

@@ -4,9 +4,9 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Windows.Forms;
-using TvProgrammeSchedule.Core;
-using TvProgrammeSchedule.Core.Data;
-using TvProgrammeSchedule.Core.Models;
+using TvProgrammeSchedule.Core.Preview;
+using TvProgrammeSchedule.Core.Preview.Data;
+using TvProgrammeSchedule.Core.Preview.Models;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
@@ -29,6 +29,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public AdminManagementForm(SessionContext currentUser, IChannelGuruData repository)
         {
             InitializeComponent();
+            Text = "Preview records: changes are temporary and not saved to SQL.";
             Permissions.Require(Permissions.CanManageUsers(currentUser));
             user = currentUser;
             data = repository;
@@ -69,7 +70,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Label title = Ui.Label("User Management", 19, true);
             title.Location = new Point(0, 26);
             header.Controls.Add(title);
-            Label description = Ui.Label("Manage users, roles and account access", 9, false);
+            Label description = Ui.Label("PREVIEW ACCOUNTS ONLY — changes do not affect SQL sign-in", 9, false);
             description.ForeColor = Ui.Muted;
             description.Location = new Point(0, 67);
             header.Controls.Add(description);
@@ -138,7 +139,17 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             Panel card = Ui.Card();
             card.Dock = DockStyle.Fill;
-            card.Margin = new Padding(index == 0 ? 0 : 6, 0, index == 2 ? 0 : 6, 10);
+            int leftMargin = 6;
+            int rightMargin = 6;
+            if (index == 0)
+            {
+                leftMargin = 0;
+            }
+            if (index == 2)
+            {
+                rightMargin = 0;
+            }
+            card.Margin = new Padding(leftMargin, 0, rightMargin, 10);
             PictureBox image = new PictureBox { Image = Ui.Icon(icon, "blue"), SizeMode = PictureBoxSizeMode.Zoom,
                 Size = new Size(24, 24), Location = new Point(15, 14) };
             card.Controls.Add(image);
@@ -160,7 +171,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             PictureBox icon = new PictureBox { Image = Ui.Icon("shield-check", "blue"), SizeMode = PictureBoxSizeMode.Zoom,
                 Size = new Size(22, 22), Location = new Point(17, 12) };
             panel.Controls.Add(icon);
-            Label title = Ui.Label("Role Permissions", 12, true);
+            Label title = Ui.Label("Preview Role Permissions", 12, true);
             title.Location = new Point(48, 12);
             panel.Controls.Add(title);
 
@@ -178,18 +189,62 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 { "Manage channels", "yes", "no", "no" },
                 { "Manage users", "yes", "no", "no" }
             };
-            for (int r = 0; r < 5; r++)
-                for (int c = 0; c < 4; c++)
+            for (int rowIndex = 0; rowIndex < 5; rowIndex++)
+            {
+                for (int columnIndex = 0; columnIndex < 4; columnIndex++)
                 {
-                    Label label = Ui.Label(r == 0 || c == 0 ? rows[r, c] : rows[r, c] == "yes" ? "✓" : "–", 9, r == 0);
-                    label.AutoSize = false;
-                    label.Dock = DockStyle.Fill;
-                    label.TextAlign = c == 0 ? ContentAlignment.MiddleLeft : ContentAlignment.MiddleCenter;
-                    label.Padding = new Padding(c == 0 ? 16 : 0, 0, 0, 0);
-                    label.BackColor = r == 0 ? Ui.PaleBlue : r % 2 == 0 ? Ui.Background : Color.White;
-                    if (r > 0 && c > 0) label.ForeColor = rows[r, c] == "yes" ? Ui.Green : Ui.Muted;
-                    matrix.Controls.Add(label, c, r);
+                    string cellText = rows[rowIndex, columnIndex];
+                    if (rowIndex > 0 && columnIndex > 0)
+                    {
+                        if (cellText == "yes")
+                        {
+                            cellText = "✓";
+                        }
+                        else
+                        {
+                            cellText = "–";
+                        }
+                    }
+
+                    Label permissionLabel = Ui.Label(cellText, 9, rowIndex == 0);
+                    permissionLabel.AutoSize = false;
+                    permissionLabel.Dock = DockStyle.Fill;
+                    permissionLabel.TextAlign = ContentAlignment.MiddleCenter;
+                    permissionLabel.Padding = new Padding(0);
+                    if (columnIndex == 0)
+                    {
+                        permissionLabel.TextAlign = ContentAlignment.MiddleLeft;
+                        permissionLabel.Padding = new Padding(16, 0, 0, 0);
+                    }
+
+                    if (rowIndex == 0)
+                    {
+                        permissionLabel.BackColor = Ui.PaleBlue;
+                    }
+                    else if (rowIndex % 2 == 0)
+                    {
+                        permissionLabel.BackColor = Ui.Background;
+                    }
+                    else
+                    {
+                        permissionLabel.BackColor = Color.White;
+                    }
+
+                    if (rowIndex > 0 && columnIndex > 0)
+                    {
+                        if (rows[rowIndex, columnIndex] == "yes")
+                        {
+                            permissionLabel.ForeColor = Ui.Green;
+                        }
+                        else
+                        {
+                            permissionLabel.ForeColor = Ui.Muted;
+                        }
+                    }
+
+                    matrix.Controls.Add(permissionLabel, columnIndex, rowIndex);
                 }
+            }
             // Dock.Top positioning is applied after the fixed heading.
             matrix.Location = new Point(15, 49);
             matrix.Dock = DockStyle.None;
@@ -199,11 +254,23 @@ namespace TvProgrammeSchedule.WinForms.Forms
             panel.Controls.Add(matrix);
             panel.Resize += delegate { matrix.Width = Math.Max(560, panel.ClientSize.Width - 30); };
             matrix.Width = 760;
-            Label note = Ui.Label("Access checks are also enforced by the data service, not only hidden in the interface.", 8, false);
+            Label note = Ui.Label("Preview permissions mirror role rules. This page does not update SQL user accounts.", 8, false);
             note.ForeColor = Ui.Muted;
             note.Location = new Point(17, 212);
             panel.Controls.Add(note);
             return panel;
+        }
+
+        private static string GetUserStatus(User account)
+        {
+            if (account.Active)
+            {
+                return "Active";
+            }
+            else
+            {
+                return "Disabled";
+            }
         }
 
         private void RefreshGrid()
@@ -220,12 +287,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                      a.Username.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
                      a.Email.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0) &&
                     (roleFilter.Text == "All Roles" || a.Role.ToString() == roleFilter.Text) &&
-                    (statusFilter.Text == "All Statuses" || (a.Active ? "Active" : "Disabled") == statusFilter.Text));
+                    (statusFilter.Text == "All Statuses" || GetUserStatus(a) == statusFilter.Text));
                 grid.Rows.Clear();
                 foreach (User a in selected.OrderBy(a => a.DisplayName))
                 {
                     int n = grid.Rows.Add(a.DisplayName, a.Username, a.Email, a.Role.ToString(),
-                        a.Active ? "Active" : "Disabled", a.LastLogin);
+                        GetUserStatus(a), a.LastLogin);
                     grid.Rows[n].Tag = a;
                 }
                 emptyMessage.Visible = grid.Rows.Count == 0;
@@ -248,38 +315,95 @@ namespace TvProgrammeSchedule.WinForms.Forms
             string glyph = null;
             if (column == "Status")
             {
-                text = account.Active ? "●  Active" : "●  Disabled";
-                fill = account.Active ? Ui.LightGreen : Ui.LightRed;
-                foreground = account.Active ? Ui.Green : Ui.Red;
+                text = "●  Disabled";
+                fill = Ui.LightRed;
+                foreground = Ui.Red;
+                if (account.Active)
+                {
+                    text = "●  Active";
+                    fill = Ui.LightGreen;
+                    foreground = Ui.Green;
+                }
+            }
+            else if (column == "Edit")
+            {
+                text = "Edit";
+                glyph = "edit";
+                fill = Ui.RowHover;
+                foreground = Ui.Blue;
             }
             else
             {
-                bool currentAdmin = String.Equals(account.Username, user.Username, StringComparison.OrdinalIgnoreCase);
-                text = column == "Edit" ? "Edit" : currentAdmin ? "Locked" : account.Active ? "Disable" : "Enable";
-                glyph = column == "Edit" ? "edit" : currentAdmin ? "shield-check" : account.Active ? "user-x" : "user-check";
-                fill = column == "Edit" ? Ui.RowHover : currentAdmin ? Ui.Background : account.Active ? ColorTranslator.FromHtml("#FFF1F2") : Ui.LightGreen;
-                foreground = column == "Edit" ? Ui.Blue : currentAdmin ? Ui.Muted : account.Active ? Ui.Red : Ui.Green;
+                bool editingOwnAccount = string.Equals(
+                    account.Username, user.Username, StringComparison.OrdinalIgnoreCase);
+                if (editingOwnAccount)
+                {
+                    text = "Locked";
+                    glyph = "shield-check";
+                    fill = Ui.Background;
+                    foreground = Ui.Muted;
+                }
+                else if (account.Active)
+                {
+                    text = "Disable";
+                    glyph = "user-x";
+                    fill = ColorTranslator.FromHtml("#FFF1F2");
+                    foreground = Ui.Red;
+                }
+                else
+                {
+                    text = "Enable";
+                    glyph = "user-check";
+                    fill = Ui.LightGreen;
+                    foreground = Ui.Green;
+                }
             }
-            int w = column == "Status" ? Math.Min(e.CellBounds.Width - 8, 90) : Math.Min(e.CellBounds.Width - 8, 90);
-            Rectangle rect = new Rectangle(e.CellBounds.X + (e.CellBounds.Width - w) / 2,
-                e.CellBounds.Y + 10, w, e.CellBounds.Height - 20);
+
+            int width = Math.Min(e.CellBounds.Width - 8, 90);
+            Rectangle rect = new Rectangle(e.CellBounds.X + (e.CellBounds.Width - width) / 2,
+                e.CellBounds.Y + 10, width, e.CellBounds.Height - 20);
             if (rect.Width < 10 || rect.Height < 5) { e.Handled = true; return; }
             using (SolidBrush brush = new SolidBrush(fill))
             using (GraphicsPath path = Ui.RoundedPath(rect, 7))
                 e.Graphics.FillPath(brush, path);
             if (glyph != null)
             {
-                Image icon = Ui.Icon(glyph, column == "Edit" ? "blue" : glyph == "shield-check" ? "muted" : account.Active ? "red" : "green");
+                string iconColour = "green";
+                if (column == "Edit")
+                {
+                    iconColour = "blue";
+                }
+                else if (glyph == "shield-check")
+                {
+                    iconColour = "muted";
+                }
+                else if (account.Active)
+                {
+                    iconColour = "red";
+                }
+                Image icon = Ui.Icon(glyph, iconColour);
                 if (icon != null) e.Graphics.DrawImage(icon, rect.X + 6, rect.Y + 5, 15, 15);
             }
-            using (Font font = new Font("Segoe UI", 8, FontStyle.Bold))
-            using (SolidBrush pen = new SolidBrush(foreground))
-            using (StringFormat sf = new StringFormat { Alignment = glyph == null ? StringAlignment.Center : StringAlignment.Far,
-                LineAlignment = StringAlignment.Center })
+            int textLeftOffset = 0;
+            int textWidthOffset = 0;
+            StringAlignment horizontalAlignment = StringAlignment.Center;
+            if (glyph != null)
             {
-                RectangleF target = new RectangleF(rect.X + (glyph == null ? 0 : 19), rect.Y,
-                    rect.Width - (glyph == null ? 0 : 25), rect.Height);
-                e.Graphics.DrawString(text, font, pen, target, sf);
+                textLeftOffset = 19;
+                textWidthOffset = 25;
+                horizontalAlignment = StringAlignment.Far;
+            }
+            using (Font font = new Font("Segoe UI", 8, FontStyle.Bold))
+            using (SolidBrush brush = new SolidBrush(foreground))
+            using (StringFormat format = new StringFormat
+            {
+                Alignment = horizontalAlignment,
+                LineAlignment = StringAlignment.Center
+            })
+            {
+                RectangleF target = new RectangleF(rect.X + textLeftOffset, rect.Y,
+                    rect.Width - textWidthOffset, rect.Height);
+                e.Graphics.DrawString(text, font, brush, target, format);
             }
             e.Handled = true;
         }
@@ -295,7 +419,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     data.CreateAccount(user, dialog.ResultAccount, dialog.NewPassword);
                 }
                 RefreshGrid();
-                Feedback.Success("User account created successfully.");
+                Feedback.Success("Preview user created (not saved to SQL).");
             }
             catch (Exception error) { Feedback.Error(error); }
         }
@@ -317,7 +441,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                         data.UpdateAccount(user, dialog.ResultAccount);
                     }
                     RefreshGrid();
-                    Feedback.Success("User account updated.");
+                    Feedback.Success("Preview user updated (not saved to SQL).");
                 }
                 else if (action == "Account")
                 {
@@ -328,14 +452,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
                         if (!Feedback.Confirm(FindForm(), "Disable user?", "Disable account '" + account.Username + "'?",
                             "Disable", true)) return;
                         data.DisableAccount(user, account.Id);
-                        Feedback.Success("User account disabled.");
+                        Feedback.Success("Preview user disabled for this session.");
                     }
                     else
                     {
                         if (!Feedback.Confirm(FindForm(), "Enable user?", "Enable account '" + account.Username + "'?",
                             "Enable", false)) return;
                         data.EnableAccount(user, account.Id);
-                        Feedback.Success("User account enabled.");
+                        Feedback.Success("Preview user enabled for this session.");
                     }
                     RefreshGrid();
                 }
@@ -363,21 +487,37 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             creating = existing == null;
             original = existing;
-            Text = creating ? "ChannelGuru - Add User" : "ChannelGuru - Edit User";
+            if (creating)
+            {
+                Text = "ChannelGuru - Add Preview User";
+            }
+            else
+            {
+                Text = "ChannelGuru - Edit Preview User";
+            }
             BackColor = Ui.Background;
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            ClientSize = new Size(410, creating ? 400 : 340);
+            int dialogHeight = 340;
+            int cardHeight = 310;
+            string headerText = "Edit preview user";
+            if (creating)
+            {
+                dialogHeight = 400;
+                cardHeight = 370;
+                headerText = "Create preview user";
+            }
+            ClientSize = new Size(410, dialogHeight);
             Font = new Font("Segoe UI", 9);
 
             Panel card = Ui.Card();
             card.Location = new Point(15, 15);
-            card.Size = new Size(380, creating ? 370 : 310);
+            card.Size = new Size(380, cardHeight);
             Controls.Add(card);
 
-            Label header = Ui.Label(creating ? "Create user account" : "Edit user account", 14, true);
+            Label header = Ui.Label(headerText, 14, true);
             header.Location = new Point(15, 10);
             card.Controls.Add(header);
             Ui.FieldLabel(card, "Username", 57);
@@ -392,7 +532,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             int buttonTop;
             if (creating)
             {
-                Ui.FieldLabel(card, "New password (at least 8 characters)", 273);
+                Ui.FieldLabel(card, "Practice password (8+ characters; preview only)", 273);
                 Ui.Field(card, password, 292);
                 password.UseSystemPasswordChar = true;
                 buttonTop = 327;
@@ -423,7 +563,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private void Save(object sender, EventArgs e)
         {
             if (String.IsNullOrWhiteSpace(username.Text) || String.IsNullOrWhiteSpace(fullName.Text) ||
-                String.IsNullOrWhiteSpace(email.Text) || !email.Text.Contains("@"))
+                String.IsNullOrWhiteSpace(email.Text) ||
+                !System.Net.Mail.MailAddress.TryCreate(email.Text.Trim(), out var address) ||
+                !string.Equals(address.Address, email.Text.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 MessageBox.Show("Complete the username, full name and valid email fields.",
                     "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -435,15 +577,25 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
+            int accountId = 0;
+            string lastLogin = "Never";
+            bool active = true;
+            if (!creating)
+            {
+                accountId = original.Id;
+                lastLogin = original.LastLogin;
+                active = original.Active;
+            }
+
             ResultAccount = new User
             {
-                Id = creating ? 0 : original.Id,
+                Id = accountId,
                 Username = username.Text.Trim(),
                 DisplayName = fullName.Text.Trim(),
                 Email = email.Text.Trim(),
                 Role = (UserRole)role.SelectedIndex,
-                Active = creating || original.Active,
-                LastLogin = creating ? "Never" : original.LastLogin
+                Active = active,
+                LastLogin = lastLogin
             };
             DialogResult = DialogResult.OK;
             Close();

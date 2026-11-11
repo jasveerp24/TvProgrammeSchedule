@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
-using TvProgrammeSchedule.Core;
-using TvProgrammeSchedule.Core.Data;
+using TvProgrammeSchedule.Core.Preview;
+using TvProgrammeSchedule.Core.Preview.Data;
 using TvProgrammeSchedule.WinForms.Forms;
-using TvProgrammeSchedule.Core.Models;
+using TvProgrammeSchedule.Core.Preview.Models;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
@@ -32,6 +32,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public ScheduleForm(SessionContext currentUser, IChannelGuruData repository)
         {
             InitializeComponent();
+            Text = "Preview schedule: entries are demonstration records, not live SQL data.";
             Permissions.Require(Permissions.CanView(currentUser));
             user = currentUser;
             data = repository;
@@ -45,7 +46,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             timeline.BackColor = Color.White;
             left.Controls.Add(timeline);
             Panel right = BuildDetails();
-            Controls.Add(Ui.PageLayout("Schedule", "View scheduled television broadcasts",
+            Controls.Add(Ui.PageLayout("Schedule", "PREVIEW SCHEDULE: entries are not loaded from SQL",
                 BuildFilters(), Ui.TwoColumnContent(left, right)));
 
             FillChannels();
@@ -188,8 +189,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     timeline.Controls.RemoveAt(0);
                     oldCanvas.Dispose();
                 }
-                int firstHour = entries.Count == 0 ? 6 : Math.Min(6, entries.Min(s => s.Start.Hour));
-                int lastHour = entries.Count == 0 ? 13 : Math.Max(13, entries.Max(s => s.End.Hour + (s.End.Minute > 0 ? 1 : 0)));
+                int firstHour = 6;
+                int lastHour = 13;
+                if (entries.Count > 0)
+                {
+                    firstHour = Math.Min(6, entries.Min(item => item.Start.Hour));
+                    lastHour = Math.Max(13, entries.Max(item => GetEndHour(item.End)));
+                }
                 int width = 154 + (lastHour - firstHour + 1) * 120;
                 int height = 43 + Math.Max(1, channels.Count) * 58;
                 Panel canvas = new Panel { Size = new Size(width, height), BackColor = Color.White };
@@ -219,9 +225,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 {
                     Channel channel = channels[i];
                     int rowTop = 43 + i * 58;
-                    Panel band = new Panel { Location = new Point(0, rowTop),
-                        Size = new Size(width, 57), BackColor = i % 2 == 0 ? Color.White :
-                            Color.FromArgb(249, 252, 255) };
+                    Panel band = new Panel
+                    {
+                        Location = new Point(0, rowTop),
+                        Size = new Size(width, 57),
+                        BackColor = GetTimelineBackground(i)
+                    };
                     canvas.Controls.Add(band);
                     Label channelName = Ui.Label(channel.Id + "  " + channel.Name, 9, true);
                     channelName.Location = new Point(10, 17);
@@ -288,6 +297,28 @@ namespace TvProgrammeSchedule.WinForms.Forms
             detailGenre.Text = "";
             detailRating.Text = "";
             detailDescription.Text = "";
+        }
+        private static int GetEndHour(DateTime endTime)
+        {
+            int endHour = endTime.Hour;
+            if (endTime.Minute > 0)
+            {
+                endHour++;
+            }
+
+            return endHour;
+        }
+
+        private static Color GetTimelineBackground(int rowIndex)
+        {
+            if (rowIndex % 2 == 0)
+            {
+                return Color.White;
+            }
+            else
+            {
+                return Color.FromArgb(249, 252, 255);
+            }
         }
     }
 }

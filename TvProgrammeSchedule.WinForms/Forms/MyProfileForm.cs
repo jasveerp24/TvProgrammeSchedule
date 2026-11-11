@@ -1,9 +1,9 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
-using TvProgrammeSchedule.Core;
-using TvProgrammeSchedule.Core.Data;
-using TvProgrammeSchedule.Core.Models;
+using TvProgrammeSchedule.Core.Preview;
+using TvProgrammeSchedule.Core.Preview.Data;
+using TvProgrammeSchedule.Core.Preview.Models;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
@@ -33,6 +33,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             AutoScroll = true;
             BuildPage();
             LoadMyProfile();
+            Text = "ChannelGuru Profile - profile changes are session-only";
         }
 
         private void BuildPage()
@@ -59,7 +60,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Label title = Ui.Label("My Profile", 20, true);
             title.Location = new Point(0, 22);
             heading.Controls.Add(title);
-            Label subtitle = Ui.Label("View and update your account information", 9, false);
+            Label subtitle = Ui.Label("PROFILE PREVIEW: name/email changes last until you log out", 9, false);
             subtitle.ForeColor = Ui.Muted;
             subtitle.Location = new Point(0, 65);
             heading.Controls.Add(subtitle);
@@ -179,7 +180,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             box.Font = new Font("Segoe UI", 10);
             box.BorderStyle = BorderStyle.FixedSingle;
             box.ReadOnly = readOnly;
-            box.BackColor = readOnly ? Ui.Background : Color.White;
+            if (readOnly)
+            {
+                box.BackColor = Ui.Background;
+            }
+            else
+            {
+                box.BackColor = Color.White;
+            }
             box.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             cell.Controls.Add(box);
             cell.Resize += delegate { box.Width = Math.Max(70, cell.ClientSize.Width - 2); };
@@ -194,7 +202,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 nameBox.Text = current.DisplayName;
                 emailBox.Text = current.Email;
                 usernameBox.Text = current.Username;
-                roleBox.Text = current.Role == UserRole.Admin ? "Administrator" : current.Role.ToString();
+                roleBox.Text = current.Role.ToString();
+                if (current.Role == UserRole.Admin)
+                {
+                    roleBox.Text = "Administrator";
+                }
                 profileName.Text = current.DisplayName;
                 profileRole.Text = roleBox.Text;
                 message.Text = "";
@@ -209,9 +221,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 data.UpdateMyProfile(session, nameBox.Text, emailBox.Text);
                 LoadMyProfile();
                 if (profileChanged != null) profileChanged();
-                message.Text = "Profile updated successfully.";
+                message.Text = "Profile updated for this session (not saved to SQL).";
                 message.ForeColor = Ui.Green;
-                Feedback.Success("Your account details have been updated.");
+                Feedback.Success("Profile preview updated for this session. These details are not saved to SQL.");
             }
             catch (Exception error)
             {

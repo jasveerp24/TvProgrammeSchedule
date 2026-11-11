@@ -1,12 +1,8 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
-<<<<<<< HEAD
-using TvProgrammeSchedule.Core;
-=======
 using TvProgrammeSchedulingSystem.Models;
 using TvProgrammeSchedulingSystem.Services;
->>>>>>> origin/feature-preetish
 using TvProgrammeSchedule.WinForms.Forms;
 
 namespace TvProgrammeSchedule.WinForms.Forms
@@ -14,15 +10,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
     // Entry page after login (Task 17). The broadcast schedule remains a separate page (Task 18).
     public class WelcomePage : Form
     {
-<<<<<<< HEAD
-        public WelcomePage(SessionContext user, Action openSchedule)
-        {
-=======
-        public WelcomePage(AuthenticationService authentication, Action openSchedule)
+        public WelcomePage(AuthenticationService authentication, Action openSchedule, string displayName)
         {
             Permissions.Require(Permissions.CanView(authentication));
             var user = authentication.CurrentUser!;
->>>>>>> origin/feature-preetish
             BackColor = Ui.Background;
             AutoScroll = true;
             TableLayoutPanel layout = new TableLayoutPanel
@@ -57,19 +48,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             PictureBox picture = new PictureBox { Dock = DockStyle.Fill, Image = Ui.SmallIcon("tv", "blue", 30), SizeMode = PictureBoxSizeMode.CenterImage };
             iconBack.Controls.Add(picture);
             hero.Controls.Add(iconBack);
-<<<<<<< HEAD
-            Label welcome = Ui.Label("Hello, " + user.DisplayName + "!", 17, true);
+            Label welcome = Ui.Label("Hello, " + displayName + "!", 17, true);
             welcome.Location = new Point(86, 25);
             hero.Controls.Add(welcome);
             Label about = Ui.Label("ChannelGuru helps you explore television programmes, channels and scheduled broadcasts.\n" +
-                "Browse the schedule, find a programme and view details in one place.", 10, false);
-=======
-            Label welcome = Ui.Label("Hello, " + user.Username + "!", 17, true);
-            welcome.Location = new Point(86, 25);
-            hero.Controls.Add(welcome);
-            Label about = Ui.Label("ChannelGuru helps you explore television programmes, channels and scheduled broadcasts.\n" +
-                "Programme, channel and schedule modules are awaiting SQL/custom-structure integration.", 10, false);
->>>>>>> origin/feature-preetish
+                "Your login is verified against SQL. Programme, channel and schedule records are demonstration data until team integration.", 10, false);
             about.ForeColor = Ui.Muted;
             about.Location = new Point(23, 87);
             about.MaximumSize = new Size(740, 0);
@@ -99,7 +82,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             roleTitle.ForeColor = Ui.Muted;
             roleTitle.Location = new Point(17, 17);
             roleCard.Controls.Add(roleTitle);
-            Label roleValue = Ui.Label(user.Role == UserRole.Admin ? "Administrator" : user.Role.ToString(), 19, true);
+            string roleDescription = user.Role.ToString();
+            if (user.Role == UserRole.Admin)
+            {
+                roleDescription = "Administrator";
+            }
+            Label roleValue = Ui.Label(roleDescription, 19, true);
             roleValue.ForeColor = Ui.Blue;
             roleValue.Location = new Point(17, 45);
             roleCard.Controls.Add(roleValue);
@@ -113,25 +101,22 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel permissions = Ui.Card();
             permissions.Dock = DockStyle.Fill;
             permissions.Margin = new Padding(10, 0, 0, 0);
-<<<<<<< HEAD
-            Label allowedTitle = Ui.Label("What you can do", 12, true);
-            allowedTitle.Location = new Point(17, 16);
-            permissions.Controls.Add(allowedTitle);
-            string capability = user.Role == UserRole.Admin
-                ? "• View programmes, channels and broadcasts\n• Manage programmes, channels and user accounts\n• Manage schedules through the scheduling module"
-                : user.Role == UserRole.Scheduler
-                    ? "• Browse programmes, channels and broadcasts\n• Manage schedules through the scheduling module\n• Manage programme details (pending team confirmation)"
-                    : "• Browse scheduled television broadcasts\n• Search and filter programmes and channels\n• View your own profile";
-=======
             Label allowedTitle = Ui.Label("Role permissions", 12, true);
             allowedTitle.Location = new Point(17, 16);
             permissions.Controls.Add(allowedTitle);
-            string capability = user.Role == UserRole.Admin
-                ? "• View programmes, channels and broadcasts\n• Programme/channel/user management permissions\n• Scheduling permission (module pending)"
-                : user.Role == UserRole.Scheduler
-                    ? "• Browse programmes, channels and broadcasts\n• Scheduling permission (module pending)\n• Programme editing permission (module pending)"
-                    : "• Browse scheduled television broadcasts\n• Browse access (modules pending)\n• View your own profile";
->>>>>>> origin/feature-preetish
+            string capability;
+            if (user.Role == UserRole.Admin)
+            {
+                capability = "• Browse TV schedules and catalogues\n• Preview programme and channel management\n• Preview administrative user management";
+            }
+            else if (user.Role == UserRole.Scheduler)
+            {
+                capability = "• Browse programmes, channels and schedules\n• Preview programme management\n• Manage scheduling after team integration";
+            }
+            else
+            {
+                capability = "• Browse TV schedules and catalogues\n• View your own profile\n• Editing controls are restricted";
+            }
             Label allowed = Ui.Label(capability, 10, false);
             allowed.Location = new Point(17, 57);
             allowed.MaximumSize = new Size(520, 0);
