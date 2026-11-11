@@ -17,7 +17,17 @@ public class AuthenticationIntegrationTests
         {
             Account = new User(1, "preetish", PasswordHasher.HashPassword("Test-only password"), role);
         }
-        public User GetByUsername(string username) => username == Account.Username ? Account : null;
+        public User? GetByUsername(string username)
+        {
+            if (username == Account.Username)
+            {
+                return Account;
+            }
+            else
+            {
+                return null;
+            }
+        }
     }
 
     private static AuthenticationService SignIn(UserRole role)

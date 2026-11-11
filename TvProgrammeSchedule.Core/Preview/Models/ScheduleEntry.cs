@@ -1,7 +1,7 @@
 using System;
-using TvProgrammeSchedule.Core;
+using TvProgrammeSchedule.Core.Preview;
 
-namespace TvProgrammeSchedule.Core.Models
+namespace TvProgrammeSchedule.Core.Preview.Models
 {
     public class ScheduleEntry
     {

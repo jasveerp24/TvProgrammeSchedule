@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
-using TvProgrammeSchedule.Core;
-using TvProgrammeSchedule.Core.Models;
+using TvProgrammeSchedule.Core.Preview;
+using TvProgrammeSchedule.Core.Preview.Models;
 
-namespace TvProgrammeSchedule.Core.Data
+namespace TvProgrammeSchedule.Core.Preview.Data
 {
 
     // Interface = connection point for teammates' SQL/database and search logic.
@@ -30,8 +30,7 @@ namespace TvProgrammeSchedule.Core.Data
     }
 
 
-    // TEMPORARY IN-MEMORY DATA for UI testing only. NOT the coursework data structure.
-    // Replace this class with your teammates' own data structure + SQL repository.
+    // Preview-only catalogue data. Authentication is supplied by the SQL service.
     public class DemoDataStore : IChannelGuruData
     {
         private readonly List<Programme> programmes = new List<Programme>();
@@ -43,6 +42,50 @@ namespace TvProgrammeSchedule.Core.Data
         public DemoDataStore()
         {
             AddSampleData();
+        }
+
+        public DemoDataStore(string username, UserRole role) : this()
+        {
+            if (string.IsNullOrWhiteSpace(username))
+            {
+                throw new ArgumentException("An authenticated username is required.", nameof(username));
+            }
+
+            User? currentAccount = users.Find(account =>
+                string.Equals(account.Username, username, StringComparison.OrdinalIgnoreCase));
+
+            if (currentAccount == null)
+            {
+                int nextId = users.Count + 1;
+                currentAccount = new User
+                {
+                    Id = nextId,
+                    Username = username,
+                    DisplayName = username,
+                    Email = string.Empty,
+                    Role = role,
+                    Active = true,
+                    LastLogin = "Current session"
+                };
+                users.Add(currentAccount);
+            }
+            else
+            {
+                currentAccount.Role = role;
+                currentAccount.Active = true;
+            }
+        }
+
+        private static int NextId(IEnumerable<int> currentIds)
+        {
+            if (!currentIds.Any())
+            {
+                return 1;
+            }
+            else
+            {
+                return currentIds.Max() + 1;
+            }
         }
 
         public List<Programme> GetProgrammes(SessionContext user)
@@ -103,7 +146,7 @@ namespace TvProgrammeSchedule.Core.Data
             Programme existing = programmes.Find(p => p.Id == item.Id);
             if (existing == null)
             {
-                item.Id = programmes.Count == 0 ? 1 : programmes.Max(p => p.Id) + 1;
+                item.Id = NextId(programmes.Select(item => item.Id));
                 item.Title = item.Title.Trim();
                 programmes.Add(Copy(item));
             }
@@ -138,7 +181,7 @@ namespace TvProgrammeSchedule.Core.Data
             Channel existing = channels.Find(c => c.Id == item.Id);
             if (existing == null)
             {
-                item.Id = channels.Count == 0 ? 1 : channels.Max(c => c.Id) + 1;
+                item.Id = NextId(channels.Select(item => item.Id));
                 channels.Add(Copy(item));
             }
             else
@@ -169,7 +212,7 @@ namespace TvProgrammeSchedule.Core.Data
             if (users.Any(u => String.Equals(u.Username, account.Username, StringComparison.OrdinalIgnoreCase)))
                 throw new ArgumentException("This username is already in use.");
 
-            account.Id = users.Count == 0 ? 1 : users.Max(u => u.Id) + 1;
+            account.Id = NextId(users.Select(item => item.Id));
             account.Active = true;
             account.LastLogin = "Never";
             // Hash the password before storing it. Password is never kept in User.
@@ -217,20 +260,19 @@ namespace TvProgrammeSchedule.Core.Data
         {
             if (account == null || String.IsNullOrWhiteSpace(account.Username) ||
                 String.IsNullOrWhiteSpace(account.DisplayName) || String.IsNullOrWhiteSpace(account.Email) ||
-                !account.Email.Contains("@") || !Enum.IsDefined(typeof(UserRole), account.Role))
+                account.Email.Length > 120 ||
+                !System.Net.Mail.MailAddress.TryCreate(account.Email.Trim(), out var address) ||
+                !string.Equals(address.Address, account.Email.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                !Enum.IsDefined(typeof(UserRole), account.Role))
                 throw new ArgumentException("Enter a username, full name, valid email and supported role.");
         }
 
         private static string HashPassword(string password)
         {
-            byte[] salt = new byte[16];
-            using (RandomNumberGenerator random = RandomNumberGenerator.Create())
-                random.GetBytes(salt);
-            using (Rfc2898DeriveBytes pbkdf2 = new Rfc2898DeriveBytes(password, salt, 120000, HashAlgorithmName.SHA256))
-            {
-                // Stored format: salt:hash; authentication/verification remains teammate-owned.
-                return Convert.ToBase64String(salt) + ":" + Convert.ToBase64String(pbkdf2.GetBytes(32));
-            }
+            byte[] salt = RandomNumberGenerator.GetBytes(16);
+            byte[] hash = Rfc2898DeriveBytes.Pbkdf2(
+                password, salt, 120000, HashAlgorithmName.SHA256, 32);
+            return Convert.ToBase64String(salt) + ":" + Convert.ToBase64String(hash);
         }
 
         private static Programme Copy(Programme p)
