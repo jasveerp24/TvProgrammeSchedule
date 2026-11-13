@@ -23,7 +23,7 @@ The records are grouped by type of work and not by sprint. Meeting 11 (9 Novembe
 | `weekly_stand_ups/` | One summary for each week, Weeks 3 to 7 |
 | `sprint_reports/` | A report for each finished sprint, with its burndown chart, review and retrospective |
 | `charts/` | Gantt charts and burndown charts, as Excel workbooks and as images |
-| `team_rules/` | The team rules (team charter): every rule the team has agreed, with its date |
+| `team_charter/` | The team charter: roles, every rule the team has agreed with its date, and the coding standards |
 | `attendance_register.docx` | Attendance at every meeting and daily stand-up |
 
 Every record carries the date on which the meeting or stand-up took place.
