@@ -1,12 +1,14 @@
-using TvProgrammeSchedule.WinForms.Forms;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
     public partial class LoginForm : Form
     {
-        private readonly AuthenticationService authentication = new();
+        private readonly DbContextOptions<TvScheduleContext> options;
+        private readonly AuthenticationService authentication;
 
         private readonly TextBox txtUsername = new();
         private readonly TextBox txtPassword = new();
@@ -27,8 +29,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private bool signingIn;
 
-        public LoginForm()
+        public LoginForm(DbContextOptions<TvScheduleContext> options)
         {
+            this.options = options ?? throw new ArgumentNullException(nameof(options));
+            authentication = new AuthenticationService(new UserRepository(options));
+
             InitializeComponent();
             BuildLoginScreen();
         }
@@ -359,7 +364,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
                 // Authentication succeeded before the dashboard can be constructed.
                 // The dashboard is modal: this login form cannot accept another sign-in.
-                using var dashboard = new DashboardForm(authentication);
+                using var dashboard = new DashboardForm(authentication, options);
                 Hide();
                 try
                 {

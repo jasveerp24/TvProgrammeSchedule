@@ -25,16 +25,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public static readonly Color RowHover = ColorTranslator.FromHtml("#EFF6FF");
 
         // Public method names remain stable until teammates agree on a shared rename.
-        public static Image Icon(string name, string colour = "blue")
+                public static Image? Icon(string name, string colour = "blue")
         {
             return IconAssets.getIcon(name, colour);
         }
 
-        public static Image SmallIcon(string name, string colour, int size)
+        public static Image? SmallIcon(string name, string colour, int size)
         {
             return IconAssets.getSmallIcon(name, colour, size);
         }
-
         public static Label Label(string text, int size, bool bold)
         {
             FontStyle fontStyle;
@@ -135,12 +134,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         public static void RoundCorners(Control control, int radius)
         {
-            void Update(object sender, EventArgs args)
+            void Update(object?sender, EventArgs args)
             {
                 if (control.Width < 2 || control.Height < 2) return;
                 using (GraphicsPath path = RoundedPath(new Rectangle(0, 0, control.Width, control.Height), radius))
                 {
-                    Region old = control.Region;
+                    Region? old = control.Region;
                     control.Region = new Region(path);
                     old?.Dispose();
                 }

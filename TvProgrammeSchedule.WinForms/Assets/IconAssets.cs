@@ -27,7 +27,7 @@ namespace TvProgrammeSchedule.WinForms.Assets
 
             string resourceName =
                 "TvProgrammeSchedule.WinForms.Assets.Icons." + cacheKey + ".png";
-            Stream iconStream = typeof(IconAssets).Assembly.GetManifestResourceStream(resourceName);
+            Stream? iconStream = typeof(IconAssets).Assembly.GetManifestResourceStream(resourceName);
             if (iconStream == null)
             {
                 return null;

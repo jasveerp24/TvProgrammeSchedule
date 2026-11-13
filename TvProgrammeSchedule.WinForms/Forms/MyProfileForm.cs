@@ -1,39 +1,41 @@
 using System;
 using System.Drawing;
+using System.Threading.Tasks;
 using System.Windows.Forms;
-using TvProgrammeSchedule.Core.Preview;
-using TvProgrammeSchedule.Core.Preview.Data;
-using TvProgrammeSchedule.Core.Preview.Models;
+using Microsoft.EntityFrameworkCore;
+using TvProgrammeSchedulingSystem.Data;
+using TvProgrammeSchedulingSystem.Models;
+using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
-    // Task 21: A signed-in user may see their own account and edit name/email only.
+    // Task 21: A signed-in user sees their own account and can change their password.
     public partial class MyProfileForm : Form
     {
-        private readonly SessionContext session;
-        private readonly IChannelGuruData data;
-        private readonly Action profileChanged;
-        private readonly TextBox nameBox = new TextBox();
-        private readonly TextBox emailBox = new TextBox();
+        private readonly AuthenticationService session;
+        private readonly UserService userService;
         private readonly TextBox usernameBox = new TextBox();
         private readonly TextBox roleBox = new TextBox();
+        private readonly TextBox createdBox = new TextBox();
+        private readonly TextBox statusBox = new TextBox();
+        private readonly TextBox currentPasswordBox = new TextBox();
+        private readonly TextBox newPasswordBox = new TextBox();
+        private readonly TextBox confirmPasswordBox = new TextBox();
         private readonly Label profileName = Ui.Label("", 15, true);
         private readonly Label profileRole = Ui.Label("", 10, false);
         private readonly Label message = Ui.Label("", 9, false);
-        private User current;
 
-        public MyProfileForm(SessionContext user, IChannelGuruData repository, Action onUpdated)
+        public MyProfileForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
             InitializeComponent();
-            Permissions.Require(Permissions.CanView(user));
-            session = user;
-            data = repository;
-            profileChanged = onUpdated;
+            Permissions.Require(Permissions.CanView(currentUser));
+            session = currentUser;
+            userService = new UserService(options);
             BackColor = Ui.Background;
             AutoScroll = true;
             BuildPage();
-            LoadMyProfile();
-            Text = "ChannelGuru Profile - profile changes are session-only";
+            Text = "ChannelGuru Profile";
+            Load += async delegate { await LoadMyProfileAsync(); };
         }
 
         private void BuildPage()
@@ -46,8 +48,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 94));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 363));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 114));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 280));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 250));
             Controls.Add(layout);
             Resize += delegate { layout.Width = Math.Max(790, ClientSize.Width - 18); };
             layout.Width = Math.Max(790, ClientSize.Width - 18);
@@ -60,7 +62,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Label title = Ui.Label("My Profile", 20, true);
             title.Location = new Point(0, 22);
             heading.Controls.Add(title);
-            Label subtitle = Ui.Label("PROFILE PREVIEW: name/email changes last until you log out", 9, false);
+            Label subtitle = Ui.Label("Your account details and password", 9, false);
             subtitle.ForeColor = Ui.Muted;
             subtitle.Location = new Point(0, 65);
             heading.Controls.Add(subtitle);
@@ -72,6 +74,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             columns.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.Controls.Add(columns, 0, 1);
 
+            // Left card: avatar, username and role
             Panel profileCard = Ui.Card();
             profileCard.Dock = DockStyle.Fill;
             profileCard.Margin = new Padding(0, 0, 14, 0);
@@ -94,7 +97,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             roleHint.ForeColor = Ui.Muted;
             roleHint.AutoSize = false;
             roleHint.TextAlign = ContentAlignment.MiddleCenter;
-            roleHint.SetBounds(0, 242, 200, 27);
+            roleHint.SetBounds(0, 230, 200, 27);
             profileCard.Controls.Add(roleHint);
             profileCard.Resize += delegate
             {
@@ -107,6 +110,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 roleHint.Left = 14;
             };
 
+            // Right card: read-only account details from dbo.users
             Panel details = Ui.Card();
             details.Dock = DockStyle.Fill;
             details.Margin = Padding.Empty;
@@ -114,61 +118,73 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Label accountTitle = Ui.Label("Account details", 12, true);
             accountTitle.Location = new Point(19, 17);
             details.Controls.Add(accountTitle);
-            Label sub = Ui.Label("You can update your display name and email address.", 9, false);
+            Label sub = Ui.Label("Username and role can only be changed by an administrator.", 9, false);
             sub.ForeColor = Ui.Muted;
             sub.Location = new Point(19, 49);
             details.Controls.Add(sub);
 
-            TableLayoutPanel fields = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, RowCount = 2, Height = 162, Top = 85, Padding = new Padding(19, 0, 19, 0) };
+            TableLayoutPanel fields = new TableLayoutPanel { ColumnCount = 2, RowCount = 2, Height = 162, Padding = new Padding(19, 0, 19, 0) };
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             fields.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             fields.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-            details.Controls.Add(fields);
-            // Anchor the field area below the heading rather than dock over it.
-            fields.Dock = DockStyle.None;
             fields.Location = new Point(0, 88);
             fields.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+            details.Controls.Add(fields);
             details.Resize += delegate { fields.Width = details.ClientSize.Width; };
             fields.Width = details.ClientSize.Width;
-            AddField(fields, "Display name", nameBox, 0, 0, false);
-            AddField(fields, "Email address", emailBox, 1, 0, false);
-            AddField(fields, "Username", usernameBox, 0, 1, true);
-            AddField(fields, "Role", roleBox, 1, 1, true);
+            AddField(fields, "Username", usernameBox, 0, 0, true, false);
+            AddField(fields, "Role", roleBox, 1, 0, true, false);
+            AddField(fields, "Account created", createdBox, 0, 1, true, false);
+            AddField(fields, "Status", statusBox, 1, 1, true, false);
 
-            Button save = Ui.IconButton("Save changes", "check", true, "white");
-            save.Size = new Size(142, 39);
-            save.Location = new Point(19, 271);
-            save.Click += SaveChanges;
-            details.Controls.Add(save);
-            Button cancel = Ui.Button("Cancel", false);
-            cancel.Size = new Size(104, 39);
-            cancel.Location = new Point(172, 271);
-            cancel.Click += delegate { LoadMyProfile(); };
-            details.Controls.Add(cancel);
-            message.Location = new Point(19, 320);
-            message.ForeColor = Ui.Muted;
-            details.Controls.Add(message);
-
-            Panel notice = Ui.Card();
-            notice.Dock = DockStyle.Fill;
-            notice.Margin = new Padding(0, 17, 0, 0);
-            layout.Controls.Add(notice, 0, 2);
+            // Bottom card: change password
+            Panel passwordCard = Ui.Card();
+            passwordCard.Dock = DockStyle.Fill;
+            passwordCard.Margin = new Padding(0, 17, 0, 0);
+            layout.Controls.Add(passwordCard, 0, 2);
             PictureBox shield = new PictureBox { Image = Ui.SmallIcon("shield-check", "blue", 23),
                 Location = new Point(19, 19), Size = new Size(26, 26), SizeMode = PictureBoxSizeMode.CenterImage };
-            notice.Controls.Add(shield);
-            Label securityTitle = Ui.Label("Account security", 11, true);
+            passwordCard.Controls.Add(shield);
+            Label securityTitle = Ui.Label("Change password", 11, true);
             securityTitle.Location = new Point(52, 17);
-            notice.Controls.Add(securityTitle);
-            Label securityText = Ui.Label("Only your own profile is displayed. Username and permissions are controlled by the administrator. " +
-                "Password changes will be connected to the team's authentication service if included in scope.", 9, false);
+            passwordCard.Controls.Add(securityTitle);
+            Label securityText = Ui.Label("Enter your current password, then your new password twice (8 or more characters).", 9, false);
             securityText.ForeColor = Ui.Muted;
             securityText.Location = new Point(19, 50);
             securityText.MaximumSize = new Size(1050, 0);
-            notice.Controls.Add(securityText);
+            passwordCard.Controls.Add(securityText);
+
+            TableLayoutPanel passwordFields = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, Height = 81, Padding = new Padding(19, 0, 19, 0) };
+            passwordFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3333f));
+            passwordFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3333f));
+            passwordFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3334f));
+            passwordFields.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            passwordFields.Location = new Point(0, 78);
+            passwordFields.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+            passwordCard.Controls.Add(passwordFields);
+            passwordCard.Resize += delegate { passwordFields.Width = passwordCard.ClientSize.Width; };
+            passwordFields.Width = passwordCard.ClientSize.Width;
+            AddField(passwordFields, "Current password", currentPasswordBox, 0, 0, false, true);
+            AddField(passwordFields, "New password", newPasswordBox, 1, 0, false, true);
+            AddField(passwordFields, "Confirm new password", confirmPasswordBox, 2, 0, false, true);
+
+            Button save = Ui.IconButton("Change password", "check", true, "white");
+            save.Size = new Size(170, 39);
+            save.Location = new Point(19, 165);
+            save.Click += ChangePassword;
+            passwordCard.Controls.Add(save);
+            Button clear = Ui.Button("Clear", false);
+            clear.Size = new Size(104, 39);
+            clear.Location = new Point(200, 165);
+            clear.Click += delegate { ClearPasswords(); message.Text = ""; };
+            passwordCard.Controls.Add(clear);
+            message.Location = new Point(320, 176);
+            message.ForeColor = Ui.Muted;
+            passwordCard.Controls.Add(message);
         }
 
-        private static void AddField(TableLayoutPanel parent, string label, TextBox box, int column, int row, bool readOnly)
+        private static void AddField(TableLayoutPanel parent, string label, TextBox box, int column, int row, bool readOnly, bool password)
         {
             Panel cell = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 13, 7) };
             Label caption = Ui.Label(label, 9, false);
@@ -180,57 +196,68 @@ namespace TvProgrammeSchedule.WinForms.Forms
             box.Font = new Font("Segoe UI", 10);
             box.BorderStyle = BorderStyle.FixedSingle;
             box.ReadOnly = readOnly;
-            if (readOnly)
-            {
-                box.BackColor = Ui.Background;
-            }
-            else
-            {
-                box.BackColor = Color.White;
-            }
+            box.UseSystemPasswordChar = password;
+            box.BackColor = readOnly ? Ui.Background : Color.White;
             box.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             cell.Controls.Add(box);
             cell.Resize += delegate { box.Width = Math.Max(70, cell.ClientSize.Width - 2); };
             parent.Controls.Add(cell, column, row);
         }
 
-        private void LoadMyProfile()
+        private async Task LoadMyProfileAsync()
         {
             try
             {
-                current = data.GetMyProfile(session);
-                nameBox.Text = current.DisplayName;
-                emailBox.Text = current.Email;
-                usernameBox.Text = current.Username;
-                roleBox.Text = current.Role.ToString();
-                if (current.Role == UserRole.Admin)
+                User signedIn = session.CurrentUser!;
+                UserRecord? record = await userService.GetByIdAsync(signedIn.UserId);
+                if (record == null)
                 {
-                    roleBox.Text = "Administrator";
+                    throw new ArgumentException("Your account could not be found.");
                 }
-                profileName.Text = current.DisplayName;
-                profileRole.Text = roleBox.Text;
-                message.Text = "";
+
+                string roleText = signedIn.Role == UserRole.Admin ? "Administrator" : signedIn.Role.ToString();
+                usernameBox.Text = record.Username;
+                roleBox.Text = roleText;
+                createdBox.Text = record.CreationDate.ToString("dd MMM yyyy");
+                statusBox.Text = record.Active ? "Active" : "Disabled";
+                profileName.Text = record.Username;
+                profileRole.Text = roleText;
             }
             catch (Exception error) { Feedback.Error(error); }
         }
 
-        private void SaveChanges(object sender, EventArgs e)
+        private async void ChangePassword(object? sender, EventArgs e)
         {
             try
             {
-                data.UpdateMyProfile(session, nameBox.Text, emailBox.Text);
-                LoadMyProfile();
-                if (profileChanged != null) profileChanged();
-                message.Text = "Profile updated for this session (not saved to SQL).";
+                if (newPasswordBox.Text != confirmPasswordBox.Text)
+                {
+                    throw new ArgumentException("The new passwords do not match.");
+                }
+
+                await userService.ChangePasswordAsync(
+                    session.CurrentUser!.UserId,
+                    currentPasswordBox.Text,
+                    newPasswordBox.Text);
+
+                ClearPasswords();
+                message.Text = "Password changed.";
                 message.ForeColor = Ui.Green;
-                Feedback.Success("Profile preview updated for this session. These details are not saved to SQL.");
+                Feedback.Success("Your password has been changed. Use the new password next time you sign in.");
             }
             catch (Exception error)
             {
-                message.Text = "Changes could not be saved. Please check your entries.";
+                message.Text = "Password not changed.";
                 message.ForeColor = Ui.Red;
                 Feedback.Error(error);
             }
+        }
+
+        private void ClearPasswords()
+        {
+            currentPasswordBox.Clear();
+            newPasswordBox.Clear();
+            confirmPasswordBox.Clear();
         }
     }
 }

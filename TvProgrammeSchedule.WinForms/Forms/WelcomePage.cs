@@ -3,7 +3,6 @@ using System.Drawing;
 using System.Windows.Forms;
 using TvProgrammeSchedulingSystem.Models;
 using TvProgrammeSchedulingSystem.Services;
-using TvProgrammeSchedule.WinForms.Forms;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
@@ -52,7 +51,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             welcome.Location = new Point(86, 25);
             hero.Controls.Add(welcome);
             Label about = Ui.Label("ChannelGuru helps you explore television programmes, channels and scheduled broadcasts.\n" +
-                "Your login is verified against SQL. Programme, channel and schedule records are demonstration data until team integration.", 10, false);
+                "Programmes, channels and the schedule are loaded from the database.", 10, false);
             about.ForeColor = Ui.Muted;
             about.Location = new Point(23, 87);
             about.MaximumSize = new Size(740, 0);
@@ -107,11 +106,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             string capability;
             if (user.Role == UserRole.Admin)
             {
-                capability = "• Browse TV schedules and catalogues\n• Preview programme and channel management\n• Preview administrative user management";
+                capability = "• Browse TV schedules and catalogues\n• Manage programmes and channels\n• Manage user accounts";
             }
             else if (user.Role == UserRole.Scheduler)
             {
-                capability = "• Browse programmes, channels and schedules\n• Preview programme management\n• Manage scheduling after team integration";
+                capability = "• Browse programmes, channels and schedules\n• Manage programmes\n• Change your own password";
             }
             else
             {

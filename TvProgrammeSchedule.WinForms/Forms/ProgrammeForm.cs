@@ -2,43 +2,53 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
-using TvProgrammeSchedule.Core.Preview;
-using TvProgrammeSchedule.Core.Preview.Data;
-using TvProgrammeSchedule.WinForms.Forms;
-using TvProgrammeSchedule.Core.Preview.Models;
+using Microsoft.EntityFrameworkCore;
+using TvProgrammeSchedulingSystem.Data;
+using TvProgrammeSchedulingSystem.Models;
+using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
     // Task 19: Browse, search, filter, sort and (if permitted) manage programmes.
     public partial class ProgrammeForm : Form
     {
-        private readonly SessionContext user;
-        private readonly IChannelGuruData data;
+        private const string AllGenres = "All Genres";
+        private const string NoRating = "(none)";
+
+        private readonly AuthenticationService session;
+        private readonly ProgrammeService programmeService;
+        private readonly GenreService genreService;
+        private readonly SeriesService seriesService;
         private readonly bool canEdit;
         private readonly DataGridView grid = Ui.Grid();
         private readonly TextBox search = Ui.TextBox("Search programmes");
-        private readonly ComboBox genres = Ui.Combo("All Genres");
-        private readonly ComboBox sorting = Ui.Combo("Title A-Z", "Title Z-A", "Duration: shortest", "Duration: longest", "Genre A-Z");
+        private readonly ComboBox genreFilter = Ui.Combo(AllGenres);
+        private readonly ComboBox sorting = Ui.Combo("Title A-Z", "Title Z-A", "Broadcast: newest", "Broadcast: oldest", "Genre A-Z");
         private readonly TextBox title = Ui.TextBox("Title");
         private readonly TextBox description = Ui.TextBox("Description");
-        private readonly ComboBox genre = Ui.Combo("Documentary", "News", "Lifestyle", "Music", "Children", "Sport", "Entertainment", "Other");
-        private readonly NumericUpDown duration = new NumericUpDown();
-        private readonly ComboBox rating = Ui.Combo("U", "PG", "12", "15", "18");
-        private readonly ComboBox status = Ui.Combo("Ready", "Scheduled", "Acquired");
+        private readonly ComboBox genre = Ui.Combo();
+        private readonly ComboBox series = Ui.Combo();
+        private readonly NumericUpDown season = new NumericUpDown();
+        private readonly NumericUpDown episode = new NumericUpDown();
+        private readonly ComboBox rating = Ui.Combo(NoRating, "U", "PG", "12", "15", "18");
+        private readonly DateTimePicker broadcastDate = new DateTimePicker();
         private readonly Label editorTitle = Ui.Label("Programme details", 11, true);
         private readonly Label footer = Ui.Label("", 8, false);
         private readonly Label emptyList = Ui.Label("No programmes available for these filters.", 10, false);
+        private List<Programme> allProgrammes = new List<Programme>();
         private int editingId;
 
-        public ProgrammeForm(SessionContext currentUser, IChannelGuruData repository)
+        public ProgrammeForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
             InitializeComponent();
-            Text = "Preview records: changes are temporary and not saved to SQL.";
             Permissions.Require(Permissions.CanView(currentUser));
-            user = currentUser;
-            data = repository;
-            canEdit = Permissions.CanManageProgrammes(user);
+            session = currentUser;
+            programmeService = new ProgrammeService(options);
+            genreService = new GenreService(options);
+            seriesService = new SeriesService(options);
+            canEdit = Permissions.CanManageProgrammes(session);
             BackColor = Ui.Background;
             Dock = DockStyle.Fill;
 
@@ -51,14 +61,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             left.Controls.Add(emptyList);
             emptyList.BringToFront();
             Panel right = BuildEditor();
-            Controls.Add(Ui.PageLayout("Programmes", "PREVIEW CATALOGUE: changes are not saved to SQL",
+            Controls.Add(Ui.PageLayout("Programmes", "Browse and manage the programme catalogue",
                 filter, Ui.TwoColumnContent(left, right)));
 
-            Ui.AddTextColumn(grid, "Title", "Title", 32);
-            Ui.AddTextColumn(grid, "Genre", "Genre", 21);
-            Ui.AddTextColumn(grid, "Duration", "Duration", 16);
-            Ui.AddTextColumn(grid, "Rating", "Rating", 10);
-            Ui.AddTextColumn(grid, "Status", "Status", 17);
+            Ui.AddTextColumn(grid, "Title", "Title", 30);
+            Ui.AddTextColumn(grid, "Genre", "Genre", 17);
+            Ui.AddTextColumn(grid, "Series", "Series", 20);
+            Ui.AddTextColumn(grid, "Episode", "Episode", 10);
+            Ui.AddTextColumn(grid, "Rating", "Rating", 8);
+            Ui.AddTextColumn(grid, "Broadcast", "Broadcast", 15);
             if (canEdit)
             {
                 Ui.AddActionColumn(grid, "Edit", "Edit");
@@ -67,11 +78,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
             grid.SelectionChanged += delegate { ShowSelected(); };
             grid.CellContentClick += GridAction;
             search.TextChanged += delegate { RefreshGrid(); };
-            genres.SelectedIndexChanged += delegate { RefreshGrid(); };
+            genreFilter.SelectedIndexChanged += delegate { RefreshGrid(); };
             sorting.SelectedIndexChanged += delegate { RefreshGrid(); };
 
-            FillGenres();
-            RefreshGrid();
+            Load += async delegate { await LoadAllAsync(); };
         }
 
         private Panel BuildFilterBar()
@@ -80,9 +90,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel searchField = Ui.SearchBox(search, 250);
             searchField.Location = new Point(0, 4);
             filter.Controls.Add(searchField);
-            genres.Location = new Point(261, 4);
-            genres.Width = 155;
-            filter.Controls.Add(genres);
+            genreFilter.Location = new Point(261, 4);
+            genreFilter.Width = 155;
+            filter.Controls.Add(genreFilter);
             sorting.Location = new Point(427, 4);
             sorting.Width = 175;
             filter.Controls.Add(sorting);
@@ -115,178 +125,234 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Ui.Field(card, description, 118);
             Ui.FieldLabel(card, "Genre", 190);
             Ui.Field(card, genre, 209);
-            Ui.FieldLabel(card, "Duration (minutes)", 244);
-            duration.Minimum = 1;
-            duration.Maximum = 1440;
-            duration.Value = 30;
-            Ui.Field(card, duration, 264);
-            Ui.FieldLabel(card, "Age rating", 300);
-            Ui.Field(card, rating, 320);
-            Ui.FieldLabel(card, "Status", 354);
-            Ui.Field(card, status, 374);
+            Ui.FieldLabel(card, "Series", 244);
+            Ui.Field(card, series, 263);
+            Ui.FieldLabel(card, "Season / Episode (0 = none)", 298);
+            season.Minimum = 0;
+            season.Maximum = 999;
+            season.Location = new Point(14, 318);
+            season.Width = 105;
+            card.Controls.Add(season);
+            episode.Minimum = 0;
+            episode.Maximum = 9999;
+            episode.Location = new Point(129, 318);
+            episode.Width = 105;
+            card.Controls.Add(episode);
+            Ui.FieldLabel(card, "Age rating", 352);
+            Ui.Field(card, rating, 372);
+            Ui.FieldLabel(card, "Broadcast date", 406);
+            broadcastDate.Format = DateTimePickerFormat.Custom;
+            broadcastDate.CustomFormat = "dd MMM yyyy";
+            Ui.Field(card, broadcastDate, 426);
 
             title.ReadOnly = !canEdit;
             description.ReadOnly = !canEdit;
             genre.Enabled = canEdit;
+            series.Enabled = canEdit;
+            season.Enabled = canEdit;
+            episode.Enabled = canEdit;
             rating.Enabled = canEdit;
-            status.Enabled = canEdit;
-            duration.Enabled = canEdit;
+            broadcastDate.Enabled = canEdit;
 
+            int footerTop = 470;
             if (canEdit)
             {
                 Button save = Ui.Button("Save", true);
                 save.Width = 107;
-                save.Location = new Point(14, 421);
+                save.Location = new Point(14, 470);
                 save.Click += Save;
                 card.Controls.Add(save);
                 Button clear = Ui.Button("Clear", false);
                 clear.Width = 99;
-                clear.Location = new Point(129, 421);
+                clear.Location = new Point(129, 470);
                 clear.Click += delegate { ClearEditor(); };
                 card.Controls.Add(clear);
+                footerTop = 521;
             }
             footer.ForeColor = Ui.Muted;
-            int footerTop = 421;
-            if (canEdit)
-            {
-                footerTop = 472;
-            }
             footer.Location = new Point(14, footerTop);
             footer.MaximumSize = new Size(230, 0);
             card.Controls.Add(footer);
             return card;
         }
 
-        private void FillGenres()
+        private async Task LoadAllAsync()
         {
-            List<string> values = data.GetProgrammes(user).Select(p => p.Genre).Distinct().OrderBy(s => s).ToList();
-            genres.Items.Clear();
-            genres.Items.Add("All Genres");
-            foreach (string value in values) genres.Items.Add(value);
-            genres.SelectedIndex = 0;
-        }
-
-        private void RefreshGrid()
-        {
-            if (genres.SelectedItem == null || sorting.SelectedItem == null) return;
             try
             {
-                List<Programme> list = data.GetProgrammes(user);
-                string term = search.Text.Trim();
-                string chosenGenre = genres.SelectedItem.ToString();
-                list = list.Where(p => (term.Length == 0 || p.Title.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0)
-                    && (chosenGenre == "All Genres" || p.Genre == chosenGenre)).ToList();
+                List<Genre> genres = await genreService.GetAllAsync();
+                List<Series> seriesList = await seriesService.GetAllAsync();
+                allProgrammes = await programmeService.GetAllAsync();
 
-                switch (sorting.SelectedIndex)
-                {
-                    case 1: list = list.OrderByDescending(p => p.Title).ToList(); break;
-                    case 2: list = list.OrderBy(p => p.DurationMinutes).ToList(); break;
-                    case 3: list = list.OrderByDescending(p => p.DurationMinutes).ToList(); break;
-                    case 4: list = list.OrderBy(p => p.Genre).ThenBy(p => p.Title).ToList(); break;
-                    default: list = list.OrderBy(p => p.Title).ToList(); break;
-                }
-                grid.Rows.Clear();
-                foreach (Programme p in list)
-                {
-                    int row = grid.Rows.Add(p.Title, p.Genre, p.DurationMinutes + " min", p.Rating, p.Status);
-                    grid.Rows[row].Tag = p;
-                }
-                emptyList.Visible = list.Count == 0;
-                if (list.Count == 0)
-                {
-                    footer.Text = "No programmes available for these filters.";
-                }
-                else
-                {
-                    footer.Text = list.Count + " programme(s) displayed";
-                }
-                if (grid.Rows.Count == 0) ClearEditor();
-                else { grid.Rows[0].Selected = true; ShowSelected(); }
+                // Each dropdown item shows a name but remembers the database id
+                genre.Items.Clear();
+                foreach (Genre g in genres) genre.Items.Add(new ListChoice(g.GenreId, g.Name));
+
+                series.Items.Clear();
+                series.Items.Add(new ListChoice(null, "(none)"));
+                foreach (Series s in seriesList) series.Items.Add(new ListChoice(s.SeriesId, s.SeriesName));
+
+                string? chosen = genreFilter.SelectedItem as string;
+                genreFilter.Items.Clear();
+                genreFilter.Items.Add(AllGenres);
+                foreach (Genre g in genres) genreFilter.Items.Add(g.Name);
+                genreFilter.SelectedItem = chosen != null && genreFilter.Items.Contains(chosen) ? chosen : AllGenres;
+
+                RefreshGrid();
             }
             catch (Exception error) { Feedback.Error(error); }
         }
 
-        private Programme Selected()
+        private void RefreshGrid()
         {
-            if (grid.CurrentRow == null)
+            if (genreFilter.SelectedItem == null || sorting.SelectedItem == null) return;
+            string term = search.Text.Trim();
+            string chosenGenre = genreFilter.SelectedItem.ToString() ?? AllGenres;
+
+            List<Programme> list = allProgrammes.Where(p =>
+                (term.Length == 0 || p.Title.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0) &&
+                (chosenGenre == AllGenres || GenreName(p) == chosenGenre)).ToList();
+
+            switch (sorting.SelectedIndex)
             {
-                return null;
+                case 1: list = list.OrderByDescending(p => p.Title).ToList(); break;
+                case 2: list = list.OrderByDescending(p => p.BroadcastDate).ToList(); break;
+                case 3: list = list.OrderBy(p => p.BroadcastDate).ToList(); break;
+                case 4: list = list.OrderBy(p => GenreName(p)).ThenBy(p => p.Title).ToList(); break;
+                default: list = list.OrderBy(p => p.Title).ToList(); break;
             }
-            else
+
+            grid.Rows.Clear();
+            foreach (Programme p in list)
             {
-                return grid.CurrentRow.Tag as Programme;
+                int row = grid.Rows.Add(p.Title, GenreName(p), p.Series?.SeriesName ?? "",
+                    EpisodeText(p), p.AgeRating ?? "", p.BroadcastDate.ToString("dd MMM yyyy"));
+                grid.Rows[row].Tag = p;
             }
+            emptyList.Visible = list.Count == 0;
+            footer.Text = list.Count == 0
+                ? "No programmes available for these filters."
+                : list.Count + " programme(s) displayed";
+            if (grid.Rows.Count == 0) ClearEditor();
+            else { grid.Rows[0].Selected = true; ShowSelected(); }
+        }
+
+        private static string GenreName(Programme p)
+        {
+            return p.Genre?.Name ?? "";
+        }
+
+        private static string EpisodeText(Programme p)
+        {
+            if (p.SeasonNumber != null && p.EpisodeNumber != null) return "S" + p.SeasonNumber + " E" + p.EpisodeNumber;
+            if (p.EpisodeNumber != null) return "E" + p.EpisodeNumber;
+            if (p.SeasonNumber != null) return "S" + p.SeasonNumber;
+            return "";
+        }
+
+        private Programme? Selected()
+        {
+            return grid.CurrentRow?.Tag as Programme;
         }
 
         private void ShowSelected()
         {
-            Programme p = Selected();
+            Programme? p = Selected();
             if (p == null) return;
-            editingId = p.Id;
-            if (canEdit)
-            {
-                editorTitle.Text = "Edit programme";
-            }
-            else
-            {
-                editorTitle.Text = "Programme details";
-            }
+            editingId = p.ProgrammeId;
+            editorTitle.Text = canEdit ? "Edit programme" : "Programme details";
             title.Text = p.Title;
-            description.Text = p.Description;
-            if (!genre.Items.Contains(p.Genre)) genre.Items.Add(p.Genre);
-            genre.SelectedItem = p.Genre;
-            duration.Value = Math.Max(1, Math.Min(1440, p.DurationMinutes));
-            rating.SelectedItem = p.Rating;
-            status.SelectedItem = p.Status;
+            description.Text = p.Description ?? "";
+            SelectChoice(genre, p.GenreId);
+            SelectChoice(series, p.SeriesId);
+            season.Value = Math.Min(season.Maximum, p.SeasonNumber ?? 0);
+            episode.Value = Math.Min(episode.Maximum, p.EpisodeNumber ?? 0);
+            rating.SelectedItem = string.IsNullOrEmpty(p.AgeRating) || !rating.Items.Contains(p.AgeRating)
+                ? NoRating
+                : p.AgeRating;
+            broadcastDate.Value = ClampDate(p.BroadcastDate);
+        }
+
+        // Selects the dropdown item whose id matches, or the first item if none match
+        private static void SelectChoice(ComboBox combo, int? id)
+        {
+            foreach (object item in combo.Items)
+            {
+                if (item is ListChoice choice && choice.Id == id)
+                {
+                    combo.SelectedItem = item;
+                    return;
+                }
+            }
+            combo.SelectedIndex = combo.Items.Count > 0 ? 0 : -1;
+        }
+
+        private DateTime ClampDate(DateTime value)
+        {
+            if (value < broadcastDate.MinDate) return broadcastDate.MinDate;
+            if (value > broadcastDate.MaxDate) return broadcastDate.MaxDate;
+            return value;
         }
 
         private void ClearEditor()
         {
             editingId = 0;
-            if (canEdit)
-            {
-                editorTitle.Text = "Add programme";
-            }
-            else
-            {
-                editorTitle.Text = "Programme details";
-            }
+            editorTitle.Text = canEdit ? "Add programme" : "Programme details";
             title.Text = "";
             description.Text = "";
-            genre.SelectedIndex = 0;
-            duration.Value = 30;
-            rating.SelectedIndex = 0;
-            status.SelectedIndex = 0;
+            genre.SelectedIndex = genre.Items.Count > 0 ? 0 : -1;
+            series.SelectedIndex = series.Items.Count > 0 ? 0 : -1;
+            season.Value = 0;
+            episode.Value = 0;
+            rating.SelectedItem = NoRating;
+            broadcastDate.Value = DateTime.Today;
         }
 
-        private void Save(object sender, EventArgs e)
+        private async void Save(object? sender, EventArgs e)
         {
             try
             {
-                Permissions.Require(Permissions.CanManageProgrammes(user));
+                Permissions.Require(Permissions.CanManageProgrammes(session));
+
+                if (genre.SelectedItem is not ListChoice chosenGenre || chosenGenre.Id == null)
+                {
+                    throw new ArgumentException("Choose a genre. Add genres to the database first if the list is empty.");
+                }
+
+                ListChoice? chosenSeries = series.SelectedItem as ListChoice;
+                string chosenRating = rating.Text;
+
                 Programme programme = new Programme
                 {
-                    Id = editingId,
-                    Title = title.Text,
-                    Description = description.Text,
-                    Genre = genre.Text,
-                    DurationMinutes = (int)duration.Value,
-                    Rating = rating.Text,
-                    Status = status.Text
+                    Title = title.Text.Trim(),
+                    Description = string.IsNullOrWhiteSpace(description.Text) ? null : description.Text.Trim(),
+                    GenreId = chosenGenre.Id.Value,
+                    SeriesId = chosenSeries?.Id,
+                    SeasonNumber = season.Value == 0 ? null : (int)season.Value,
+                    EpisodeNumber = episode.Value == 0 ? null : (int)episode.Value,
+                    AgeRating = chosenRating == NoRating ? null : chosenRating,
+                    BroadcastDate = broadcastDate.Value.Date
                 };
-                data.SaveProgramme(user, programme);
-                FillGenres();
-                RefreshGrid();
-                Feedback.Success("Programme saved to the preview catalogue (not SQL).");
+
+                if (editingId == 0)
+                {
+                    await programmeService.AddAsync(programme);
+                }
+                else if (!await programmeService.UpdateAsync(editingId, programme))
+                {
+                    throw new ArgumentException("This programme no longer exists.");
+                }
+
+                await LoadAllAsync();
+                Feedback.Success("Programme saved.");
             }
             catch (Exception error) { Feedback.Error(error); }
         }
 
-        private void GridAction(object sender, DataGridViewCellEventArgs e)
+        private async void GridAction(object? sender, DataGridViewCellEventArgs e)
         {
             if (e.RowIndex < 0 || !canEdit) return;
-            Programme p = grid.Rows[e.RowIndex].Tag as Programme;
-            if (p == null) return;
+            if (grid.Rows[e.RowIndex].Tag is not Programme p) return;
             if (grid.Columns[e.ColumnIndex].Name == "Edit")
             {
                 grid.CurrentCell = grid.Rows[e.RowIndex].Cells[0];
@@ -298,13 +364,33 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
                 try
                 {
-                    data.DeleteProgramme(user, p.Id);
-                    FillGenres();
-                    RefreshGrid();
-                    Feedback.Success("Preview programme deleted (not SQL).");
+                    Permissions.Require(Permissions.CanManageProgrammes(session));
+                    await programmeService.DeleteAsync(p.ProgrammeId);
+                    await LoadAllAsync();
+                    Feedback.Success("Programme deleted.");
                 }
                 catch (Exception error) { Feedback.Error(error); }
             }
+        }
+    }
+
+    // An item for a ComboBox that shows text but remembers a database id.
+    // Id is null for "(none)" choices, e.g. a programme with no series.
+    public sealed class ListChoice
+    {
+        public int? Id { get; }
+        public string Text { get; }
+
+        public ListChoice(int? id, string text)
+        {
+            Id = id;
+            Text = text;
+        }
+
+        // The ComboBox displays whatever ToString() returns
+        public override string ToString()
+        {
+            return Text;
         }
     }
 }
