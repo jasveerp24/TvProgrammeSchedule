@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="TvProgrammeSchedule.Core/TvProgrammeSchedule.Core.csproj" />
+  <Project Path="TvProgrammeSchedule.Tests/TvProgrammeSchedule.Tests.csproj" />
+  <Project Path="TvProgrammeSchedule.WinForms/TvProgrammeSchedule.WinForms.csproj" />
+</Solution>
