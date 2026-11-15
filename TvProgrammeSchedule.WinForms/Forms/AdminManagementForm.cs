@@ -489,12 +489,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
                 else if (action == "Account")
                 {
+                    // Your own row shows "Locked", so clicking it does nothing
+                    if (account.UserId == SignedInUserId) return;
                     if (account.Active)
                     {
-                        if (account.UserId == SignedInUserId)
-                            throw new ArgumentException("You cannot disable your own account.");
                         if (!Feedback.Confirm(this, "Disable user?", "Disable account '" + account.Username + "'?",
-                            "Disable", true)) return;
+                            "Disable", true, "user-x")) return;
                         await userService.SetActiveAsync(SignedInUserId, account.UserId, false);
                         Feedback.Success("User disabled. They can no longer sign in.");
                     }
@@ -509,8 +509,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
                 else if (action == "Delete")
                 {
-                    if (account.UserId == SignedInUserId)
-                        throw new ArgumentException("You cannot delete your own account while signed in.");
+                    // Your own row shows "Locked", so clicking it does nothing
+                    if (account.UserId == SignedInUserId) return;
                     if (!Feedback.Confirm(this, "Delete user?",
                         "Permanently delete account '" + account.Username + "'? This cannot be undone.",
                         "Delete", true)) return;

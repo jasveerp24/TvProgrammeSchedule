@@ -239,6 +239,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 EnableHeadersVisualStyles = false,
                 ColumnHeadersHeight = 42,
                 ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
+                // Single uses the light GridColor; the default (Raised) draws dark 3D lines
+                ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single,
                 GridColor = Border,
                 CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
                 Font = new Font("Segoe UI", 9),
@@ -310,13 +312,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 Dock = DockStyle.Fill,
                 BackColor = Background,
-                Padding = new Padding(24, 4, 24, 24),
+                Padding = new Padding(24, 4, 24, 16),
                 ColumnCount = 1,
                 RowCount = 3
             };
             page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            page.RowStyles.Add(new RowStyle(SizeType.Absolute, 75));
-            page.RowStyles.Add(new RowStyle(SizeType.Absolute, 53));
+            page.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
+            page.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
             page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             Panel heading = new Panel { Dock = DockStyle.Fill };

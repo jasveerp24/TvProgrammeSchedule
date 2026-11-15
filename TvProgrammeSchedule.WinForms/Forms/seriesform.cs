@@ -31,6 +31,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label emptyList = Ui.Label("No series found.", 10, false);
         private List<Series> allSeries = new List<Series>();
         private int editingId;
+        // True while the editor holds a new, unsaved series: list refreshes must not overwrite it
+        private bool adding;
 
         public SeriesForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
@@ -62,6 +64,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Ui.AddActionColumn(grid, "Delete", "Delete");
             }
             grid.SelectionChanged += delegate { ShowSelected(); };
+            grid.CellClick += (sender, e) =>
+            {
+                if (e.RowIndex < 0) return;
+                adding = false;
+                ShowSelected();
+            };
             grid.CellContentClick += GridAction;
             search.TextChanged += delegate { RefreshGrid(); };
             statusFilter.SelectedIndexChanged += delegate { RefreshGrid(); };
@@ -193,6 +201,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private void ShowSelected()
         {
+            if (adding) return;
             if (grid.CurrentRow?.Tag is not Series series) return;
             editingId = series.SeriesId;
             editorTitle.Text = canEdit ? "Edit series" : "Series details";
@@ -225,6 +234,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private void ClearEditor()
         {
             editingId = 0;
+            adding = true;
             editorTitle.Text = canEdit ? "Add series" : "Series details";
             name.Text = "";
             description.Text = "";
@@ -256,6 +266,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     throw new ArgumentException("This series no longer exists.");
                 }
 
+                adding = false;
                 await LoadSeriesAsync();
                 Feedback.Success("Series saved.");
             }
