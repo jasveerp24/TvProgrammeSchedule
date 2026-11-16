@@ -47,7 +47,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             InitializeComponent();
             Permissions.Require(Permissions.CanView(currentUser));
             session = currentUser;
-            programmeService = new ProgrammeService(options);
+            programmeService = new ProgrammeService(options, session);
             genreService = new GenreService(options);
             seriesService = new SeriesService(options);
             canEdit = Permissions.CanManageProgrammes(session);
@@ -377,12 +377,21 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 try
                 {
                     Permissions.Require(Permissions.CanManageProgrammes(session));
-                    await programmeService.DeleteAsync(p.ProgrammeId);
+                    if (!await programmeService.DeleteAsync(p.ProgrammeId))
+                    {
+                        throw new ArgumentException(
+                            "This programme no longer exists.");
+                    }
                     await LoadAllAsync();
                     Feedback.Success("Programme deleted.");
                 }
                 catch (Exception error) { Feedback.Error(error); }
             }
+        }
+
+        private void ProgrammeForm_Load(object sender, EventArgs e)
+        {
+
         }
     }
 

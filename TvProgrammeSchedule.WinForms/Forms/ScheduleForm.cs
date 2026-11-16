@@ -45,7 +45,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             session = currentUser;
             channelService = new ChannelService(options);
             scheduleService = new ScheduleService(options);
-            programmeService = new ProgrammeService(options);
+            programmeService = new ProgrammeService(options, session);
             canManage = Permissions.CanManageSchedule(session);
             Dock = DockStyle.Fill;
             BackColor = Ui.Background;
@@ -466,6 +466,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 return Color.FromArgb(249, 252, 255);
             }
+        }
+
+        private void ScheduleForm_Load(object sender, EventArgs e)
+        {
+
         }
     }
 
