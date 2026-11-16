@@ -1,0 +1,104 @@
+using Microsoft.EntityFrameworkCore;
+using TvProgrammeSchedulingSystem.Data;
+using TvProgrammeSchedulingSystem.Models;
+
+namespace TvProgrammeSchedulingSystem.Services;
+
+public class GenreService
+{
+    private readonly DbContextOptions<TvScheduleContext> _options;
+
+    public GenreService(DbContextOptions<TvScheduleContext> options)
+    {
+        _options = options;
+    }
+
+    public async Task<List<Genre>> GetAllAsync()
+    {
+        await using var db = new TvScheduleContext(_options);
+
+        List<Genre> genres = await db.Genres
+            .AsNoTracking()
+            .OrderBy(g => g.Name)
+            .ToListAsync();
+
+        return genres;
+    }
+
+    public async Task<Genre?> GetByIdAsync(int id)
+    {
+        await using var db = new TvScheduleContext(_options);
+
+        Genre? genre = await db.Genres
+            .AsNoTracking()
+            .FirstOrDefaultAsync(g => g.GenreId == id);
+
+        return genre;
+    }
+
+    public async Task<Genre> AddAsync(string name, string? description)
+    {
+        ValidateName(name);
+
+        await using var db = new TvScheduleContext(_options);
+
+        var genre = new Genre
+        {
+            Name = name,
+            Description = description
+        };
+
+        db.Genres.Add(genre);
+        await db.SaveChangesAsync();
+
+        return genre;
+    }
+
+    public async Task<bool> UpdateAsync(int id, string name, string? description)
+    {
+        ValidateName(name);
+
+        await using var db = new TvScheduleContext(_options);
+
+        Genre? genre = await db.Genres.FindAsync(id);
+
+        if (genre == null)
+        {
+            return false;
+        }
+
+        genre.Name = name;
+        genre.Description = description;
+
+        await db.SaveChangesAsync();
+
+        return true;
+    }
+
+    public async Task<bool> DeleteAsync(int id)
+    {
+        await using var db = new TvScheduleContext(_options);
+
+        Genre? genre = await db.Genres.FindAsync(id);
+
+        if (genre == null)
+        {
+            return false;
+        }
+
+        db.Genres.Remove(genre);
+
+        
+        await db.SaveChangesAsync();
+
+        return true;
+    }
+
+    private static void ValidateName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("Genre name cannot be empty.");
+        }
+    }
+}
