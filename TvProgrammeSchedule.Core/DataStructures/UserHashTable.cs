@@ -2,6 +2,8 @@
 using System.Collections.Generic;
 using System.Text;
 using TvProgrammeSchedulingSystem.Models;
+using System.Text.RegularExpressions;
+using System.Net.Http.Headers;
 
 namespace TvProgrammeSchedule.Core.DataStructures
 {
@@ -12,7 +14,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
         {
             public int Key { get; set; }
             public UserRecord Value { get; set; }
-            public HashNode Next { get; set; }
+            public HashNode? Next { get; set; }
 
             public HashNode(int key, UserRecord value)
             {
@@ -78,5 +80,41 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
             throw new KeyNotFoundException($"{key} Key cannot be found.");
         }
+    //password Validation
+    private static void ValidatePassword(string password)
+        {
+            //if (string.IsNullOrWhiteSpace(password))
+            //{
+            //    throw new ArgumentException("Password cannot be null or whitespace.");
+            //}
+            //if (password.Length < 8 || password.Length > 20)
+            //{
+            //    throw new ArgumentException("Password must be between 8 and 20 characters long.");
+            //}
+            //if (!Regex.IsMatch(password, @"[A-Z]"))
+            //{
+            //    throw new ArgumentException("Password must contain at least one uppercase letter.");
+            //}
+            //if (!Regex.IsMatch(password, @"[a-z]"))
+            //{
+            //    throw new ArgumentException("Password must contain at least one lowercase letter.");
+            //}
+            //if (!Regex.IsMatch(password, @"\d"))
+            //{
+            //    throw new ArgumentException("Password must contain at least one digit.");
+            //}
+            //if (!Regex.IsMatch(password, @"[!@#$%^&*(),.?""':{}|<>]"))
+            //{
+            //    throw new ArgumentException("Password must contain at least one special character.");
+            //}
+            if (string.IsNullOrEmpty(password) || !Regex.IsMatch(
+                password, @"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+=\[{\]};:<>|./?,-])\S{8,15}\z"))
+            {
+                throw new ArgumentException(
+                    "Password must contain 8–15 characters, including " +
+                    "a lowercase letter, an uppercase letter, a number " +
+                    "and a special character. Spaces are not allowed.");
+            }
+        } 
     }
 }
