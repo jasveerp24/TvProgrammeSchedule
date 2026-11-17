@@ -72,16 +72,8 @@ public class ProgrammeService
 
     public async Task<Programme> AddAsync(Programme programme)
     {
-        Validate(programme);
+            throw new NotImplementedException();
 
-        await using var db = new TvScheduleContext(_options);
-
-        await CheckParentsExistAsync(db, programme);
-
-        db.Programmes.Add(programme);
-        await db.SaveChangesAsync();
-
-        return programme;
     }
 
     public async Task<bool> UpdateAsync(int id, Programme changes)
