@@ -62,7 +62,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             emptyList.BringToFront();
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Programmes", "Browse and manage the programme catalogue",
-                filter, Ui.TwoColumnContent(left, right)));
+                filter, Ui.TwoColumnContent(left, right), "clapperboard"));
 
             Ui.AddTextColumn(grid, "Title", "Title", 30);
             Ui.AddTextColumn(grid, "Genre", "Genre", 17);
@@ -114,36 +114,24 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel card = Ui.Card();
             card.Width = 260;
             card.AutoScroll = true;
-            editorTitle.Location = new Point(14, 14);
             card.Controls.Add(editorTitle);
-            Ui.FieldLabel(card, "Title", 46);
-            Ui.Field(card, title, 65);
-            Ui.FieldLabel(card, "Description", 99);
+            Ui.EditorPanel(card, editorTitle, "clapperboard");
+            // Paired rows keep the whole editor inside a 1280x720 (150%) page area without a scrollbar.
             description.Multiline = true;
             description.ScrollBars = ScrollBars.Vertical;
-            description.Height = 62;
-            Ui.Field(card, description, 118);
-            Ui.FieldLabel(card, "Genre", 190);
-            Ui.Field(card, genre, 209);
-            Ui.FieldLabel(card, "Series", 244);
-            Ui.Field(card, series, 263);
-            Ui.FieldLabel(card, "Season / Episode (0 = none)", 298);
+            description.Height = 36;
             season.Minimum = 0;
             season.Maximum = 999;
-            season.Location = new Point(14, 318);
-            season.Width = 105;
-            card.Controls.Add(season);
             episode.Minimum = 0;
             episode.Maximum = 9999;
-            episode.Location = new Point(129, 318);
-            episode.Width = 105;
-            card.Controls.Add(episode);
-            Ui.FieldLabel(card, "Age rating", 352);
-            Ui.Field(card, rating, 372);
-            Ui.FieldLabel(card, "Broadcast date", 406);
             broadcastDate.Format = DateTimePickerFormat.Custom;
             broadcastDate.CustomFormat = "dd MMM yyyy";
-            Ui.Field(card, broadcastDate, 426);
+            int y = 66;
+            y = Ui.FieldRow(card, y, ("Title", title));
+            y = Ui.FieldRow(card, y, ("Description", description));
+            y = Ui.FieldRow(card, y, ("Genre", genre), ("Series", series));
+            y = Ui.FieldRow(card, y, ("Season (0 = none)", season), ("Episode (0 = none)", episode));
+            y = Ui.FieldRow(card, y, ("Age rating", rating), ("Broadcast date", broadcastDate));
 
             title.ReadOnly = !canEdit;
             description.ReadOnly = !canEdit;
@@ -154,20 +142,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             rating.Enabled = canEdit;
             broadcastDate.Enabled = canEdit;
 
-            int footerTop = 470;
+            int footerTop = y + 6;
             if (canEdit)
             {
-                Button save = Ui.Button("Save", true);
-                save.Width = 107;
-                save.Location = new Point(14, 470);
+                Button save = Ui.IconButton("Save", "check", true, "white");
                 save.Click += Save;
-                card.Controls.Add(save);
                 Button clear = Ui.Button("Clear", false);
-                clear.Width = 99;
-                clear.Location = new Point(129, 470);
                 clear.Click += delegate { ClearEditor(); };
-                card.Controls.Add(clear);
-                footerTop = 521;
+                footerTop = Ui.ButtonRow(card, y + 6, save, clear);
             }
             footer.ForeColor = Ui.Muted;
             footer.Location = new Point(14, footerTop);

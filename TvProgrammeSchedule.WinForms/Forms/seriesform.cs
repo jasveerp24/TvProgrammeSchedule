@@ -50,7 +50,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             emptyList.BringToFront();
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Series", "Shows made up of seasons and episodes",
-                BuildFilterBar(), Ui.TwoColumnContent(left, right)));
+                BuildFilterBar(), Ui.TwoColumnContent(left, right), "sparkle"));
 
             Ui.AddTextColumn(grid, "Name", "Series", 40);
             Ui.AddTextColumn(grid, "Start", "Start", 19);
@@ -96,29 +96,29 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel card = Ui.Card();
             card.Width = 260;
             card.AutoScroll = true;
-            editorTitle.Location = new Point(14, 14);
             card.Controls.Add(editorTitle);
-            Ui.FieldLabel(card, "Series name", 46);
-            Ui.Field(card, name, 65);
-            Ui.FieldLabel(card, "Description (optional)", 101);
+            Ui.EditorPanel(card, editorTitle, "sparkle");
             description.Multiline = true;
             description.ScrollBars = ScrollBars.Vertical;
-            description.Height = 62;
-            Ui.Field(card, description, 120);
-
+            description.Height = 50;
             // Tick the box on a date picker to set that date; untick to leave it empty
-            Ui.FieldLabel(card, "Start date (tick to set)", 192);
             startDate.Format = DateTimePickerFormat.Custom;
             startDate.CustomFormat = "dd MMM yyyy";
             startDate.ShowCheckBox = true;
-            Ui.Field(card, startDate, 211);
-            Ui.FieldLabel(card, "End date (tick to set)", 246);
             endDate.Format = DateTimePickerFormat.Custom;
             endDate.CustomFormat = "dd MMM yyyy";
             endDate.ShowCheckBox = true;
-            Ui.Field(card, endDate, 265);
-            active.Location = new Point(14, 302);
+            int y = 66;
+            y = Ui.FieldRow(card, y, ("Series name", name));
+            y = Ui.FieldRow(card, y, ("Description (optional)", description));
+            y = Ui.FieldRow(card, y, ("Start date (tick to set)", startDate));
+            y = Ui.FieldRow(card, y, ("End date (tick to set)", endDate));
+            active.Location = new Point(16, y + 4);
+            active.Font = new Font("Segoe UI", 9, FontStyle.Bold);
+            active.ForeColor = Ui.LabelInk;
+            active.Cursor = Cursors.Hand;
             card.Controls.Add(active);
+            y += 34;
 
             name.ReadOnly = !canEdit;
             description.ReadOnly = !canEdit;
@@ -126,20 +126,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             endDate.Enabled = canEdit;
             active.Enabled = canEdit;
 
-            int footerTop = 340;
+            int footerTop = y;
             if (canEdit)
             {
-                Button save = Ui.Button("Save", true);
-                save.Location = new Point(14, 340);
-                save.Width = 104;
+                Button save = Ui.IconButton("Save", "check", true, "white");
                 save.Click += Save;
-                card.Controls.Add(save);
                 Button clear = Ui.Button("Clear", false);
-                clear.Location = new Point(125, 340);
-                clear.Width = 100;
                 clear.Click += delegate { ClearEditor(); };
-                card.Controls.Add(clear);
-                footerTop = 391;
+                footerTop = Ui.ButtonRow(card, y, save, clear);
             }
             footer.ForeColor = Ui.Muted;
             footer.Location = new Point(14, footerTop);

@@ -55,7 +55,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             };
 
             layout.ColumnStyles.Add(
-                new ColumnStyle(SizeType.Percent, 40F));
+                new ColumnStyle(SizeType.Absolute, 390F));
 
             layout.ColumnStyles.Add(
                 new ColumnStyle(SizeType.Percent, 60F));
@@ -138,6 +138,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Margin = Padding.Empty
             };
 
+            // Keep the branding level with the sign-in form at any window size
+            fields.LocationChanged += delegate { brandContent.Padding = new Padding(30, fields.Top, 20, 20); };
+
             fields.Controls.Add(new Label
             {
                 Text = "Sign in",
@@ -206,9 +209,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
             // Error message.
             lblError.Width = 330;
-            lblError.Height = 55;
+            lblError.Height = 36;
             lblError.ForeColor = Color.FromArgb(155, 40, 40);
-            lblError.Margin = new Padding(0, 4, 0, 4);
+            lblError.Margin = new Padding(0, 0, 0, 4);
             lblError.TextAlign = ContentAlignment.MiddleLeft;
 
             fields.Controls.Add(lblError);

@@ -58,7 +58,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             left.Controls.Add(timeline);
             Panel right = BuildDetails();
             Controls.Add(Ui.PageLayout("Schedule", "Broadcasts for the selected day",
-                BuildFilters(), Ui.TwoColumnContent(left, right)));
+                BuildFilters(), Ui.TwoColumnContent(left, right), "calendar"));
 
             date.Value = DateTime.Today;
             date.ValueChanged += async delegate { await RefreshTimelineAsync(); };

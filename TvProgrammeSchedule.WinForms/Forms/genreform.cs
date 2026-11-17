@@ -46,7 +46,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             emptyList.BringToFront();
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Genres", "Categories used to group programmes",
-                BuildFilterBar(), Ui.TwoColumnContent(left, right)));
+                BuildFilterBar(), Ui.TwoColumnContent(left, right), "filter"));
 
             Ui.AddTextColumn(grid, "Name", "Genre", 35);
             Ui.AddTextColumn(grid, "Description", "Description", 60);
@@ -86,32 +86,25 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel card = Ui.Card();
             card.Width = 260;
             card.AutoScroll = true;
-            editorTitle.Location = new Point(14, 14);
             card.Controls.Add(editorTitle);
-            Ui.FieldLabel(card, "Genre name", 46);
-            Ui.Field(card, name, 65);
-            Ui.FieldLabel(card, "Description (optional)", 101);
+            Ui.EditorPanel(card, editorTitle, "filter");
             description.Multiline = true;
             description.ScrollBars = ScrollBars.Vertical;
             description.Height = 90;
-            Ui.Field(card, description, 120);
+            int y = 66;
+            y = Ui.FieldRow(card, y, ("Genre name", name));
+            y = Ui.FieldRow(card, y, ("Description (optional)", description));
             name.ReadOnly = !canEdit;
             description.ReadOnly = !canEdit;
 
-            int footerTop = 225;
+            int footerTop = y + 6;
             if (canEdit)
             {
-                Button save = Ui.Button("Save", true);
-                save.Location = new Point(14, 225);
-                save.Width = 104;
+                Button save = Ui.IconButton("Save", "check", true, "white");
                 save.Click += Save;
-                card.Controls.Add(save);
                 Button clear = Ui.Button("Clear", false);
-                clear.Location = new Point(125, 225);
-                clear.Width = 100;
                 clear.Click += delegate { ClearEditor(); };
-                card.Controls.Add(clear);
-                footerTop = 276;
+                footerTop = Ui.ButtonRow(card, y + 6, save, clear);
             }
             footer.ForeColor = Ui.Muted;
             footer.Location = new Point(14, footerTop);

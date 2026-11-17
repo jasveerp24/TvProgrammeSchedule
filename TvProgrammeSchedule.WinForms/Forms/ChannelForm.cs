@@ -51,7 +51,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             emptyList.BringToFront();
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Channels", "Browse and manage your channels",
-                BuildFilterBar(), Ui.TwoColumnContent(left, right)));
+                BuildFilterBar(), Ui.TwoColumnContent(left, right), "radio"));
 
             Ui.AddTextColumn(grid, "Number", "#", 12);
             Ui.AddTextColumn(grid, "Name", "Channel", 50);
@@ -96,51 +96,46 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel card = Ui.Card();
             card.Width = 260;
             card.AutoScroll = true;
-            editorTitle.Location = new Point(14, 14);
             card.Controls.Add(editorTitle);
-            Ui.FieldLabel(card, "Channel name", 46);
-            Ui.Field(card, name, 65);
-            Ui.FieldLabel(card, "Channel number", 101);
+            Ui.EditorPanel(card, editorTitle, "radio");
             number.Minimum = 1;
             number.Maximum = 9999;
             number.Value = 1;
-            Ui.Field(card, number, 120);
-            Ui.FieldLabel(card, "Timezone", 155);
             // Pick an existing timezone or type a new one
             timezone.DropDownStyle = ComboBoxStyle.DropDown;
-            Ui.Field(card, timezone, 175);
+            int y = 66;
+            y = Ui.FieldRow(card, y, ("Channel name", name));
+            y = Ui.FieldRow(card, y, ("Number", number), ("Timezone", timezone));
             name.ReadOnly = !canEdit;
             number.Enabled = canEdit;
             timezone.Enabled = canEdit;
 
             if (canEdit)
             {
-                Button save = Ui.Button("Save", true);
-                save.Location = new Point(14, 222);
-                save.Width = 104;
+                Button save = Ui.IconButton("Save", "check", true, "white");
                 save.Click += Save;
-                card.Controls.Add(save);
                 Button cancel = Ui.Button("Clear", false);
-                cancel.Location = new Point(125, 222);
-                cancel.Width = 100;
                 cancel.Click += delegate { ClearEditor(); };
-                card.Controls.Add(cancel);
+                y = Ui.ButtonRow(card, y + 6, save, cancel);
             }
 
-            int broadcastsTop = canEdit ? 279 : 222;
-            Label broadcasts = Ui.Label("Today's scheduled programmes", 10, true);
-            broadcasts.Location = new Point(14, broadcastsTop);
-            card.Controls.Add(broadcasts);
-            associated.Location = new Point(14, broadcastsTop + 29);
-            associated.Size = new Size(220, 162);
-            associated.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            // Divider separates the channel's own fields from the read-only list of today's broadcasts.
+            Panel divider = new Panel { BackColor = Ui.Border, Height = 1, Location = new Point(14, y + 2),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            card.Controls.Add(divider);
+            card.Resize += delegate { divider.Width = Math.Max(100, card.ClientSize.Width - 28); };
+            associated.Height = 120;
             associated.Font = new Font("Segoe UI", 9);
-            associated.BorderStyle = BorderStyle.FixedSingle;
-            card.Controls.Add(associated);
-            emptyMessage.Location = new Point(14, broadcastsTop + 201);
+            associated.IntegralHeight = false;
+            // Message shows inside the empty list box rather than below it.
             emptyMessage.ForeColor = Ui.Muted;
-            emptyMessage.MaximumSize = new Size(225, 0);
+            emptyMessage.BackColor = Color.White;
+            emptyMessage.MaximumSize = new Size(200, 0);
             card.Controls.Add(emptyMessage);
+            int listTop = y + 12;
+            Ui.FieldRow(card, listTop, ("Today's scheduled programmes", associated));
+            emptyMessage.Location = new Point(28, listTop + 32);
+            emptyMessage.BringToFront();
             return card;
         }
 

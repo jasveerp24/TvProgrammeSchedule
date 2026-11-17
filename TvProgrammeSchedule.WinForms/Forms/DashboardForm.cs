@@ -20,6 +20,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Panel pageHost = new Panel();
         private readonly List<Button> menuButtons = new List<Button>();
         private readonly ToolStripStatusLabel statusText = new ToolStripStatusLabel("Ready");
+        private readonly ToolStripStatusLabel clockText = new ToolStripStatusLabel();
+        private readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 1000 };
         private Panel brandPanel = null!;
 
         public DashboardForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> databaseOptions)
@@ -31,15 +33,20 @@ namespace TvProgrammeSchedule.WinForms.Forms
             displayName = currentUser.CurrentUser!.Username;
             Text = "ChannelGuru - TV Programme Scheduler";
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(1330, 785);
+            ClientSize = new Size(1240, 700);
             MinimumSize = new Size(1100, 680);
+            WindowState = FormWindowState.Maximized;
             BackColor = Ui.Background;
             Font = new Font("Segoe UI", 10);
             AutoScaleMode = AutoScaleMode.Dpi;
             BuildLayout();
             ShowPage("welcome");
+            clock.Tick += delegate { clockText.Text = DateTime.Now.ToString("ddd d MMM yyyy   HH:mm"); };
+            clockText.Text = DateTime.Now.ToString("ddd d MMM yyyy   HH:mm");
+            clock.Start();
             FormClosed += delegate
             {
+                clock.Dispose();
                 session.Logout();
             };
         }
@@ -62,9 +69,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             shell.Controls.Add(sidebar, 0, 0);
             TableLayoutPanel sidebarRows = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
             sidebarRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            sidebarRows.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));
+            sidebarRows.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));
             sidebarRows.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            sidebarRows.RowStyles.Add(new RowStyle(SizeType.Absolute, 160));
+            sidebarRows.RowStyles.Add(new RowStyle(SizeType.Absolute, 130));
             sidebar.Controls.Add(sidebarRows);
 
             brandPanel = new Panel { Dock = DockStyle.Fill, Cursor = Cursors.Hand, BackColor = Ui.Navy };
@@ -99,14 +106,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
             sidebarRows.Controls.Add(brandPanel, 0, 0);
 
-            Panel navArea = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(11, 8, 11, 0) };
+            Panel navArea = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(11, 4, 11, 0) };
             sidebarRows.Controls.Add(navArea, 0, 1);
             int y = 4;
             Label mainLabel = Ui.Label("MAIN MENU", 8, true);
             mainLabel.ForeColor = Color.FromArgb(145, 166, 194);
             mainLabel.Location = new Point(9, y);
             navArea.Controls.Add(mainLabel);
-            y += 31;
+            y += 26;
             AddNav(navArea, "Home", "house", "welcome", ref y);
             AddNav(navArea, "TV Schedule", "calendar", "schedule", ref y);
             AddNav(navArea, "Programmes", "clapperboard", "programmes", ref y);
@@ -115,12 +122,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             AddNav(navArea, "Channels", "radio", "channels", ref y);
             AddNav(navArea, "My Profile", "user", "profile", ref y);
             // Keep the menu item visible for everyone, with a lock for non-admin users.
-            y += 16;
+            y += 10;
             Label adminOnly = Ui.Label("ADMINISTRATION", 8, true);
             adminOnly.ForeColor = Color.FromArgb(145, 166, 194);
             adminOnly.Location = new Point(9, y);
             navArea.Controls.Add(adminOnly);
-            y += 30;
+            y += 26;
             int usersButtonTop = y;
             AddNav(navArea, "User Management", "users", "users", ref y);
             if (!Permissions.CanManageUsers(session))
@@ -130,7 +137,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     Image = Ui.SmallIcon("lock", "muted", 15),
                     SizeMode = PictureBoxSizeMode.CenterImage,
                     BackColor = Color.Transparent,
-                    Location = new Point(195, usersButtonTop + 15),
+                    Location = new Point(182, usersButtonTop + 11),
                     Size = new Size(18, 18)
                 };
                 navArea.Controls.Add(locked);
@@ -161,8 +168,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             logout.BackColor = Ui.Red;
             logout.FlatAppearance.MouseOverBackColor = Color.FromArgb(185, 28, 28);
             logout.FlatAppearance.MouseDownBackColor = Color.FromArgb(153, 27, 27);
-            logout.Location = new Point(18, 88);
-            logout.Size = new Size(209, 44);
+            logout.Location = new Point(18, 76);
+            logout.Size = new Size(205, 39);
             logout.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
             logout.Click += delegate { Logout(); };
             footer.Controls.Add(logout);
@@ -170,7 +177,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             TableLayoutPanel workspace = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Ui.Background,
                 ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
             workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            workspace.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
+            workspace.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
             workspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             shell.Controls.Add(workspace, 1, 0);
 
@@ -218,6 +225,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             status.Items.Add(statusText);
             status.Items.Add(new ToolStripStatusLabel { Spring = true });
             status.Items.Add(new ToolStripStatusLabel("Role: " + FormatRole(session.CurrentUser!.Role)));
+            status.Items.Add(new ToolStripSeparator());
+            status.Items.Add(clockText);
             outer.Controls.Add(status, 0, 1);
         }
 
@@ -229,7 +238,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Image = Ui.SmallIcon(icon, "white", 21),
                 ImageAlign = ContentAlignment.MiddleLeft,
                 TextImageRelation = TextImageRelation.ImageBeforeText,
-                Size = new Size(218, 46),
+                Size = new Size(205, 40),
                 Location = new Point(0, y),
                 Padding = new Padding(11, 0, 0, 0),
                 TextAlign = ContentAlignment.MiddleLeft,
@@ -244,6 +253,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             button.FlatAppearance.BorderSize = 0;
             button.FlatAppearance.MouseOverBackColor = Color.FromArgb(26, 60, 102);
             Ui.RoundCorners(button, 8);
+            // White accent bar marks the page that is open.
+            button.Paint += (sender, e) =>
+            {
+                if (button.BackColor != Ui.Blue) return;
+                using (SolidBrush accent = new SolidBrush(Color.White))
+                    e.Graphics.FillRectangle(accent, 0, 9, 4, button.Height - 18);
+            };
             button.Click += delegate
             {
                 // Non-admin users can hover/click the locked item, but it opens nothing.
@@ -252,7 +268,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             };
             menuButtons.Add(button);
             area.Controls.Add(button);
-            y += 58;
+            y += 46;
         }
 
         private void ShowPage(string page)
@@ -264,7 +280,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Form control;
             switch (page)
             {
-                case "welcome": control = new WelcomePage(session, delegate { ShowPage("schedule"); }, displayName); break;
+                case "welcome": control = new WelcomePage(session, delegate { ShowPage("schedule"); }, displayName, options); break;
                 case "schedule": control = new ScheduleForm(session, options); break;
                 case "programmes": control = new ProgrammeForm(session, options); break;
                 case "genres": control = new GenreForm(session, options); break;

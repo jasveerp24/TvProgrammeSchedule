@@ -25,7 +25,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label activeCount = Ui.Label("0", 20, true);
         private readonly Label disabledCount = Ui.Label("0", 20, true);
         private readonly Label emptyMessage = Ui.Label("No users match your search or filters.", 10, false);
-        private readonly Panel scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        // Scrolls only if the window is shrunk below the usable minimum; the grid scrolls its own rows.
+        private readonly Panel scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, AutoScrollMinSize = new Size(700, 480) };
         private readonly TableLayoutPanel layout = new TableLayoutPanel();
 
         private List<UserRecord> allUsers = new List<UserRecord>();
@@ -54,21 +55,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private void BuildPage()
         {
             layout.ColumnCount = 1;
-            layout.RowCount = 5;
-            layout.Dock = DockStyle.Top;
-            layout.AutoSize = true;
-            layout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            layout.RowCount = 4;
+            layout.Dock = DockStyle.Fill;
             layout.Padding = new Padding(24, 2, 24, 20);
             layout.Margin = Padding.Empty;
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 95));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 112));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 348));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 245));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             scroll.Controls.Add(layout);
-            scroll.Resize += delegate { layout.Width = Math.Max(700, scroll.ClientSize.Width - 17); };
-            layout.Width = Math.Max(700, scroll.ClientSize.Width - 17);
 
             Panel header = new Panel { Dock = DockStyle.Fill };
             Label breadcrumb = Ui.Label("Administration  /  User Management", 8, false);
@@ -117,7 +113,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
             Panel listCard = Ui.Card();
             listCard.Dock = DockStyle.Fill;
-            listCard.Margin = new Padding(0, 0, 0, 12);
+            listCard.Margin = new Padding(0);
             listCard.Padding = new Padding(1);
             listCard.Controls.Add(grid);
             emptyMessage.ForeColor = Ui.Muted;
@@ -142,7 +138,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     e.ToolTipText = "Permanently delete this user account";
             };
             layout.Controls.Add(listCard, 0, 3);
-            layout.Controls.Add(BuildPermissions(), 0, 4);
         }
 
         private void AddStat(TableLayoutPanel stats, int index, string caption, string icon, Label value)
@@ -160,115 +155,22 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 rightMargin = 0;
             }
             card.Margin = new Padding(leftMargin, 0, rightMargin, 10);
-            PictureBox image = new PictureBox { Image = Ui.Icon(icon, "blue"), SizeMode = PictureBoxSizeMode.Zoom,
-                Size = new Size(24, 24), Location = new Point(15, 14) };
+            // Icon sits on a tinted tile matching the stat's meaning (neutral / active / disabled).
+            string tint = index == 1 ? "green" : index == 2 ? "red" : "blue";
+            Color tile = index == 1 ? Ui.LightGreen : index == 2 ? Ui.LightRed : Ui.PaleBlue;
+            PictureBox image = new PictureBox { Image = Ui.SmallIcon(icon, tint, 20), SizeMode = PictureBoxSizeMode.CenterImage,
+                BackColor = tile, Size = new Size(36, 36), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            Ui.RoundCorners(image, 9);
             card.Controls.Add(image);
+            card.Resize += delegate { image.Location = new Point(card.ClientSize.Width - image.Width - 16, 16); };
             value.Location = new Point(16, 41);
-            value.ForeColor = Ui.Ink;
+            value.ForeColor = index == 1 ? Ui.Green : index == 2 ? Ui.Red : Ui.Ink;
             card.Controls.Add(value);
             Label label = Ui.Label(caption, 9, false);
-            label.Location = new Point(57, 56);
+            label.Location = new Point(16, 16);
             label.ForeColor = Ui.Muted;
             card.Controls.Add(label);
             stats.Controls.Add(card, index, 0);
-        }
-
-        private Panel BuildPermissions()
-        {
-            Panel panel = Ui.Card();
-            panel.Dock = DockStyle.Fill;
-            panel.Margin = new Padding(0);
-            PictureBox icon = new PictureBox { Image = Ui.Icon("shield-check", "blue"), SizeMode = PictureBoxSizeMode.Zoom,
-                Size = new Size(22, 22), Location = new Point(17, 12) };
-            panel.Controls.Add(icon);
-            Label title = Ui.Label("Role Permissions", 12, true);
-            title.Location = new Point(48, 12);
-            panel.Controls.Add(title);
-
-            TableLayoutPanel matrix = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 4, RowCount = 5,
-                Height = 155, Padding = new Padding(0), Margin = Padding.Empty, BackColor = Color.White };
-            matrix.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46));
-            matrix.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18));
-            matrix.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18));
-            matrix.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18));
-            for (int row = 0; row < 5; row++) matrix.RowStyles.Add(new RowStyle(SizeType.Percent, 20));
-            string[,] rows = {
-                { "Permission", "Admin", "Scheduler", "Viewer" },
-                { "View schedule", "yes", "yes", "yes" },
-                { "Edit schedule", "yes", "yes", "no" },
-                { "Manage channels", "yes", "no", "no" },
-                { "Manage users", "yes", "no", "no" }
-            };
-            for (int rowIndex = 0; rowIndex < 5; rowIndex++)
-            {
-                for (int columnIndex = 0; columnIndex < 4; columnIndex++)
-                {
-                    string cellText = rows[rowIndex, columnIndex];
-                    if (rowIndex > 0 && columnIndex > 0)
-                    {
-                        if (cellText == "yes")
-                        {
-                            cellText = "✓";
-                        }
-                        else
-                        {
-                            cellText = "–";
-                        }
-                    }
-
-                    Label permissionLabel = Ui.Label(cellText, 9, rowIndex == 0);
-                    permissionLabel.AutoSize = false;
-                    permissionLabel.Dock = DockStyle.Fill;
-                    permissionLabel.TextAlign = ContentAlignment.MiddleCenter;
-                    permissionLabel.Padding = new Padding(0);
-                    if (columnIndex == 0)
-                    {
-                        permissionLabel.TextAlign = ContentAlignment.MiddleLeft;
-                        permissionLabel.Padding = new Padding(16, 0, 0, 0);
-                    }
-
-                    if (rowIndex == 0)
-                    {
-                        permissionLabel.BackColor = Ui.PaleBlue;
-                    }
-                    else if (rowIndex % 2 == 0)
-                    {
-                        permissionLabel.BackColor = Ui.Background;
-                    }
-                    else
-                    {
-                        permissionLabel.BackColor = Color.White;
-                    }
-
-                    if (rowIndex > 0 && columnIndex > 0)
-                    {
-                        if (rows[rowIndex, columnIndex] == "yes")
-                        {
-                            permissionLabel.ForeColor = Ui.Green;
-                        }
-                        else
-                        {
-                            permissionLabel.ForeColor = Ui.Muted;
-                        }
-                    }
-
-                    matrix.Controls.Add(permissionLabel, columnIndex, rowIndex);
-                }
-            }
-            // Dock.Top positioning is applied after the fixed heading.
-            matrix.Location = new Point(15, 49);
-            matrix.Dock = DockStyle.None;
-            matrix.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            matrix.Left = 15;
-            matrix.Top = 49;
-            panel.Controls.Add(matrix);
-            panel.Resize += delegate { matrix.Width = Math.Max(560, panel.ClientSize.Width - 30); };
-            matrix.Width = 760;
-            Label note = Ui.Label("These rules are enforced by the Permissions class for every signed-in user.", 8, false);
-            note.ForeColor = Ui.Muted;
-            note.Location = new Point(17, 212);
-            panel.Controls.Add(note);
-            return panel;
         }
 
         private static string GetUserStatus(UserRecord account)
