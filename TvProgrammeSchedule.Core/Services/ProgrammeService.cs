@@ -126,13 +126,7 @@ public class ProgrammeService
             return false;
         }
 
-        bool scheduled = await db.Schedules.AnyAsync(s => s.ProgrammeId == id);
-
-        if (scheduled)
-        {
-            throw new ArgumentException(
-                "This programme is in the schedule. Remove its broadcasts before deleting it.");
-        }
+        
 
         db.Programmes.Remove(programme);
         await db.SaveChangesAsync();
