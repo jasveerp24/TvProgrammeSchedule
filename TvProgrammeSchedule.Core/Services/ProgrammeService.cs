@@ -163,7 +163,10 @@ public class ProgrammeService
     
     private static void Validate(Programme programme)
     {
-        
+        if (string.IsNullOrWhiteSpace(programme.Title))
+        {
+            throw new ArgumentException("Title cannot be empty.");
+        }
 
         if (programme.EpisodeNumber != null && programme.EpisodeNumber < 1)
         {
