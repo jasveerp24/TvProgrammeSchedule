@@ -32,8 +32,8 @@ namespace TvProgrammeSchedule.Tests
             return connectionString!;
         }
 
-        // TC_APP_001
-        // Test 1: Check if the application can connect
+        
+        //  Check if the application can connect
         // to the correct database.
         [TestMethod]
         public void RealConnectionStringConnects()
@@ -56,8 +56,8 @@ namespace TvProgrammeSchedule.Tests
             Assert.IsTrue(checker.LastMessage.StartsWith("Connected to"));
         }
 
-        // TC_APP_002
-        // Test 2: Check what happens when the database name is wrong.
+        
+        //  Check what happens when the database name is wrong.
         [TestMethod]
         public void WrongDatabaseNameIsReported()
         {
@@ -86,7 +86,7 @@ namespace TvProgrammeSchedule.Tests
             Assert.IsTrue(checker.LastMessage.StartsWith("Connection failed"));
         }
 
-        // Test 3: Check what happens when the server does not exist.
+        //  Check what happens when the server does not exist.
         // This test does not need a real database server.
         [TestMethod]
         public void UnknownServerIsReportedWithoutCrashing()

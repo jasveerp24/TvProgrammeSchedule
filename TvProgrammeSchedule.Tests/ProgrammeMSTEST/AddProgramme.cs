@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
@@ -6,17 +7,13 @@ using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.Tests
 {
-    // =========================
-    // ADD PROGRAMME TEST
-    // =========================
     [TestClass]
     public class AddProgrammeTests : ProgrammeTestBase
     {
-        // TC_APP_007
-        // Test 1: Check that a programme can be added
+        // Check that a programme can be added
         // with a genre and a series.
         [TestMethod]
-        public void ProgrammeIsAddedWithGenreAndSeries()
+        public async Task ProgrammeIsAddedWithGenreAndSeries()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
@@ -40,13 +37,10 @@ namespace TvProgrammeSchedule.Tests
                 };
 
                 // Add the programme to the database.
-                Programme added = programmeService.AddAsync(newProgramme)
-                    .GetAwaiter().GetResult();
+                Programme added = await programmeService.AddAsync(newProgramme);
 
                 // Find the programme using its ID.
-                Programme? stored = programmeService
-                    .GetByIdAsync(added.ProgrammeId)
-                    .GetAwaiter().GetResult();
+                Programme? stored = await programmeService.GetByIdAsync(added.ProgrammeId);
 
                 // Check that the programme was saved correctly.
                 Assert.IsNotNull(stored);
@@ -55,8 +49,9 @@ namespace TvProgrammeSchedule.Tests
                 Assert.AreEqual(series.SeriesId, stored.SeriesId);
             }
         }
-                [TestMethod]
-        public void addProgrammeWithMissingTitle()
+
+        [TestMethod]
+        public async Task addProgrammeWithMissingTitle()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
@@ -64,11 +59,11 @@ namespace TvProgrammeSchedule.Tests
                 ProgrammeService programmeService = new ProgrammeService(databaseOptions);
                 Programme programme = new Programme { Title = "", GenreId = genre.GenreId, BroadcastDate = DateTime.Today };
 
-                ArgumentException error = Assert.ThrowsExactly<ArgumentException>(() =>
-                    programmeService.AddAsync(programme).GetAwaiter().GetResult());
+                ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
+                    programmeService.AddAsync(programme));
 
                 Assert.AreEqual("Title cannot be empty.", error.Message);
-                Assert.AreEqual(0, programmeService.GetAllAsync().GetAwaiter().GetResult().Count);
+                Assert.AreEqual(0, (await programmeService.GetAllAsync()).Count);
             }
         }
     }

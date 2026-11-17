@@ -1,6 +1,6 @@
-
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using TvProgrammeSchedulingSystem.Data;
@@ -28,12 +28,12 @@ namespace TvProgrammeSchedule.Tests
 
         // Adds the information needed to create a broadcast.
         // We need a genre, programme, two channels and a user.
-        private Schedule CreateScheduleData(TvScheduleContext database)
+        private async Task<Schedule> CreateScheduleData(TvScheduleContext database)
         {
             // Create a genre.
             Genre genre = new Genre { Name = "Drama" };
             database.Genres.Add(genre);
-            database.SaveChanges();
+            await database.SaveChangesAsync();
 
             // Create a programme that belongs to the genre.
             Programme programme = new Programme
@@ -73,7 +73,7 @@ namespace TvProgrammeSchedule.Tests
             database.Channels.Add(firstChannel);
             database.Channels.Add(secondChannel);
             database.Users.Add(scheduler);
-            database.SaveChanges();
+            await database.SaveChangesAsync();
 
             // Return a valid broadcast from 20:00 to 21:00.
             return new Schedule
@@ -87,83 +87,69 @@ namespace TvProgrammeSchedule.Tests
             };
         }
 
-        // =========================
-        // CHANNEL TESTS
-        // =========================
+        
 
         // Test 1: A channel must have a name.
         [TestMethod]
-        public void EmptyChannelNameIsRejected()
+        public async Task EmptyChannelNameIsRejected()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
                 ChannelService channelService = new ChannelService(databaseOptions);
 
-                Assert.ThrowsExactly<ArgumentException>(
-                    () => channelService.AddAsync("", 1, "UTC+4")
-                        .GetAwaiter().GetResult());
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => channelService.AddAsync("", 1, "UTC+4"));
             }
         }
 
         // Test 2: A channel number must be greater than zero.
         [TestMethod]
-        public void ChannelNumberMustBePositive()
+        public async Task ChannelNumberMustBePositive()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
                 ChannelService channelService = new ChannelService(databaseOptions);
 
-                Assert.ThrowsExactly<ArgumentException>(
-                    () => channelService.AddAsync("MBC1", 0, "UTC+4")
-                        .GetAwaiter().GetResult());
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => channelService.AddAsync("MBC1", 0, "UTC+4"));
             }
         }
 
         // Test 3: Two channels cannot have the same channel number.
         [TestMethod]
-        public void DuplicateChannelNumberIsRejected()
+        public async Task DuplicateChannelNumberIsRejected()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
                 ChannelService channelService = new ChannelService(databaseOptions);
 
                 // Add the first channel.
-                channelService.AddAsync("MBC1", 1, "UTC+4")
-                    .GetAwaiter().GetResult();
+                await channelService.AddAsync("MBC1", 1, "UTC+4");
 
                 // Try to add another channel with the same number.
-                Assert.ThrowsExactly<ArgumentException>(
-                    () => channelService.AddAsync("MBC2", 1, "UTC+4")
-                        .GetAwaiter().GetResult());
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => channelService.AddAsync("MBC2", 1, "UTC+4"));
             }
         }
 
-        // =========================
-        // GENRE TESTS
-        // =========================
+        
 
         // Test 4: A genre must have a name.
         [TestMethod]
-        public void EmptyGenreNameIsRejected()
+        public async Task EmptyGenreNameIsRejected()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
                 GenreService genreService = new GenreService(databaseOptions);
 
-                Assert.ThrowsExactly<ArgumentException>(
-                    () => genreService.AddAsync("", null)
-                        .GetAwaiter().GetResult());
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => genreService.AddAsync("", null));
             }
         }
 
-        // =========================
-        // SERIES TESTS
-        // =========================
-
-        // TC_APP_006
         // Test 5: The end date cannot be earlier than the start date.
         [TestMethod]
-        public void SeriesEndingBeforeItStartsIsRejected()
+        public async Task SeriesEndingBeforeItStartsIsRejected()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
@@ -177,19 +163,14 @@ namespace TvProgrammeSchedule.Tests
                     Status = true
                 };
 
-                Assert.ThrowsExactly<ArgumentException>(
-                    () => seriesService.AddAsync(series)
-                        .GetAwaiter().GetResult());
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => seriesService.AddAsync(series));
             }
         }
 
-        // =========================
-        // PROGRAMME TESTS
-        // =========================
-
         // Test 6: A programme must have a title.
         [TestMethod]
-        public void EmptyProgrammeTitleIsRejected()
+        public async Task EmptyProgrammeTitleIsRejected()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
@@ -202,16 +183,15 @@ namespace TvProgrammeSchedule.Tests
                     BroadcastDate = DateTime.Today
                 };
 
-                Assert.ThrowsExactly<ArgumentException>(
-                    () => programmeService.AddAsync(programme)
-                        .GetAwaiter().GetResult());
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => programmeService.AddAsync(programme));
             }
         }
 
-        // TC_APP_008
-        // Test 7: A programme must use a genre that exists.
+       
+        // a programme must use a genre that exists.
         [TestMethod]
-        public void UnknownGenreIsRejected()
+        public async Task UnknownGenreIsRejected()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
@@ -224,15 +204,14 @@ namespace TvProgrammeSchedule.Tests
                     BroadcastDate = DateTime.Today
                 };
 
-                Assert.ThrowsExactly<ArgumentException>(
-                    () => programmeService.AddAsync(programme)
-                        .GetAwaiter().GetResult());
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => programmeService.AddAsync(programme));
             }
         }
 
         // Test 8: The episode number must be greater than zero.
         [TestMethod]
-        public void EpisodeNumberMustBePositive()
+        public async Task EpisodeNumberMustBePositive()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
@@ -246,29 +225,25 @@ namespace TvProgrammeSchedule.Tests
                     BroadcastDate = DateTime.Today
                 };
 
-                Assert.ThrowsExactly<ArgumentException>(
-                    () => programmeService.AddAsync(programme)
-                        .GetAwaiter().GetResult());
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => programmeService.AddAsync(programme));
             }
         }
 
-        // =========================
-        // SCHEDULE TESTS
-        // =========================
+        
 
         // Test 9: A valid broadcast should be saved successfully.
         [TestMethod]
-        public void ValidBroadcastIsSaved()
+        public async Task ValidBroadcastIsSaved()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
                 ScheduleService scheduleService = new ScheduleService(databaseOptions);
 
-                Schedule broadcast = CreateScheduleData(database);
+                Schedule broadcast = await CreateScheduleData(database);
 
                 // Save the broadcast.
-                Schedule saved = scheduleService.AddAsync(broadcast)
-                    .GetAwaiter().GetResult();
+                Schedule saved = await scheduleService.AddAsync(broadcast);
 
                 // Check that the broadcast has an ID.
                 Assert.IsTrue(saved.ScheduleId > 0);
@@ -277,37 +252,35 @@ namespace TvProgrammeSchedule.Tests
 
         // Test 10: The end time must be later than the start time.
         [TestMethod]
-        public void EndTimeBeforeStartTimeIsRejected()
+        public async Task EndTimeBeforeStartTimeIsRejected()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
                 ScheduleService scheduleService = new ScheduleService(databaseOptions);
 
-                Schedule broadcast = CreateScheduleData(database);
+                Schedule broadcast = await CreateScheduleData(database);
 
                 // Change the end time to 19:00.
                 // This is earlier than the start time of 20:00.
                 broadcast.EndTime = new TimeSpan(19, 0, 0);
 
-                Assert.ThrowsExactly<ArgumentException>(
-                    () => scheduleService.AddAsync(broadcast)
-                        .GetAwaiter().GetResult());
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => scheduleService.AddAsync(broadcast));
             }
         }
 
         // Test 11: Two broadcasts cannot overlap on the same channel.
         [TestMethod]
-        public void OverlappingBroadcastOnSameChannelIsRejected()
+        public async Task OverlappingBroadcastOnSameChannelIsRejected()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
                 ScheduleService scheduleService = new ScheduleService(databaseOptions);
 
                 // Save the first broadcast from 20:00 to 21:00.
-                Schedule firstBroadcast = CreateScheduleData(database);
+                Schedule firstBroadcast = await CreateScheduleData(database);
 
-                scheduleService.AddAsync(firstBroadcast)
-                    .GetAwaiter().GetResult();
+                await scheduleService.AddAsync(firstBroadcast);
 
                 // Create another broadcast from 20:30 to 21:30.
                 // This overlaps with the first broadcast.
@@ -321,30 +294,27 @@ namespace TvProgrammeSchedule.Tests
                     CreatedBy = firstBroadcast.CreatedBy
                 };
 
-                Assert.ThrowsExactly<ArgumentException>(
-                    () => scheduleService.AddAsync(overlappingBroadcast)
-                        .GetAwaiter().GetResult());
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => scheduleService.AddAsync(overlappingBroadcast));
             }
         }
 
         // Test 12: Two channels can show programmes at the same time.
         [TestMethod]
-        public void SameTimeOnDifferentChannelIsAllowed()
+        public async Task SameTimeOnDifferentChannelIsAllowed()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
                 ScheduleService scheduleService = new ScheduleService(databaseOptions);
 
                 // Save the first broadcast on Channel One.
-                Schedule firstBroadcast = CreateScheduleData(database);
+                Schedule firstBroadcast = await CreateScheduleData(database);
 
-                scheduleService.AddAsync(firstBroadcast)
-                    .GetAwaiter().GetResult();
+                await scheduleService.AddAsync(firstBroadcast);
 
                 // Find Channel Two in the database.
-                Channel secondChannel = database.Channels
-                    .FirstAsync(channel => channel.ChannelNum == 2)
-                    .GetAwaiter().GetResult();
+                Channel secondChannel = await database.Channels
+                    .FirstAsync(channel => channel.ChannelNum == 2);
 
                 // Create another broadcast at the same time,
                 // but on Channel Two.
@@ -359,8 +329,7 @@ namespace TvProgrammeSchedule.Tests
                 };
 
                 // Save the second broadcast.
-                Schedule saved = scheduleService.AddAsync(otherChannelBroadcast)
-                    .GetAwaiter().GetResult();
+                Schedule saved = await scheduleService.AddAsync(otherChannelBroadcast);
 
                 // Check that it was saved successfully.
                 Assert.IsTrue(saved.ScheduleId > 0);
@@ -369,20 +338,19 @@ namespace TvProgrammeSchedule.Tests
 
         // Test 13: A broadcast cannot use a channel that does not exist.
         [TestMethod]
-        public void BroadcastOnUnknownChannelIsRejected()
+        public async Task BroadcastOnUnknownChannelIsRejected()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
                 ScheduleService scheduleService = new ScheduleService(databaseOptions);
 
-                Schedule broadcast = CreateScheduleData(database);
+                Schedule broadcast = await CreateScheduleData(database);
 
                 // Change the channel ID to one that does not exist.
                 broadcast.ChannelId = 9999;
 
-                Assert.ThrowsExactly<ArgumentException>(
-                    () => scheduleService.AddAsync(broadcast)
-                        .GetAwaiter().GetResult());
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => scheduleService.AddAsync(broadcast));
             }
         }
     }

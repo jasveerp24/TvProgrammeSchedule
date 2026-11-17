@@ -6,14 +6,12 @@ using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.Tests
 {
-    // =========================
-    // DELETE PROGRAMME TESTS
-    // =========================
+    
     [TestClass]
     public class DeleteProgrammeTests : ProgrammeTestBase
     {
-        // TC_APP_012
-        // Test 4: Check that an existing programme can be deleted.
+        
+        // Check that an existing programme can be deleted.
         [TestMethod]
         public void ProgrammeIsDeleted()
         {
@@ -44,8 +42,7 @@ namespace TvProgrammeSchedule.Tests
             }
         }
 
-        // Test 5: A programme that is already scheduled
-        // should not be deleted.
+        
         [TestMethod]
         public void ScheduledProgrammeCannotBeDeleted()
         {
