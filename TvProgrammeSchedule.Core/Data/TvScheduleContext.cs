@@ -50,7 +50,6 @@ public class TvScheduleContext : DbContext
             entity.Property(s => s.Description).HasColumnName("description");
             entity.Property(s => s.StartDate).HasColumnName("start_date");
             entity.Property(s => s.EndDate).HasColumnName("end_date");
-            entity.Property(s => s.Status).HasColumnName("status");
         });
 
         modelBuilder.Entity<Programme>(entity =>
@@ -66,7 +65,7 @@ public class TvScheduleContext : DbContext
             entity.Property(p => p.SeriesId).HasColumnName("series_id");
             entity.Property(p => p.EpisodeNumber).HasColumnName("episode_number");
             entity.Property(p => p.SeasonNumber).HasColumnName("season_number");
-            entity.Property(p => p.BroadcastDate).HasColumnName("broadcast_date");
+            entity.Property(p => p.DurationMinutes).HasColumnName("duration_minutes");
 
             // Many programmes belong to one genre. Restrict mirrors the SQL foreign key.
             entity.HasOne(p => p.Genre)

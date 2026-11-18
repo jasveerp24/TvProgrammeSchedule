@@ -42,6 +42,8 @@ public class GenreService
 
         await using var db = new TvScheduleContext(_options);
 
+        await CheckNameIsFreeAsync(db, name, 0);
+
         var genre = new Genre
         {
             Name = name,
@@ -66,6 +68,8 @@ public class GenreService
         {
             return false;
         }
+
+        await CheckNameIsFreeAsync(db, name, id);
 
         genre.Name = name;
         genre.Description = description;
@@ -98,6 +102,19 @@ public class GenreService
         await db.SaveChangesAsync();
 
         return true;
+    }
+
+    // Ignores case, like the database's unique rule on genres.name
+    private static async Task CheckNameIsFreeAsync(TvScheduleContext db, string name, int ignoreId)
+    {
+        string lowerName = name.Trim().ToLower();
+
+        bool taken = await db.Genres.AnyAsync(g => g.Name.ToLower() == lowerName && g.GenreId != ignoreId);
+
+        if (taken)
+        {
+            throw new ArgumentException("Another genre already uses that name.");
+        }
     }
 
     private static void ValidateName(string name)

@@ -3,9 +3,8 @@ using System.Security.Cryptography;
 
 namespace TvProgrammeSchedulingSystem.Security
 {
-    // New passwords are stored as:   PBKDF2-SHA256-v1$600000$salt$hash
-    // Older passwords (Helpers.passwordHasher) are stored as:   100000.salt.hash
-    // Both are PBKDF2-SHA256 with a 16-byte salt and 32-byte hash, so both can be verified.
+    // Passwords are stored as:   PBKDF2-SHA256-v1$600000$salt$hash
+    // The older 100000.salt.hash format is no longer accepted for login.
     public static class PasswordHasher
     {
         private const int Iterations = 600_000;
@@ -50,8 +49,7 @@ namespace TvProgrammeSchedulingSystem.Security
                 return false;
             }
 
-            if (TryParseCurrent(storedHash, out int iterations, out byte[] salt, out byte[] expectedHash) ||
-                TryParseLegacy(storedHash, out iterations, out salt, out expectedHash))
+            if (TryParseCurrent(storedHash, out int iterations, out byte[] salt, out byte[] expectedHash))
             {
                 byte[] actualHash = Rfc2898DeriveBytes.Pbkdf2(
                     password,
@@ -69,6 +67,8 @@ namespace TvProgrammeSchedulingSystem.Security
         }
 
         // True for either stored format. False for plain text or anything unrecognised.
+        // The old format still counts as a hash so UserService.UpgradeLegacyPasswordsAsync never
+        // re-hashes an old hash string as if it were a plain-text password.
         public static bool IsHash(string? storedHash)
         {
             if (string.IsNullOrWhiteSpace(storedHash))
@@ -77,13 +77,6 @@ namespace TvProgrammeSchedulingSystem.Security
             }
 
             return TryParseCurrent(storedHash, out _, out _, out _) ||
-                   TryParseLegacy(storedHash, out _, out _, out _);
-        }
-
-        // True when the stored value is the older 100000.salt.hash format
-        public static bool IsLegacyHash(string? storedHash)
-        {
-            return !string.IsNullOrWhiteSpace(storedHash) &&
                    TryParseLegacy(storedHash, out _, out _, out _);
         }
 

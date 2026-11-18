@@ -45,7 +45,7 @@ public class AuthenticationIntegrationTests
         Assert.AreEqual(2, (int)UserRole.Admin);
     }
 
-    [DataTestMethod]
+    [TestMethod]
     [DataRow(UserRole.Viewer, false, false)]
     [DataRow(UserRole.Scheduler, true, false)]
     [DataRow(UserRole.Admin, true, true)]

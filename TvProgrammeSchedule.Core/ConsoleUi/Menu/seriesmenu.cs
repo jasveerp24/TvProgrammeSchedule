@@ -98,7 +98,7 @@ public class SeriesMenu
                 end = s.EndDate.Value.ToString("yyyy-MM-dd");
             }
 
-            if (s.Status)
+            if (s.IsActive)
             {
                 status = "Active";
             }
@@ -115,8 +115,7 @@ public class SeriesMenu
             SeriesName = ConsoleInput.ReadText(prefix + "series name: "),
             Description = ConsoleInput.ReadOptionalText(prefix + "description"),
             StartDate = ConsoleInput.ReadOptionalDate(prefix + "start date"),
-            EndDate = ConsoleInput.ReadOptionalDate(prefix + "end date"),
-            Status = ConsoleInput.ReadYesNo(prefix + "active")
+            EndDate = ConsoleInput.ReadOptionalDate(prefix + "end date")
         };
     }
 
