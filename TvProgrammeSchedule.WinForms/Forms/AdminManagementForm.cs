@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.EntityFrameworkCore;
+using TvProgrammeSchedule.Core.Security;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
 using TvProgrammeSchedulingSystem.Services;
@@ -568,7 +569,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             int buttonTop;
             if (creating)
             {
-                Ui.FieldLabel(card, "Password (" + UserService.MinimumPasswordLength + " or more characters)", 165);
+                Ui.FieldLabel(card, "Password (" + PasswordValidator.MinimumPasswordLength + " or more characters)", 165);
                 Ui.Field(card, password, 184);
                 password.UseSystemPasswordChar = true;
                 Ui.FieldLabel(card, "Confirm password", 219);
@@ -605,11 +606,17 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 MessageBox.Show("Enter a username.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-            if (creating && password.Text.Length < UserService.MinimumPasswordLength)
+            if (creating)
             {
-                MessageBox.Show("Enter a password with at least " + UserService.MinimumPasswordLength + " characters.",
-                    "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
+                try 
+                {
+                    PasswordValidator.validatePassword(password.Text);
+                }
+                catch (ArgumentException ex)
+                {
+                    MessageBox.Show(ex.Message, "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
             }
             if (creating && password.Text != confirmPassword.Text)
             {
