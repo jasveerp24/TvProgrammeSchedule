@@ -252,19 +252,19 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             try
             {
+                // Includes broadcasts that started yesterday and run past midnight into today
                 List<Schedule> todays = await new ScheduleService(options).GetByDateAsync(DateTime.Today);
                 if (IsDisposed) return;
-                TimeSpan now = DateTime.Now.TimeOfDay;
+                DateTime now = DateTime.Now;
                 int channels = todays.Select(s => s.ChannelId).Distinct().Count();
                 onAirSummary.Text = todays.Count == 0 ? "No broadcasts today"
                     : todays.Count + (todays.Count == 1 ? " broadcast" : " broadcasts") + " today on " +
                       channels + (channels == 1 ? " channel" : " channels");
-                dayStrip.SetSlots(todays.Select(s => (s.StartTime, EndOf(s))));
+                dayStrip.SetSlots(todays.Select(s => (s.StartsAt - DateTime.Today, s.EndsAt - DateTime.Today)));
 
-                // shortcut: only today's rows are read, so a programme that started before midnight is not shown; read yesterday too if overnight shows matter.
-                List<Schedule> live = todays.Where(s => s.StartTime <= now && now < EndOf(s)).Take(3).ToList();
+                List<Schedule> live = todays.Where(s => s.StartsAt <= now && now < s.EndsAt).Take(3).ToList();
                 // Fill any spare tiles with what starts next, so the band reads like a guide rather than an empty box.
-                List<Schedule> upcoming = todays.Where(s => s.StartTime > now).Take(3 - live.Count).ToList();
+                List<Schedule> upcoming = todays.Where(s => s.StartsAt > now).Take(3 - live.Count).ToList();
                 int column = 0;
                 foreach (Schedule s in live) nowTiles.Controls.Add(NowTile(s, now, true), column++, 0);
                 foreach (Schedule s in upcoming) nowTiles.Controls.Add(NowTile(s, now, false), column++, 0);
@@ -285,13 +285,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
-        private static TimeSpan EndOf(Schedule s)
-        {
-            // A broadcast ending at or before its start runs past midnight.
-            return s.EndTime > s.StartTime ? s.EndTime : s.EndTime + TimeSpan.FromDays(1);
-        }
-
-        private static Control NowTile(Schedule s, TimeSpan now, bool live)
+        private static Control NowTile(Schedule s, DateTime now, bool live)
         {
             Panel tile = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 10, 0), BackColor = NavyRaised };
             Ui.RoundCorners(tile, 10);
@@ -319,11 +313,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
             programme.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             tile.Controls.Add(programme);
 
-            TimeSpan end = EndOf(s);
             string slot = s.StartTime.ToString(@"hh\:mm") + "–" + s.EndTime.ToString(@"hh\:mm");
             string when = live
-                ? slot + ", " + (int)Math.Ceiling((end - now).TotalMinutes) + " min left"
-                : slot + ", starts in " + FormatWait(s.StartTime - now);
+                ? slot + ", " + (int)Math.Ceiling((s.EndsAt - now).TotalMinutes) + " min left"
+                : slot + ", starts in " + FormatWait(s.StartsAt - now);
             if (s.Programme?.Genre != null) when += "   " + s.Programme.Genre.Name;
             Label times = Ui.Label(when, 8, false);
             times.ForeColor = NavyText;
@@ -333,7 +326,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             ProgressMeter? meter = null;
             if (live)
             {
-                double elapsed = (now - s.StartTime).TotalMinutes / Math.Max(1, (end - s.StartTime).TotalMinutes);
+                double elapsed = (now - s.StartsAt).TotalMinutes / Math.Max(1, (s.EndsAt - s.StartsAt).TotalMinutes);
                 meter = new ProgressMeter((float)elapsed, Color.FromArgb(40, 67, 102), Ui.Blue)
                 {
                     Location = new Point(15, 71), Size = new Size(200, 5),

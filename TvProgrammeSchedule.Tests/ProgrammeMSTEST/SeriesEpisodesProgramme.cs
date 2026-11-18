@@ -31,8 +31,7 @@ namespace TvProgrammeSchedule.Tests
                     GenreId = genre.GenreId,
                     SeriesId = series.SeriesId,
                     SeasonNumber = 2,
-                    EpisodeNumber = 1,
-                    BroadcastDate = DateTime.Today
+                    EpisodeNumber = 1
                 });
 
                 database.Programmes.Add(new Programme
@@ -41,8 +40,7 @@ namespace TvProgrammeSchedule.Tests
                     GenreId = genre.GenreId,
                     SeriesId = series.SeriesId,
                     SeasonNumber = 1,
-                    EpisodeNumber = 2,
-                    BroadcastDate = DateTime.Today
+                    EpisodeNumber = 2
                 });
 
                 database.Programmes.Add(new Programme
@@ -51,8 +49,7 @@ namespace TvProgrammeSchedule.Tests
                     GenreId = genre.GenreId,
                     SeriesId = series.SeriesId,
                     SeasonNumber = 1,
-                    EpisodeNumber = 1,
-                    BroadcastDate = DateTime.Today
+                    EpisodeNumber = 1
                 });
 
                 // Save all three episodes.
@@ -89,7 +86,7 @@ namespace TvProgrammeSchedule.Tests
                     SeriesId = 999,
                     SeasonNumber = 1,
                     EpisodeNumber = 1,
-                    BroadcastDate = DateTime.Today
+                    DurationMinutes = 60
                 };
 
                 ArgumentException error = Assert.ThrowsExactly<ArgumentException>(() =>

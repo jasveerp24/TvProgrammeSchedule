@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.EntityFrameworkCore;
+using TvProgrammeSchedule.Core.Security;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
 using TvProgrammeSchedulingSystem.Services;
@@ -445,7 +446,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             creating = existing == null;
             Text = creating ? "ChannelGuru - Add User" : "ChannelGuru - Edit User";
             BackColor = Ui.Background;
-            StartPosition = FormStartPosition.CenterParent;
+            StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -470,7 +471,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             int buttonTop;
             if (creating)
             {
-                Ui.FieldLabel(card, "Password (" + UserService.MinimumPasswordLength + " or more characters)", 165);
+                Ui.FieldLabel(card, "Password (" + PasswordValidator.MinimumPasswordLength + " or more characters)", 165);
                 Ui.Field(card, password, 184);
                 password.UseSystemPasswordChar = true;
                 Ui.FieldLabel(card, "Confirm password", 219);
@@ -504,19 +505,24 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             if (string.IsNullOrWhiteSpace(username.Text))
             {
-                MessageBox.Show("Enter a username.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Feedback.Warning("Enter a username.");
                 return;
             }
-            if (creating && password.Text.Length < UserService.MinimumPasswordLength)
+            if (creating)
             {
-                MessageBox.Show("Enter a password with at least " + UserService.MinimumPasswordLength + " characters.",
-                    "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
+                try
+                {
+                    PasswordValidator.validatePassword(password.Text);
+                }
+                catch (ArgumentException ex)
+                {
+                    Feedback.Warning(ex.Message);
+                    return;
+                }
             }
             if (creating && password.Text != confirmPassword.Text)
             {
-                MessageBox.Show("The passwords do not match.",
-                    "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Feedback.Warning("The passwords do not match.");
                 return;
             }
 

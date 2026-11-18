@@ -89,5 +89,19 @@ namespace TvProgrammeSchedulingSystem.Tests.Security
             Assert.IsFalse(PasswordHasher.VerifyPassword("secret123", ""));
         }
 
+        // The old 100000.salt.hash format can no longer log in, but it is still recognised
+        // as a hash so it is never re-hashed as if it were a plain-text password.
+        [TestMethod]
+        public void OldHashFormatIsRejectedForLogin()
+        {
+            byte[] salt = System.Security.Cryptography.RandomNumberGenerator.GetBytes(16);
+            byte[] hash = System.Security.Cryptography.Rfc2898DeriveBytes.Pbkdf2(
+                "secret123", salt, 100000, System.Security.Cryptography.HashAlgorithmName.SHA256, 32);
+            string oldFormat = "100000." + Convert.ToBase64String(salt) + "." + Convert.ToBase64String(hash);
+
+            Assert.IsFalse(PasswordHasher.VerifyPassword("secret123", oldFormat));
+            Assert.IsTrue(PasswordHasher.IsHash(oldFormat));
+        }
+
     }
 }

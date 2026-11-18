@@ -39,6 +39,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             return IconAssets.getSmallIcon(name, colour, size);
         }
+        // A running time in minutes as "2h 50m", "58m" or "2h"
+        public static string DurationText(int minutes)
+        {
+            if (minutes < 60) return minutes + "m";
+            return minutes % 60 == 0 ? minutes / 60 + "h" : minutes / 60 + "h " + minutes % 60 + "m";
+        }
+
         public static Label Label(string text, int size, bool bold)
         {
             FontStyle fontStyle;
@@ -468,17 +475,22 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Controls.Add(tile);
             title.Font = DisplayFont(12);
             title.ForeColor = Color.White;
+            title.BackColor = Navy;
             title.Location = new Point(56, 15);
             title.AutoEllipsis = true;
-            card.Paint += (sender, e) =>
+            // The navy bar is its own control so it moves with the editor when it scrolls;
+            // painted on the card itself it stayed put and left stripes behind
+            Panel bar = new Panel { BackColor = card.BackColor, Location = new Point(0, 0), Size = new Size(card.Width, barHeight),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            bar.Paint += (sender, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                e.Graphics.SetClip(new Rectangle(0, 0, card.Width, barHeight));
                 using (SolidBrush navy = new SolidBrush(Navy))
-                using (GraphicsPath shape = RoundedPath(new Rectangle(0, 0, card.Width - 1, card.Height - 1), 10))
+                using (GraphicsPath shape = RoundedPath(new Rectangle(0, 0, bar.Width - 1, barHeight * 2), 10))
                     e.Graphics.FillPath(navy, shape);
-                e.Graphics.ResetClip();
             };
+            card.Controls.Add(bar);
+            bar.SendToBack();
         }
 
         // Lays out one row of labelled inputs (one or more columns) and returns the y for the next row.
@@ -738,6 +750,25 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             DoubleBuffered = true;
             ResizeRedraw = true;
+        }
+
+        // Windows scrolls by copying pixels, which would move the border drawn below; redraw it instead
+        protected override void OnScroll(ScrollEventArgs se)
+        {
+            base.OnScroll(se);
+            Invalidate();
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            Invalidate();
+        }
+
+        protected override Point ScrollToControl(Control activeControl)
+        {
+            Invalidate();
+            return base.ScrollToControl(activeControl);
         }
         protected override void OnPaint(PaintEventArgs e)
         {

@@ -22,7 +22,7 @@ public class ProgrammeService
             .AsNoTracking()
             .Include(p => p.Genre)
             .Include(p => p.Series)
-            .OrderBy(p => p.BroadcastDate)
+            .OrderBy(p => p.Title)
             .ToListAsync();
 
         return programmes;
@@ -37,7 +37,7 @@ public class ProgrammeService
             .Include(p => p.Genre)
             .Include(p => p.Series)
             .Where(p => p.GenreId == genreId)
-            .OrderBy(p => p.BroadcastDate)
+            .OrderBy(p => p.Title)
             .ToListAsync();
 
         return programmes;
@@ -77,6 +77,7 @@ public class ProgrammeService
         await using var db = new TvScheduleContext(_options);
 
         await CheckParentsExistAsync(db, programme);
+        await CheckEpisodeIsFreeAsync(db, programme, 0);
 
         db.Programmes.Add(programme);
         await db.SaveChangesAsync();
@@ -100,6 +101,7 @@ public class ProgrammeService
         }
 
         await CheckParentsExistAsync(db, changes);
+        await CheckEpisodeIsFreeAsync(db, changes, id);
 
         programme.Title = changes.Title;
         programme.Description = changes.Description;
@@ -108,7 +110,7 @@ public class ProgrammeService
         programme.SeriesId = changes.SeriesId;
         programme.EpisodeNumber = changes.EpisodeNumber;
         programme.SeasonNumber = changes.SeasonNumber;
-        programme.BroadcastDate = changes.BroadcastDate;
+        programme.DurationMinutes = changes.DurationMinutes;
 
         await db.SaveChangesAsync();
 
@@ -160,7 +162,26 @@ public class ProgrammeService
         }
     }
 
-    
+    // The same season and episode can't be added twice to one series
+    private static async Task CheckEpisodeIsFreeAsync(TvScheduleContext db, Programme programme, int ignoreId)
+    {
+        if (programme.SeriesId == null)
+        {
+            return;
+        }
+
+        bool taken = await db.Programmes.AnyAsync(p =>
+            p.SeriesId == programme.SeriesId &&
+            p.SeasonNumber == programme.SeasonNumber &&
+            p.EpisodeNumber == programme.EpisodeNumber &&
+            p.ProgrammeId != ignoreId);
+
+        if (taken)
+        {
+            throw new ArgumentException("This series already has that season and episode.");
+        }
+    }
+
     private static void Validate(Programme programme)
     {
         if (string.IsNullOrWhiteSpace(programme.Title))
@@ -176,6 +197,18 @@ public class ProgrammeService
         if (programme.SeasonNumber != null && programme.SeasonNumber < 1)
         {
             throw new ArgumentException("Season number must be 1 or more.");
+        }
+
+        // Under 24 hours, so a broadcast never ends at the same time it starts
+        if (programme.DurationMinutes < 1 || programme.DurationMinutes > 1439)
+        {
+            throw new ArgumentException("Duration must be between 1 minute and 23 hours 59 minutes.");
+        }
+
+        // A film (no series) has no season or episode number
+        if (programme.SeriesId == null && (programme.EpisodeNumber != null || programme.SeasonNumber != null))
+        {
+            throw new ArgumentException("Only a series episode can have a season or episode number.");
         }
     }
 }

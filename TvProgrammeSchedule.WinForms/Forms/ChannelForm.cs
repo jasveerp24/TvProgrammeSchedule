@@ -101,8 +101,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             number.Minimum = 1;
             number.Maximum = 9999;
             number.Value = 1;
-            // Pick an existing timezone or type a new one
+            // Pick a timezone from the list or type one (e.g. GMT+4 is saved as UTC+4)
             timezone.DropDownStyle = ComboBoxStyle.DropDown;
+            foreach (string value in ChannelService.Timezones) timezone.Items.Add(value);
             int y = 66;
             y = Ui.FieldRow(card, y, ("Channel name", name));
             y = Ui.FieldRow(card, y, ("Number", number), ("Timezone", timezone));
@@ -152,16 +153,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private void FillTimezones()
         {
-            List<string> values = allChannels.Select(c => c.Timezone).Distinct().OrderBy(t => t).ToList();
+            // Timezones in use, west to east
+            List<string> values = allChannels.Select(c => c.Timezone).Distinct()
+                .OrderBy(t => Array.IndexOf(ChannelService.Timezones, t)).ThenBy(t => t).ToList();
 
             string? chosen = timezoneFilter.SelectedItem as string;
             timezoneFilter.Items.Clear();
             timezoneFilter.Items.Add("All Timezones");
             foreach (string value in values) timezoneFilter.Items.Add(value);
             timezoneFilter.SelectedItem = chosen != null && values.Contains(chosen) ? chosen : "All Timezones";
-
-            timezone.Items.Clear();
-            foreach (string value in values) timezone.Items.Add(value);
         }
 
         private void RefreshGrid()
@@ -210,7 +210,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             associated.Items.Clear();
             try
             {
-                List<Schedule> entries = await scheduleService.GetByChannelAndDateAsync(channelId, DateTime.Today);
+                // Today's broadcasts, including one carried over from last night that runs past midnight
+                List<Schedule> entries = (await scheduleService.GetByDateAsync(DateTime.Today))
+                    .Where(s => s.ChannelId == channelId).ToList();
 
                 // The user may have selected another channel while this was loading
                 if (editingId != channelId) return;
@@ -234,7 +236,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             number.Value = allChannels.Count == 0
                 ? 1
                 : Math.Min(number.Maximum, allChannels.Max(c => c.ChannelNum) + 1);
-            timezone.Text = timezone.Items.Count > 0 ? timezone.Items[0]!.ToString() : "";
+            timezone.Text = allChannels.Count > 0 ? allChannels[0].Timezone : "UTC+0";
             associated.Items.Clear();
         }
 
@@ -273,8 +275,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
             else if (grid.Columns[e.ColumnIndex].Name == "Delete")
             {
-                if (MessageBox.Show("Delete '" + c.Name + "'?", "Confirm delete",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                if (!Feedback.Confirm(this, "Delete channel?", "Delete the channel '" + c.Name + "'?",
+                    "Delete", true)) return;
                 try
                 {
                     Permissions.Require(Permissions.CanManageChannels(session));

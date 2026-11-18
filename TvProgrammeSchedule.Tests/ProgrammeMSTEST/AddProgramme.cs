@@ -33,7 +33,7 @@ namespace TvProgrammeSchedule.Tests
                     SeriesId = series.SeriesId,
                     SeasonNumber = 1,
                     EpisodeNumber = 1,
-                    BroadcastDate = new DateTime(2026, 10, 10)
+                    DurationMinutes = 60
                 };
 
                 // Add the programme to the database.
@@ -57,7 +57,7 @@ namespace TvProgrammeSchedule.Tests
             {
                 Genre genre = AddGenre(database, "Drama");
                 ProgrammeService programmeService = new ProgrammeService(databaseOptions);
-                Programme programme = new Programme { Title = "", GenreId = genre.GenreId, BroadcastDate = DateTime.Today };
+                Programme programme = new Programme { Title = "", GenreId = genre.GenreId };
 
                 ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
                     programmeService.AddAsync(programme));

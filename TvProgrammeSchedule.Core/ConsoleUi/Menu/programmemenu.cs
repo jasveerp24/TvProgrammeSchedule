@@ -113,7 +113,7 @@ public class ProgrammeMenu
             SeriesId = ConsoleInput.ReadOptionalInteger(prefix + "series ID"),
             EpisodeNumber = ConsoleInput.ReadOptionalInteger(prefix + "episode number"),
             SeasonNumber = ConsoleInput.ReadOptionalInteger(prefix + "season number"),
-            BroadcastDate = ConsoleInput.ReadDate(prefix + "broadcast date")
+            DurationMinutes = ConsoleInput.ReadInteger(prefix + "duration in minutes: ")
         };
     }
 
@@ -209,7 +209,7 @@ public class ProgrammeMenu
 
             Console.WriteLine(
                 $"{p.ProgrammeId}: {p.Title} | Genre: {genreName} | {seriesText} | " +
-                $"Rating: {rating} | Broadcast: {p.BroadcastDate:yyyy-MM-dd HH:mm}");
+                $"Rating: {rating}");
         }
     }
 }

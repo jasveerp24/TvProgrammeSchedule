@@ -8,10 +8,20 @@ namespace TvProgrammeSchedule.WinForms.Forms
     // Dialog utilities used by the existing WinForms pages.
     public static class Feedback
     {
+        // The notice or confirmation currently on screen. A new one replaces it, because they are never related.
+        // Editor dialogs (add broadcast, add user) are not tracked, so their own messages open on top of them.
+        private static Form? openDialog;
+
         // Public method names are retained for compatibility with the team's code.
         public static void Success(string message)
         {
             showNotice("Action completed", message, false);
+        }
+
+        // Input problems found by an editor dialog before anything is saved
+        public static void Warning(string message)
+        {
+            showNotice("Action not completed", message, true);
         }
 
         public static void Error(Exception error)
@@ -62,25 +72,33 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
 
                 confirmButton.Size = new Size(118, 39);
-                confirmButton.Location = new Point(288, 178);
+                confirmButton.Location = new Point(288, dialog.ClientSize.Height - 60);
                 confirmButton.DialogResult = DialogResult.Yes;
                 dialog.Controls.Add(confirmButton);
 
                 Button cancelButton = Ui.Button("Cancel", false);
                 cancelButton.Size = new Size(118, 39);
-                cancelButton.Location = new Point(159, 178);
+                cancelButton.Location = new Point(159, dialog.ClientSize.Height - 60);
                 cancelButton.DialogResult = DialogResult.No;
                 dialog.Controls.Add(cancelButton);
                 dialog.AcceptButton = cancelButton;
                 dialog.CancelButton = cancelButton;
 
-                if (owner == null)
+                closeOpenDialog(dialog);
+                try
                 {
-                    return dialog.ShowDialog() == DialogResult.Yes;
+                    if (owner == null)
+                    {
+                        return dialog.ShowDialog() == DialogResult.Yes;
+                    }
+                    else
+                    {
+                        return dialog.ShowDialog(owner) == DialogResult.Yes;
+                    }
                 }
-                else
+                finally
                 {
-                    return dialog.ShowDialog(owner) == DialogResult.Yes;
+                    if (openDialog == dialog) openDialog = null;
                 }
             }
         }
@@ -91,12 +109,32 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 Button okButton = Ui.Button("OK", true);
                 okButton.Size = new Size(113, 39);
-                okButton.Location = new Point(293, 178);
+                okButton.Location = new Point(293, dialog.ClientSize.Height - 60);
                 okButton.DialogResult = DialogResult.OK;
                 dialog.Controls.Add(okButton);
                 dialog.AcceptButton = okButton;
-                dialog.ShowDialog();
+
+                closeOpenDialog(dialog);
+                try
+                {
+                    dialog.ShowDialog();
+                }
+                finally
+                {
+                    if (openDialog == dialog) openDialog = null;
+                }
             }
+        }
+
+        // Closes the previous notice or confirmation (a confirmation closed this way counts as Cancel)
+        private static void closeOpenDialog(Form next)
+        {
+            if (openDialog != null && !openDialog.IsDisposed && openDialog.Visible)
+            {
+                openDialog.DialogResult = DialogResult.Cancel;
+                openDialog.Hide();
+            }
+            openDialog = next;
         }
 
         private static Form createDialog(string heading, string message, bool danger)
@@ -106,7 +144,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Text = "ChannelGuru",
                 BackColor = Color.White,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
-                StartPosition = FormStartPosition.CenterParent,
+                StartPosition = FormStartPosition.CenterScreen,
                 ClientSize = new Size(426, 238),
                 MaximizeBox = false,
                 MinimizeBox = false,
@@ -162,7 +200,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             messageLabel.ForeColor = Ui.Muted;
             messageLabel.Location = new Point(78, 119);
             messageLabel.AutoSize = false;
-            messageLabel.Size = new Size(321, 53);
+            // Taller dialog for long messages so the last line is not cut off; buttons sit 60px from the bottom
+            int textHeight = TextRenderer.MeasureText(message, messageLabel.Font, new Size(321, int.MaxValue),
+                TextFormatFlags.WordBreak).Height;
+            int extra = Math.Max(0, textHeight - 53);
+            messageLabel.Size = new Size(321, 53 + extra);
+            dialog.ClientSize = new Size(426, 238 + extra);
             dialog.Controls.Add(messageLabel);
             return dialog;
         }

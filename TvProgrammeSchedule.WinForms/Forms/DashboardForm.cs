@@ -34,7 +34,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Text = "ChannelGuru - TV Programme Scheduler";
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(1240, 700);
-            MinimumSize = new Size(1100, 680);
+            // Never larger than the usable screen, e.g. a 1920x1080 laptop at 150% scaling only has about 1280x672
+            Rectangle screen = Screen.FromPoint(Cursor.Position).WorkingArea;
+            MinimumSize = new Size(Math.Min(1100, screen.Width), Math.Min(680, screen.Height));
             WindowState = FormWindowState.Maximized;
             BackColor = Ui.Background;
             Font = new Font("Segoe UI", 10);
@@ -284,7 +286,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 case "schedule": control = new ScheduleForm(session, options); break;
                 case "programmes": control = new ProgrammeForm(session, options); break;
                 case "genres": control = new GenreForm(session, options); break;
-                case "series": control = new SeriesForm(session, options); break;
+                case "series": control = new SeriesForm(session, options, OpenProgramme); break;
                 case "channels": control = new ChannelForm(session, options); break;
                 case "profile": control = new MyProfileForm(session, options); break;
                 case "users": control = new AdminManagementForm(session, options); break;
@@ -322,6 +324,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
             else
             {
                 statusText.Text = "Connected to the TV schedule database";
+            }
+        }
+
+        // Used by the Series page: opens Programmes with one of the series' episodes already selected
+        private void OpenProgramme(int programmeId)
+        {
+            ShowPage("programmes");
+            if (pageHost.Controls.Count > 0 && pageHost.Controls[0] is ProgrammeForm programmes)
+            {
+                programmes.SelectWhenLoaded(programmeId);
             }
         }
 

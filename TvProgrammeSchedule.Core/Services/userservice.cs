@@ -2,13 +2,12 @@ using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
 using TvProgrammeSchedulingSystem.Security;
+using TvProgrammeSchedule.Core.Security;
 
 namespace TvProgrammeSchedulingSystem.Services;
 
 public class UserService
 {
-    // Matches test case TC_APP_020 ("at least 6 characters")
-    public const int MinimumPasswordLength = 6;
 
     private readonly DbContextOptions<TvScheduleContext> _options;
 
@@ -51,7 +50,7 @@ public class UserService
     public async Task<UserRecord> AddAsync(string username, string password, UserRole role)
     {
         username = ValidateUsername(username);
-        ValidatePassword(password);
+        PasswordValidator.validatePassword(password);
         ValidateRole(role);
 
         await using var db = new TvScheduleContext(_options);
@@ -180,7 +179,7 @@ public class UserService
 
     public async Task ChangePasswordAsync(int userId, string currentPassword, string newPassword)
     {
-        ValidatePassword(newPassword);
+        PasswordValidator.validatePassword(newPassword);
 
         await using var db = new TvScheduleContext(_options);
 
@@ -266,15 +265,6 @@ public class UserService
         }
 
         return username;
-    }
-
-    private static void ValidatePassword(string password)
-    {
-        if (string.IsNullOrEmpty(password) || password.Length < MinimumPasswordLength)
-        {
-            throw new ArgumentException(
-                $"Password must contain at least {MinimumPasswordLength} characters.");
-        }
     }
 
     private static void ValidateRole(UserRole role)

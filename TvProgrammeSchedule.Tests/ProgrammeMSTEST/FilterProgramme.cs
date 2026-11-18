@@ -42,7 +42,6 @@ namespace TvProgrammeSchedule.Tests
             Series series = new Series();
 
             series.SeriesName = seriesName;
-            series.Status = true;
 
             database.SeriesList.Add(series);
             database.SaveChanges();
@@ -57,7 +56,6 @@ namespace TvProgrammeSchedule.Tests
 
             programme.Title = title;
             programme.GenreId = genreId;
-            programme.BroadcastDate = DateTime.Today;
 
             database.Programmes.Add(programme);
             database.SaveChanges();
@@ -71,7 +69,6 @@ namespace TvProgrammeSchedule.Tests
             episode.Title = title;
             episode.GenreId = genreId;
             episode.SeriesId = seriesId;
-            episode.BroadcastDate = DateTime.Today;
 
             database.Programmes.Add(episode);
             database.SaveChanges();

@@ -17,26 +17,34 @@ namespace TvProgrammeSchedule.WinForms.Forms
     {
         private readonly AuthenticationService session;
         private readonly SeriesService seriesService;
+        private readonly ProgrammeService programmeService;
+        private readonly Action<int>? openProgramme;
         private readonly bool canEdit;
         private readonly DataGridView grid = Ui.Grid();
         private readonly TextBox search = Ui.TextBox("Search series");
-        private readonly ComboBox statusFilter = Ui.Combo("All Statuses", "Active", "Ended");
+        private readonly ComboBox statusFilter = Ui.Combo("All Statuses", "Active", "Upcoming", "Ended");
         private readonly TextBox name = Ui.TextBox("Series name");
         private readonly TextBox description = Ui.TextBox("Description");
         private readonly DateTimePicker startDate = new DateTimePicker();
         private readonly DateTimePicker endDate = new DateTimePicker();
-        private readonly CheckBox active = new CheckBox { Text = "Active (still running)", AutoSize = true };
         private readonly Label editorTitle = Ui.Label("Series details", 11, true);
         private readonly Label footer = Ui.Label("", 8, false);
         private readonly Label emptyList = Ui.Label("No series found.", 10, false);
+        private readonly ListBox episodes = new ListBox();
+        private readonly Label episodesMessage = Ui.Label("", 9, false);
         private List<Series> allSeries = new List<Series>();
+        private List<Programme> allEpisodes = new List<Programme>();
         private int editingId;
 
-        public SeriesForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
+        // openProgramme is given by the dashboard so an episode can be opened on the Programmes page
+        public SeriesForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options,
+            Action<int>? openProgramme = null)
         {
             Permissions.Require(Permissions.CanView(currentUser));
             session = currentUser;
             seriesService = new SeriesService(options);
+            programmeService = new ProgrammeService(options);
+            this.openProgramme = openProgramme;
             canEdit = Permissions.CanManageProgrammes(session);
             Dock = DockStyle.Fill;
             BackColor = Ui.Background;
@@ -55,6 +63,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Ui.AddTextColumn(grid, "Name", "Series", 40);
             Ui.AddTextColumn(grid, "Start", "Start", 19);
             Ui.AddTextColumn(grid, "End", "End", 19);
+            Ui.AddTextColumn(grid, "Episodes", "Episodes", 12);
             Ui.AddTextColumn(grid, "Status", "Status", 15);
             if (canEdit)
             {
@@ -113,18 +122,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             y = Ui.FieldRow(card, y, ("Description (optional)", description));
             y = Ui.FieldRow(card, y, ("Start date (tick to set)", startDate));
             y = Ui.FieldRow(card, y, ("End date (tick to set)", endDate));
-            active.Location = new Point(16, y + 4);
-            active.Font = new Font("Segoe UI", 9, FontStyle.Bold);
-            active.ForeColor = Ui.LabelInk;
-            active.Cursor = Cursors.Hand;
-            card.Controls.Add(active);
-            y += 34;
 
             name.ReadOnly = !canEdit;
             description.ReadOnly = !canEdit;
             startDate.Enabled = canEdit;
             endDate.Enabled = canEdit;
-            active.Enabled = canEdit;
 
             int footerTop = y;
             if (canEdit)
@@ -135,6 +137,32 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 clear.Click += delegate { ClearEditor(); };
                 footerTop = Ui.ButtonRow(card, y, save, clear);
             }
+
+            // Divider separates the series' own fields from the read-only list of its episodes.
+            Panel divider = new Panel { BackColor = Ui.Border, Height = 1, Location = new Point(14, footerTop + 2),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            card.Controls.Add(divider);
+            card.Resize += delegate { divider.Width = Math.Max(100, card.ClientSize.Width - 28); };
+            episodes.Height = 110;
+            episodes.Font = new Font("Segoe UI", 9);
+            episodes.IntegralHeight = false;
+            episodes.DoubleClick += delegate { OpenSelectedEpisode(); };
+            // Message shows inside the empty list box rather than below it.
+            episodesMessage.ForeColor = Ui.Muted;
+            episodesMessage.BackColor = Color.White;
+            episodesMessage.MaximumSize = new Size(200, 0);
+            card.Controls.Add(episodesMessage);
+            int listTop = footerTop + 12;
+            footerTop = Ui.FieldRow(card, listTop, ("Episodes", episodes));
+            episodesMessage.Location = new Point(28, listTop + 32);
+            episodesMessage.BringToFront();
+            if (openProgramme != null)
+            {
+                Button open = Ui.IconButton("Open in Programmes", "arrow-right", false, "blue");
+                open.Click += delegate { OpenSelectedEpisode(); };
+                footerTop = Ui.ButtonRow(card, footerTop + 2, open);
+            }
+
             footer.ForeColor = Ui.Muted;
             footer.Location = new Point(14, footerTop);
             footer.MaximumSize = new Size(230, 0);
@@ -147,14 +175,18 @@ namespace TvProgrammeSchedule.WinForms.Forms
             try
             {
                 allSeries = await seriesService.GetAllAsync();
+                // Episodes are programmes that belong to a series; films have no series
+                allEpisodes = (await programmeService.GetAllAsync()).Where(p => p.SeriesId != null).ToList();
                 RefreshGrid();
             }
             catch (Exception error) { Feedback.Error(error); }
         }
 
+        // Worked out from the start/end dates, so it is always up to date
         private static string StatusText(Series series)
         {
-            return series.Status ? "Active" : "Ended";
+            if (series.IsActive) return "Active";
+            return series.StartDate > DateTime.Today ? "Upcoming" : "Ended";
         }
 
         private static string DateText(DateTime? value)
@@ -176,7 +208,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             grid.Rows.Clear();
             foreach (Series s in list)
             {
-                int row = grid.Rows.Add(s.SeriesName, DateText(s.StartDate), DateText(s.EndDate), StatusText(s));
+                int episodeCount = allEpisodes.Count(p => p.SeriesId == s.SeriesId);
+                int row = grid.Rows.Add(s.SeriesName, DateText(s.StartDate), DateText(s.EndDate), episodeCount, StatusText(s));
                 grid.Rows[row].Tag = s;
             }
             emptyList.Visible = list.Count == 0;
@@ -194,7 +227,34 @@ namespace TvProgrammeSchedule.WinForms.Forms
             description.Text = series.Description ?? "";
             SetDate(startDate, series.StartDate);
             SetDate(endDate, series.EndDate);
-            active.Checked = series.Status;
+            FillEpisodes(series.SeriesId);
+        }
+
+        private void FillEpisodes(int seriesId)
+        {
+            episodes.Items.Clear();
+            List<Programme> list = allEpisodes.Where(p => p.SeriesId == seriesId)
+                .OrderBy(p => p.SeasonNumber).ThenBy(p => p.EpisodeNumber).ThenBy(p => p.Title).ToList();
+            foreach (Programme p in list)
+            {
+                string number = (p.SeasonNumber != null ? "S" + p.SeasonNumber + " " : "") +
+                    (p.EpisodeNumber != null ? "E" + p.EpisodeNumber : "");
+                episodes.Items.Add(new ListChoice(p.ProgrammeId,
+                    (number + "  " + p.Title).Trim() + " (" + Ui.DurationText(p.DurationMinutes) + ")"));
+            }
+            episodesMessage.Text = list.Count == 0 ? "No episodes yet. Add them on the Programmes page." : "";
+            if (list.Count > 0) episodes.SelectedIndex = 0;
+        }
+
+        private void OpenSelectedEpisode()
+        {
+            if (openProgramme == null) return;
+            if (episodes.SelectedItem is not ListChoice choice || choice.Id == null)
+            {
+                Feedback.Warning("Select an episode to open.");
+                return;
+            }
+            openProgramme(choice.Id.Value);
         }
 
         private static void SetDate(DateTimePicker picker, DateTime? value)
@@ -224,7 +284,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             description.Text = "";
             SetDate(startDate, null);
             SetDate(endDate, null);
-            active.Checked = true;
+            episodes.Items.Clear();
+            episodesMessage.Text = "Save the series first, then add its episodes on the Programmes page.";
         }
 
         private async void Save(object? sender, EventArgs e)
@@ -237,8 +298,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     SeriesName = name.Text.Trim(),
                     Description = string.IsNullOrWhiteSpace(description.Text) ? null : description.Text.Trim(),
                     StartDate = GetDate(startDate),
-                    EndDate = GetDate(endDate),
-                    Status = active.Checked
+                    EndDate = GetDate(endDate)
                 };
 
                 if (editingId == 0)

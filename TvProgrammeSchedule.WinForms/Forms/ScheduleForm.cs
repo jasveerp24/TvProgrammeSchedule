@@ -196,12 +196,20 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private static DateTime StartOf(Schedule entry)
         {
-            return entry.BroadcastDate.Date.Add(entry.StartTime);
+            return entry.StartsAt;
         }
 
+        // Next day when the broadcast runs past midnight
         private static DateTime EndOf(Schedule entry)
         {
-            return entry.BroadcastDate.Date.Add(entry.EndTime);
+            return entry.EndsAt;
+        }
+
+        // Where a broadcast starts on the selected day's timeline, in minutes after midnight.
+        // A broadcast carried over from the day before starts at 00:00.
+        private static double VisibleStartMinutes(Schedule entry, DateTime day)
+        {
+            return Math.Max(0, (StartOf(entry) - day).TotalMinutes);
         }
 
         private async Task RefreshTimelineAsync()
@@ -231,12 +239,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     timeline.Controls.RemoveAt(0);
                     oldCanvas.Dispose();
                 }
+                DateTime day = date.Value.Date;
                 int firstHour = 6;
                 int lastHour = 13;
                 if (entries.Count > 0)
                 {
-                    firstHour = Math.Min(6, entries.Min(item => item.StartTime.Hours));
-                    lastHour = Math.Max(13, entries.Max(item => GetEndHour(item.EndTime)));
+                    firstHour = Math.Min(6, entries.Min(item => (int)(VisibleStartMinutes(item, day) / 60)));
+                    // Hours past 24 show the early hours of the next day for broadcasts that run past midnight
+                    lastHour = Math.Max(13, entries.Max(item => (int)Math.Ceiling((EndOf(item) - day).TotalHours)));
                 }
                 int width = 154 + (lastHour - firstHour + 1) * 120;
                 int height = 43 + Math.Max(1, channels.Count) * 58;
@@ -257,7 +267,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 canvas.Controls.Add(chHeader);
                 for (int hour = firstHour; hour <= lastHour; hour++)
                 {
-                    Label tick = Ui.Label(hour.ToString("00") + ":00", 9, false);
+                    Label tick = Ui.Label((hour % 24).ToString("00") + ":00", 9, false);
                     tick.ForeColor = Ui.Muted;
                     tick.Location = new Point(154 + (hour - firstHour) * 120, 14);
                     canvas.Controls.Add(tick);
@@ -279,12 +289,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     band.Controls.Add(channelName);
 
                     List<Schedule> rowEntries = entries.Where(s => s.ChannelId == channel.ChannelId)
-                        .OrderBy(s => s.StartTime).ToList();
+                        .OrderBy(s => StartOf(s)).ToList();
                     foreach (Schedule entry in rowEntries)
                     {
                         Programme programme = entry.Programme!;
-                        int x = 154 + (int)(entry.StartTime - TimeSpan.FromHours(firstHour)).TotalMinutes * 2;
-                        int itemWidth = Math.Max(24, (int)(entry.EndTime - entry.StartTime).TotalMinutes * 2 - 4);
+                        double startMinutes = VisibleStartMinutes(entry, day);
+                        int x = 154 + (int)(startMinutes - firstHour * 60) * 2;
+                        int itemWidth = Math.Max(24, (int)((EndOf(entry) - day).TotalMinutes - startMinutes) * 2 - 4);
                         Button item = new Button
                         {
                             Text = StartOf(entry).ToString("HH:mm") + "\n" + programme.Title,
@@ -327,7 +338,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 ? genreName
                 : genreName + " · " + programme.Series.SeriesName;
             detailTime.Text = "Time: " + StartOf(entry).ToString("dd MMM yyyy, HH:mm") +
-                " - " + EndOf(entry).ToString("HH:mm");
+                " - " + EndOf(entry).ToString("HH:mm") +
+                (EndOf(entry).Date > StartOf(entry).Date ? " (next day)" : "");
             detailChannel.Text = "Channel: " + channel.ChannelNum + " " + channel.Name;
             detailGenre.Text = "Genre: " + genreName;
             detailRating.Text = "Age rating: " + (programme.AgeRating ?? "Not rated");
@@ -403,16 +415,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     : await programmeService.GetAllAsync();
 
                 TimeSpan start;
-                TimeSpan end;
                 using (BroadcastDialog dialog = new BroadcastDialog(allChannels, programmes,
                     entry.BroadcastDate.Date, entry))
                 {
                     if (dialog.ShowDialog(this) != DialogResult.OK) return;
                     start = dialog.StartTime;
-                    end = dialog.EndTime;
                 }
 
-                if (!await scheduleService.UpdateTimesAsync(entry.ScheduleId, start, end))
+                // The end time follows from the programme's duration
+                if (!await scheduleService.UpdateTimesAsync(entry.ScheduleId, start))
                 {
                     throw new ArgumentException("This broadcast no longer exists.");
                 }
@@ -445,17 +456,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
             catch (Exception error) { Feedback.Error(error); }
         }
 
-        private static int GetEndHour(TimeSpan endTime)
-        {
-            int endHour = endTime.Hours;
-            if (endTime.Minutes > 0)
-            {
-                endHour++;
-            }
-
-            return endHour;
-        }
-
         private static Color GetTimelineBackground(int rowIndex)
         {
             if (rowIndex % 2 == 0)
@@ -484,12 +484,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public TimeSpan StartTime { get; private set; }
         public TimeSpan EndTime { get; private set; }
 
+        private readonly List<Programme> programmeList;
+        private readonly Label endLabel = Ui.Label("End time (from duration)", 9, false);
+
         public BroadcastDialog(List<Channel> channels, List<Programme> programmes, DateTime initialDate, Schedule? existing)
         {
             bool editing = existing != null;
+            programmeList = programmes;
             Text = editing ? "ChannelGuru - Change Broadcast Times" : "ChannelGuru - Add Broadcast";
             BackColor = Ui.Background;
-            StartPosition = FormStartPosition.CenterParent;
+            StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -508,7 +512,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             foreach (Channel c in channels.OrderBy(c => c.ChannelNum))
                 channel.Items.Add(new ListChoice(c.ChannelId, c.ChannelNum + "  " + c.Name));
             foreach (Programme p in programmes.OrderBy(p => p.Title))
-                programme.Items.Add(new ListChoice(p.ProgrammeId, p.Title));
+                programme.Items.Add(new ListChoice(p.ProgrammeId, p.Title + " (" + Ui.DurationText(p.DurationMinutes) + ")"));
 
             Ui.FieldLabel(card, "Channel", 52);
             Ui.Field(card, channel, 71);
@@ -526,15 +530,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
             start.Location = new Point(14, 233);
             start.Width = 160;
             card.Controls.Add(start);
-            Label endLabel = Ui.Label("End time", 9, false);
             endLabel.ForeColor = Ui.Muted;
             endLabel.Location = new Point(190, 214);
             card.Controls.Add(endLabel);
+            // Shown only: the end time is the start time plus the programme's duration
             end.Format = DateTimePickerFormat.Custom;
             end.CustomFormat = "HH:mm";
             end.ShowUpDown = true;
             end.Location = new Point(190, 233);
             end.Width = 160;
+            end.Enabled = false;
             card.Controls.Add(end);
 
             day.Value = initialDate.Date;
@@ -543,8 +548,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 SelectChoice(channel, existing.ChannelId);
                 SelectChoice(programme, existing.ProgrammeId);
                 start.Value = initialDate.Date.Add(existing.StartTime);
-                end.Value = initialDate.Date.Add(existing.EndTime);
-                // Only the times can change; ScheduleService.UpdateTimesAsync keeps channel, programme and date
+                // Only the start time can change; ScheduleService.UpdateTimesAsync keeps channel, programme and date
                 channel.Enabled = false;
                 programme.Enabled = false;
                 day.Enabled = false;
@@ -554,8 +558,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 if (channel.Items.Count > 0) channel.SelectedIndex = 0;
                 if (programme.Items.Count > 0) programme.SelectedIndex = 0;
                 start.Value = initialDate.Date.AddHours(20);
-                end.Value = initialDate.Date.AddHours(21);
             }
+            programme.SelectedIndexChanged += delegate { ShowEndTime(); };
+            start.ValueChanged += delegate { ShowEndTime(); };
+            ShowEndTime();
 
             Button save = Ui.Button("Save", true);
             save.Location = new Point(15, 285);
@@ -588,31 +594,50 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return new TimeSpan(value.Hour, value.Minute, 0);
         }
 
+        private Programme? SelectedProgramme()
+        {
+            if (programme.SelectedItem is not ListChoice choice || choice.Id == null) return null;
+            return programmeList.FirstOrDefault(p => p.ProgrammeId == choice.Id);
+        }
+
+        // Start time plus the programme's duration; it can pass midnight (e.g. 23:00 + 2h50 = 01:50)
+        private void ShowEndTime()
+        {
+            Programme? chosen = SelectedProgramme();
+            if (chosen == null || chosen.DurationMinutes < 1)
+            {
+                end.Value = start.Value;
+                endLabel.Text = "End time (no duration set)";
+                return;
+            }
+            DateTime ends = start.Value.AddMinutes(chosen.DurationMinutes);
+            end.Value = ends;
+            endLabel.Text = ends.Date > start.Value.Date ? "End time (next day)" : "End time (from duration)";
+        }
+
         private void Save(object? sender, EventArgs e)
         {
             if (channel.SelectedItem is not ListChoice chosenChannel || chosenChannel.Id == null ||
                 programme.SelectedItem is not ListChoice chosenProgramme || chosenProgramme.Id == null)
             {
-                MessageBox.Show("Choose a channel and a programme.", "Validation",
-                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Feedback.Warning("Choose a channel and a programme.");
+                return;
+            }
+
+            Programme? chosen = SelectedProgramme();
+            if (chosen == null || chosen.DurationMinutes < 1)
+            {
+                Feedback.Warning("This programme has no duration yet. Set it on the Programmes page first.");
                 return;
             }
 
             TimeSpan startTime = ToMinutes(start.Value);
-            TimeSpan endTime = ToMinutes(end.Value);
-
-            if (endTime <= startTime)
-            {
-                MessageBox.Show("The end time must be after the start time (same day).", "Validation",
-                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
 
             ChannelId = chosenChannel.Id.Value;
             ProgrammeId = chosenProgramme.Id.Value;
             BroadcastDate = day.Value.Date;
             StartTime = startTime;
-            EndTime = endTime;
+            EndTime = TimeSpan.FromMinutes((startTime.TotalMinutes + chosen.DurationMinutes) % 1440);
             DialogResult = DialogResult.OK;
             Close();
         }

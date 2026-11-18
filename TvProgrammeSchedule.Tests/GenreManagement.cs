@@ -34,7 +34,6 @@ namespace TvProgrammeSchedule.Tests
                 programme.Title = title;
                 programme.GenreId = genreId;
                 programme.SeriesId = seriesId;
-                programme.BroadcastDate = DateTime.Today;
 
                 db.Programmes.Add(programme);
                 db.SaveChanges();
@@ -65,7 +64,6 @@ namespace TvProgrammeSchedule.Tests
 
             Series series = new Series();
             series.SeriesName = "Wizards";
-            series.Status = true;
 
             Series wizards = seriesService.AddAsync(series)
                 .GetAwaiter().GetResult();
@@ -85,7 +83,6 @@ namespace TvProgrammeSchedule.Tests
         {
             Series series = new Series();
             series.SeriesName = "";
-            series.Status = true;
 
             ArgumentException error = Assert.ThrowsExactly<ArgumentException>(() =>
                 seriesService.AddAsync(series).GetAwaiter().GetResult());
