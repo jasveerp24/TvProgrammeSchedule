@@ -105,7 +105,28 @@ public class ProgrammeService
 
     public async Task<Programme> AddAsync(Programme programme)
     {
-        throw new NotImplementedException();
+        Validate(programme);
+
+        if (programme.ProgrammeId != 0)
+        {
+            throw new ArgumentException("A new programme must not have an existing ID.");
+        }
+
+        await using var db = new TvScheduleContext(_options);
+
+        await CheckParentsExistAsync(db, programme);
+        await CheckEpisodeIsFreeAsync(db, programme, 0);
+
+        // Save scalar values only so EF does not insert related entities.
+        Programme newProgramme = new Programme();
+        ApplyChanges(newProgramme, programme);
+        db.Programmes.Add(newProgramme);
+        await db.SaveChangesAsync();
+
+        programme.ProgrammeId = newProgramme.ProgrammeId;
+        await ApplySavedProgrammeAsync(db, newProgramme.ProgrammeId, true);
+
+        return programme;
     }
 
     public async Task<bool> UpdateAsync(int id, Programme changes)
