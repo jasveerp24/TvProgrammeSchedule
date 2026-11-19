@@ -177,7 +177,11 @@ public class ProgrammeService
 
         Programme? programme = await db.Programmes.FindAsync(id);
 
-       
+        if (programme == null)
+        {
+            programmeTree = null;
+            return false;
+        }
 
         bool scheduled = await db.Schedules.AnyAsync(s => s.ProgrammeId == id);
 
