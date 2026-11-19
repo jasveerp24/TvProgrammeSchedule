@@ -158,7 +158,7 @@ public class ProgrammeService
         await CheckParentsExistAsync(db, changes);
         await CheckEpisodeIsFreeAsync(db, changes, id);
 
-        ApplyChanges(programme, changes);
+        
         await db.SaveChangesAsync();
 
         await ApplySavedProgrammeAsync(db, id, false);
