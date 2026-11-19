@@ -82,7 +82,9 @@ public class ChannelService
         await CheckNumberIsFreeAsync(db, channelNum, id);
         await CheckNameIsFreeAsync(db, name, id);
 
-        
+        channel.Name = name;
+        channel.ChannelNum = channelNum;
+        channel.Timezone = NormaliseTimezone(timezone);
 
         await db.SaveChangesAsync();
 
