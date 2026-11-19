@@ -14,7 +14,10 @@ namespace TvProgrammeSchedulingSystem.Services
         //   new AuthenticationService(new UserRepository(options))
         public AuthenticationService(IUserRepository repository)
         {
-            
+            if (repository == null)
+            {
+                throw new ArgumentNullException(nameof(repository));
+            }
 
             userRepository = repository;
         }
