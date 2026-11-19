@@ -78,7 +78,8 @@ public class ProgrammeService
             .Include(p => p.Genre)
             .Include(p => p.Series)
             .Where(p => p.SeriesId == seriesId)
-            
+            .OrderBy(p => p.SeasonNumber)
+            .ThenBy(p => p.EpisodeNumber)
             .ToListAsync();
 
         return programmes;
