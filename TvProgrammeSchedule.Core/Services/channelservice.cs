@@ -151,10 +151,7 @@ public class ChannelService
             throw new ArgumentException("Channel number must be a positive number.");
         }
 
-        if (string.IsNullOrWhiteSpace(timezone))
-        {
-            throw new ArgumentException("Timezone cannot be empty.");
-        }
+        
 
         NormaliseTimezone(timezone);
     }
