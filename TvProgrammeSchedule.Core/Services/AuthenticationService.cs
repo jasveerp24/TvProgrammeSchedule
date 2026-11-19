@@ -61,7 +61,8 @@ namespace TvProgrammeSchedulingSystem.Services
 
         public bool HasRole(UserRole requiredRole)
         {
-            return CurrentUser!.HasRole(requiredRole);
+            return CurrentUser != null &&
+                   CurrentUser.HasRole(requiredRole);
         }
     }
 }
