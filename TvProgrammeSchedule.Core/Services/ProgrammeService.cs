@@ -62,7 +62,7 @@ public class ProgrammeService
             .AsNoTracking()
             .Include(p => p.Genre)
             .Include(p => p.Series)
-            
+            .Where(p => p.GenreId == genreId)
             .OrderBy(p => p.Title)
             .ToListAsync();
 
