@@ -55,12 +55,7 @@ public class UserService
 
         await using var db = new TvScheduleContext(_options);
 
-        bool exists = await db.Users.AnyAsync(u => u.Username == username);
-
-        if (exists)
-        {
-            throw new ArgumentException("That username is already taken.");
-        }
+        
 
         var user = new UserRecord
         {
