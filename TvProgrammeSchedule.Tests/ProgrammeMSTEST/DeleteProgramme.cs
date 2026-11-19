@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
@@ -6,14 +7,12 @@ using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.Tests
 {
-    
     [TestClass]
     public class DeleteProgrammeTests : ProgrammeTestBase
     {
-        
         // Check that an existing programme can be deleted.
         [TestMethod]
-        public void ProgrammeIsDeleted()
+        public async Task ProgrammeIsDeleted()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
@@ -27,14 +26,10 @@ namespace TvProgrammeSchedule.Tests
                     new ProgrammeService(databaseOptions);
 
                 // Delete the programme.
-                bool deleted = programmeService
-                    .DeleteAsync(programme.ProgrammeId)
-                    .GetAwaiter().GetResult();
+                bool deleted = await programmeService.DeleteAsync(programme.ProgrammeId);
 
                 // Check if the programme still exists.
-                Programme? stored = programmeService
-                    .GetByIdAsync(programme.ProgrammeId)
-                    .GetAwaiter().GetResult();
+                Programme? stored = await programmeService.GetByIdAsync(programme.ProgrammeId);
 
                 // The programme should be deleted.
                 Assert.IsTrue(deleted);
@@ -42,9 +37,8 @@ namespace TvProgrammeSchedule.Tests
             }
         }
 
-        
         [TestMethod]
-        public void ScheduledProgrammeCannotBeDeleted()
+        public async Task ScheduledProgrammeCannotBeDeleted()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
@@ -62,20 +56,19 @@ namespace TvProgrammeSchedule.Tests
 
                 // Try to delete the scheduled programme.
                 // The system should return an error.
-                Assert.ThrowsExactly<ArgumentException>(
-                    () => programmeService
-                        .DeleteAsync(programme.ProgrammeId)
-                        .GetAwaiter().GetResult());
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => programmeService.DeleteAsync(programme.ProgrammeId));
             }
         }
-                [TestMethod]
-        public void deleteNonExistingProgramme()
+
+        [TestMethod]
+        public async Task deleteNonExistingProgramme()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
                 ProgrammeService programmeService = new ProgrammeService(databaseOptions);
 
-                bool deleted = programmeService.DeleteAsync(999).GetAwaiter().GetResult();
+                bool deleted = await programmeService.DeleteAsync(999);
 
                 Assert.IsFalse(deleted);
             }
