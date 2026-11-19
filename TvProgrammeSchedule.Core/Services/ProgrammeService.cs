@@ -168,49 +168,7 @@ public class ProgrammeService
 
     public async Task<bool> DeleteAsync(int id)
     {
-        if (id <= 0)
-        {
-            return false;
-        }
-
-        await using var db = new TvScheduleContext(_options);
-
-        Programme? programme = await db.Programmes.FindAsync(id);
-
-        if (programme == null)
-        {
-            programmeTree = null;
-            return false;
-        }
-
-        bool scheduled = await db.Schedules.AnyAsync(s => s.ProgrammeId == id);
-
-        if (scheduled)
-        {
-            throw new ArgumentException(
-                "This programme is in the schedule. Remove its broadcasts before deleting it.");
-        }
-
-        db.Programmes.Remove(programme);
-        await db.SaveChangesAsync();
-
-        if (programmeTree != null)
-        {
-            try
-            {
-                if (!programmeTree.DeleteProgramme(id))
-                {
-                    programmeTree = null;
-                }
-            }
-            catch (Exception exception)
-            {
-                programmeTree = null;
-                Debug.WriteLine(exception);
-            }
-        }
-
-        return true;
+        throw new NotImplementedException();
     }
 
     // Update the loaded catalogue only after SQL has saved the record.
