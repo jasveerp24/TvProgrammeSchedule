@@ -90,13 +90,7 @@ public class GenreService
             return false;
         }
 
-        bool inUse = await db.Programmes.AnyAsync(p => p.GenreId == id);
-
-        if (inUse)
-        {
-            throw new ArgumentException(
-                "This genre is used by one or more programmes. Change or delete those programmes first.");
-        }
+        
 
         db.Genres.Remove(genre);
         await db.SaveChangesAsync();
