@@ -1,12 +1,14 @@
-using TvProgrammeSchedule.WinForms.Forms;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
     public partial class LoginForm : Form
     {
-        private readonly AuthenticationService authentication = new();
+        private readonly DbContextOptions<TvScheduleContext> options;
+        private readonly AuthenticationService authentication;
 
         private readonly TextBox txtUsername = new();
         private readonly TextBox txtPassword = new();
@@ -27,8 +29,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private bool signingIn;
 
-        public LoginForm()
+        public LoginForm(DbContextOptions<TvScheduleContext> options)
         {
+            this.options = options ?? throw new ArgumentNullException(nameof(options));
+            authentication = new AuthenticationService(new UserRepository(options));
+
             InitializeComponent();
             BuildLoginScreen();
         }
@@ -50,7 +55,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             };
 
             layout.ColumnStyles.Add(
-                new ColumnStyle(SizeType.Percent, 40F));
+                new ColumnStyle(SizeType.Absolute, 390F));
 
             layout.ColumnStyles.Add(
                 new ColumnStyle(SizeType.Percent, 60F));
@@ -133,6 +138,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Margin = Padding.Empty
             };
 
+            // Keep the branding level with the sign-in form at any window size
+            fields.LocationChanged += delegate { brandContent.Padding = new Padding(30, fields.Top, 20, 20); };
+
             fields.Controls.Add(new Label
             {
                 Text = "Sign in",
@@ -201,9 +209,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
             // Error message.
             lblError.Width = 330;
-            lblError.Height = 55;
+            lblError.Height = 36;
             lblError.ForeColor = Color.FromArgb(155, 40, 40);
-            lblError.Margin = new Padding(0, 4, 0, 4);
+            lblError.Margin = new Padding(0, 0, 0, 4);
             lblError.TextAlign = ContentAlignment.MiddleLeft;
 
             fields.Controls.Add(lblError);
@@ -359,7 +367,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
                 // Authentication succeeded before the dashboard can be constructed.
                 // The dashboard is modal: this login form cannot accept another sign-in.
-                using var dashboard = new DashboardForm(authentication);
+                using var dashboard = new DashboardForm(authentication, options);
                 Hide();
                 try
                 {

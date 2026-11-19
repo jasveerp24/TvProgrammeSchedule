@@ -3,9 +3,14 @@
     <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
     <RootNamespace>TvProgrammeSchedule.WinForms</RootNamespace>
+    <!-- Windows scales the fixed-pixel layout; GdiScaled keeps the text sharp instead of stretching it -->
+    <ApplicationHighDpiMode>DpiUnawareGdiScaled</ApplicationHighDpiMode>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../TvProgrammeSchedule.Core/TvProgrammeSchedule.Core.csproj" />
     <EmbeddedResource Include="Assets/Icons/*.png" LogicalName="TvProgrammeSchedule.WinForms.Assets.Icons.%(Filename)%(Extension)" />
   </ItemGroup>
+  <ItemGroup>
+  <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+</ItemGroup>
 </Project>

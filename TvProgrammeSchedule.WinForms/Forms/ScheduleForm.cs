@@ -2,20 +2,29 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
-using TvProgrammeSchedule.Core.Preview;
-using TvProgrammeSchedule.Core.Preview.Data;
-using TvProgrammeSchedule.WinForms.Forms;
-using TvProgrammeSchedule.Core.Preview.Models;
+using Microsoft.EntityFrameworkCore;
+using TvProgrammeSchedulingSystem.Data;
+using TvProgrammeSchedulingSystem.Models;
+using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
-    // Task 18: Read-only television schedule UI.
-    // Schedule publishing/editing is left to the teammate who owns that service.
+    // Task 18: Television schedule loaded from the database.
+    // Admin and Scheduler can add broadcasts, change their times and delete them.
     public partial class ScheduleForm : Form
     {
-        private readonly SessionContext user;
-        private readonly IChannelGuruData data;
+        private readonly AuthenticationService session;
+        private readonly ChannelService channelService;
+        private readonly ScheduleService scheduleService;
+        private readonly ProgrammeService programmeService;
+        private readonly bool canManage;
+        private List<Channel> allChannels = new List<Channel>();
+        private int loadVersion;
+        private Schedule? selectedEntry;
+        private readonly Button changeTimes = Ui.Button("Change times", false);
+        private readonly Button deleteEntry = Ui.Button("Delete", false);
         private readonly Panel timeline = new Panel();
         private readonly DateTimePicker date = new DateTimePicker();
         private readonly ComboBox channelFilter = Ui.Combo("All Channels");
@@ -29,13 +38,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label detailDescription = Ui.Label("", 9, false);
         private readonly Panel art = new Panel();
 
-        public ScheduleForm(SessionContext currentUser, IChannelGuruData repository)
+        public ScheduleForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
             InitializeComponent();
-            Text = "Preview schedule: entries are demonstration records, not live SQL data.";
             Permissions.Require(Permissions.CanView(currentUser));
-            user = currentUser;
-            data = repository;
+            session = currentUser;
+            channelService = new ChannelService(options);
+            scheduleService = new ScheduleService(options);
+            programmeService = new ProgrammeService(options, session);
+            canManage = Permissions.CanManageSchedule(session);
             Dock = DockStyle.Fill;
             BackColor = Ui.Background;
 
@@ -46,15 +57,18 @@ namespace TvProgrammeSchedule.WinForms.Forms
             timeline.BackColor = Color.White;
             left.Controls.Add(timeline);
             Panel right = BuildDetails();
-            Controls.Add(Ui.PageLayout("Schedule", "PREVIEW SCHEDULE: entries are not loaded from SQL",
+            Controls.Add(Ui.PageLayout("Schedule", "Broadcasts for the selected day",
                 BuildFilters(), Ui.TwoColumnContent(left, right)));
 
-            FillChannels();
             date.Value = DateTime.Today;
-            date.ValueChanged += delegate { RefreshTimeline(); };
-            channelFilter.SelectedIndexChanged += delegate { RefreshTimeline(); };
-            search.TextChanged += delegate { RefreshTimeline(); };
-            RefreshTimeline();
+            date.ValueChanged += async delegate { await RefreshTimelineAsync(); };
+            channelFilter.SelectedIndexChanged += async delegate { await RefreshTimelineAsync(); };
+            search.TextChanged += async delegate { await RefreshTimelineAsync(); };
+            Load += async delegate
+            {
+                await FillChannelsAsync();
+                await RefreshTimelineAsync();
+            };
         }
 
         private Panel BuildFilters()
@@ -85,20 +99,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             searchField.Location = new Point(417, 4);
             panel.Controls.Add(searchField);
 
-            if (Permissions.CanManageSchedule(user))
+            if (canManage)
             {
-                Button manage = Ui.Button("Manage Schedule", true);
-                manage.Location = new Point(655, 4);
-                manage.Width = 145;
-                manage.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-                manage.Click += delegate
-                {
-                    MessageBox.Show("The scheduling editor belongs to your teammate's module. " +
-                        "Connect that page during integration.", "Integration point",
-                        MessageBoxButtons.OK, MessageBoxIcon.Information);
-                };
-                panel.Controls.Add(manage);
-                panel.Resize += delegate { manage.Left = panel.ClientSize.Width - manage.Width; manage.Top = 4; };
+                Button add = Ui.IconButton("Add Broadcast", "plus", true, "white");
+                add.Location = new Point(655, 4);
+                add.Width = 155;
+                add.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+                add.Click += delegate { AddBroadcast(); };
+                panel.Controls.Add(add);
+                panel.Resize += delegate { add.Left = panel.ClientSize.Width - add.Width; add.Top = 4; };
             }
             return panel;
         }
@@ -130,16 +139,30 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Controls.Add(detailGenre);
             detailRating.Location = new Point(13, 312);
             card.Controls.Add(detailRating);
+
+            // Only Admin and Scheduler see these, and only when a broadcast is selected
+            changeTimes.Location = new Point(13, 343);
+            changeTimes.Width = 112;
+            changeTimes.Visible = false;
+            changeTimes.Click += delegate { ChangeTimes(); };
+            card.Controls.Add(changeTimes);
+            deleteEntry.Location = new Point(132, 343);
+            deleteEntry.Width = 95;
+            deleteEntry.ForeColor = Ui.Red;
+            deleteEntry.Visible = false;
+            deleteEntry.Click += delegate { DeleteBroadcast(); };
+            card.Controls.Add(deleteEntry);
+
             Label descHeading = Ui.Label("Description", 10, true);
-            descHeading.Location = new Point(13, 361);
+            descHeading.Location = new Point(13, 390);
             card.Controls.Add(descHeading);
-            detailDescription.Location = new Point(13, 388);
+            detailDescription.Location = new Point(13, 417);
             detailDescription.MaximumSize = new Size(220, 0);
             card.Controls.Add(detailDescription);
             return card;
         }
 
-        private void DrawLandscape(object sender, PaintEventArgs e)
+        private void DrawLandscape(object? sender, PaintEventArgs e)
         {
             Graphics g = e.Graphics;
             int w = art.ClientSize.Width;
@@ -152,36 +175,55 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     new Point(w * 3 / 5, h - 17), new Point(w, h - 35), new Point(w, h) });
         }
 
-        private void FillChannels()
+        private async Task FillChannelsAsync()
         {
+            try
+            {
+                allChannels = await channelService.GetAllAsync();
+            }
+            catch (Exception error)
+            {
+                Feedback.Error(error);
+                allChannels = new List<Channel>();
+            }
+
             channelFilter.Items.Clear();
             channelFilter.Items.Add("All Channels");
-            foreach (Channel c in data.GetChannels(user).OrderBy(c => c.Id))
+            foreach (Channel c in allChannels)
                 channelFilter.Items.Add(c.Name);
             channelFilter.SelectedIndex = 0;
         }
 
-        private void RefreshTimeline()
+        private static DateTime StartOf(Schedule entry)
+        {
+            return entry.BroadcastDate.Date.Add(entry.StartTime);
+        }
+
+        private static DateTime EndOf(Schedule entry)
+        {
+            return entry.BroadcastDate.Date.Add(entry.EndTime);
+        }
+
+        private async Task RefreshTimelineAsync()
         {
             if (channelFilter.SelectedItem == null) return;
+            // Ignore results from an older request if the user changed the filters meanwhile
+            int version = ++loadVersion;
             try
             {
-                List<Channel> channels = data.GetChannels(user).OrderBy(c => c.Id).ToList();
-                List<Programme> programmes = data.GetProgrammes(user);
-                List<ScheduleEntry> entries = data.GetSchedules(user)
-                    .Where(s => s.Start.Date == date.Value.Date)
-                    .OrderBy(s => s.Start).ToList();
-                string chosen = channelFilter.SelectedItem.ToString();
+                List<Schedule> loaded = await scheduleService.GetByDateAsync(date.Value.Date);
+                if (version != loadVersion) return;
+
+                List<Channel> channels = allChannels.ToList();
+                List<Schedule> entries = loaded.Where(s => s.Programme != null).ToList();
+                string chosen = channelFilter.SelectedItem?.ToString() ?? "All Channels";
                 if (chosen != "All Channels") channels = channels.Where(c => c.Name == chosen).ToList();
                 if (chosen != "All Channels")
-                    entries = entries.Where(s => channels.Any(c => c.Id == s.ChannelId)).ToList();
+                    entries = entries.Where(s => channels.Any(c => c.ChannelId == s.ChannelId)).ToList();
                 string term = search.Text.Trim();
                 if (term.Length != 0)
                     entries = entries.Where(s =>
-                    {
-                        Programme p = programmes.Find(x => x.Id == s.ProgrammeId);
-                        return p != null && p.Title.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0;
-                    }).ToList();
+                        s.Programme!.Title.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
 
                 while (timeline.Controls.Count > 0)
                 {
@@ -193,8 +235,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 int lastHour = 13;
                 if (entries.Count > 0)
                 {
-                    firstHour = Math.Min(6, entries.Min(item => item.Start.Hour));
-                    lastHour = Math.Max(13, entries.Max(item => GetEndHour(item.End)));
+                    firstHour = Math.Min(6, entries.Min(item => item.StartTime.Hours));
+                    lastHour = Math.Max(13, entries.Max(item => GetEndHour(item.EndTime)));
                 }
                 int width = 154 + (lastHour - firstHour + 1) * 120;
                 int height = 43 + Math.Max(1, channels.Count) * 58;
@@ -232,21 +274,20 @@ namespace TvProgrammeSchedule.WinForms.Forms
                         BackColor = GetTimelineBackground(i)
                     };
                     canvas.Controls.Add(band);
-                    Label channelName = Ui.Label(channel.Id + "  " + channel.Name, 9, true);
+                    Label channelName = Ui.Label(channel.ChannelNum + "  " + channel.Name, 9, true);
                     channelName.Location = new Point(10, 17);
                     band.Controls.Add(channelName);
 
-                    List<ScheduleEntry> rowEntries = entries.Where(s => s.ChannelId == channel.Id)
-                        .OrderBy(s => s.Start).ToList();
-                    foreach (ScheduleEntry entry in rowEntries)
+                    List<Schedule> rowEntries = entries.Where(s => s.ChannelId == channel.ChannelId)
+                        .OrderBy(s => s.StartTime).ToList();
+                    foreach (Schedule entry in rowEntries)
                     {
-                        Programme programme = programmes.Find(p => p.Id == entry.ProgrammeId);
-                        if (programme == null) continue;
-                        int x = 154 + (int)(entry.Start - date.Value.Date.AddHours(firstHour)).TotalMinutes * 2;
-                        int itemWidth = Math.Max(24, (int)(entry.End - entry.Start).TotalMinutes * 2 - 4);
+                        Programme programme = entry.Programme!;
+                        int x = 154 + (int)(entry.StartTime - TimeSpan.FromHours(firstHour)).TotalMinutes * 2;
+                        int itemWidth = Math.Max(24, (int)(entry.EndTime - entry.StartTime).TotalMinutes * 2 - 4);
                         Button item = new Button
                         {
-                            Text = entry.Start.ToString("HH:mm") + "\n" + programme.Title,
+                            Text = StartOf(entry).ToString("HH:mm") + "\n" + programme.Title,
                             TextAlign = ContentAlignment.MiddleLeft,
                             Location = new Point(x, 7),
                             Size = new Size(itemWidth, 44),
@@ -257,39 +298,47 @@ namespace TvProgrammeSchedule.WinForms.Forms
                             Cursor = Cursors.Hand
                         };
                         item.FlatAppearance.BorderColor = Ui.Border;
-                        ScheduleEntry selectedEntry = entry;
+                        Schedule clickedEntry = entry;
                         Programme selectedProgramme = programme;
                         Channel selectedChannel = channel;
-                        item.Click += delegate { ShowDetails(selectedEntry, selectedProgramme, selectedChannel); };
+                        item.Click += delegate { ShowDetails(clickedEntry, selectedProgramme, selectedChannel); };
                         band.Controls.Add(item);
                     }
                 }
                 if (entries.Count > 0)
                 {
-                    ScheduleEntry first = entries[0];
-                    Programme p = programmes.Find(x => x.Id == first.ProgrammeId);
-                    Channel c = channels.Find(x => x.Id == first.ChannelId);
-                    if (p != null && c != null) ShowDetails(first, p, c);
+                    Schedule first = entries[0];
+                    Channel? c = channels.Find(x => x.ChannelId == first.ChannelId);
+                    if (c != null) ShowDetails(first, first.Programme!, c);
                     else ShowEmptyDetails();
                 }
             }
             catch (Exception error) { Feedback.Error(error); }
         }
 
-        private void ShowDetails(ScheduleEntry entry, Programme programme, Channel channel)
+        private void ShowDetails(Schedule entry, Programme programme, Channel channel)
         {
+            selectedEntry = entry;
+            changeTimes.Visible = canManage;
+            deleteEntry.Visible = canManage;
+            string genreName = programme.Genre?.Name ?? "";
             detailTitle.Text = programme.Title;
-            detailSubtitle.Text = programme.Genre + " · " + programme.Status;
-            detailTime.Text = "Time: " + entry.Start.ToString("dd MMM yyyy, HH:mm") +
-                " - " + entry.End.ToString("HH:mm");
-            detailChannel.Text = "Channel: " + channel.Name;
-            detailGenre.Text = "Genre: " + programme.Genre;
-            detailRating.Text = "Age rating: " + programme.Rating;
-            detailDescription.Text = programme.Description;
+            detailSubtitle.Text = programme.Series == null
+                ? genreName
+                : genreName + " · " + programme.Series.SeriesName;
+            detailTime.Text = "Time: " + StartOf(entry).ToString("dd MMM yyyy, HH:mm") +
+                " - " + EndOf(entry).ToString("HH:mm");
+            detailChannel.Text = "Channel: " + channel.ChannelNum + " " + channel.Name;
+            detailGenre.Text = "Genre: " + genreName;
+            detailRating.Text = "Age rating: " + (programme.AgeRating ?? "Not rated");
+            detailDescription.Text = programme.Description ?? "";
         }
 
         private void ShowEmptyDetails()
         {
+            selectedEntry = null;
+            changeTimes.Visible = false;
+            deleteEntry.Visible = false;
             detailTitle.Text = "No programme selected";
             detailSubtitle.Text = "Select a broadcast to see its details.";
             detailTime.Text = "";
@@ -298,10 +347,108 @@ namespace TvProgrammeSchedule.WinForms.Forms
             detailRating.Text = "";
             detailDescription.Text = "";
         }
-        private static int GetEndHour(DateTime endTime)
+        private async void AddBroadcast()
         {
-            int endHour = endTime.Hour;
-            if (endTime.Minute > 0)
+            try
+            {
+                Permissions.Require(Permissions.CanManageSchedule(session));
+                List<Programme> programmes = await programmeService.GetAllAsync();
+
+                if (allChannels.Count == 0 || programmes.Count == 0)
+                {
+                    throw new ArgumentException("Add at least one channel and one programme before scheduling a broadcast.");
+                }
+
+                Schedule entry;
+                using (BroadcastDialog dialog = new BroadcastDialog(allChannels, programmes, date.Value.Date, null))
+                {
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                    entry = new Schedule
+                    {
+                        ChannelId = dialog.ChannelId,
+                        ProgrammeId = dialog.ProgrammeId,
+                        BroadcastDate = dialog.BroadcastDate,
+                        StartTime = dialog.StartTime,
+                        EndTime = dialog.EndTime,
+                        CreatedBy = session.CurrentUser!.UserId
+                    };
+                }
+
+                // Service checks the channel, programme and user exist and that the slot is free
+                await scheduleService.AddAsync(entry);
+                Feedback.Success("Broadcast added to the schedule.");
+
+                if (date.Value.Date != entry.BroadcastDate.Date)
+                {
+                    date.Value = entry.BroadcastDate.Date;   // ValueChanged refreshes the timeline
+                }
+                else
+                {
+                    await RefreshTimelineAsync();
+                }
+            }
+            catch (Exception error) { Feedback.Error(error); }
+        }
+
+        private async void ChangeTimes()
+        {
+            // Copy the field: the timeline may refresh (and change it) while we wait
+            Schedule? entry = selectedEntry;
+            if (entry == null) return;
+            try
+            {
+                Permissions.Require(Permissions.CanManageSchedule(session));
+                List<Programme> programmes = entry.Programme != null
+                    ? new List<Programme> { entry.Programme }
+                    : await programmeService.GetAllAsync();
+
+                TimeSpan start;
+                TimeSpan end;
+                using (BroadcastDialog dialog = new BroadcastDialog(allChannels, programmes,
+                    entry.BroadcastDate.Date, entry))
+                {
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                    start = dialog.StartTime;
+                    end = dialog.EndTime;
+                }
+
+                if (!await scheduleService.UpdateTimesAsync(entry.ScheduleId, start, end))
+                {
+                    throw new ArgumentException("This broadcast no longer exists.");
+                }
+
+                Feedback.Success("Broadcast times updated.");
+                await RefreshTimelineAsync();
+            }
+            catch (Exception error) { Feedback.Error(error); }
+        }
+
+        private async void DeleteBroadcast()
+        {
+            Schedule? entry = selectedEntry;
+            if (entry == null) return;
+            string title = entry.Programme?.Title ?? "this broadcast";
+            if (!Feedback.Confirm(this, "Delete broadcast?",
+                "Remove '" + title + "' at " + StartOf(entry).ToString("HH:mm") + " from the schedule?",
+                "Delete", true)) return;
+            try
+            {
+                Permissions.Require(Permissions.CanManageSchedule(session));
+                if (!await scheduleService.DeleteAsync(entry.ScheduleId))
+                {
+                    throw new ArgumentException("This broadcast no longer exists.");
+                }
+
+                Feedback.Success("Broadcast removed from the schedule.");
+                await RefreshTimelineAsync();
+            }
+            catch (Exception error) { Feedback.Error(error); }
+        }
+
+        private static int GetEndHour(TimeSpan endTime)
+        {
+            int endHour = endTime.Hours;
+            if (endTime.Minutes > 0)
             {
                 endHour++;
             }
@@ -319,6 +466,160 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 return Color.FromArgb(249, 252, 255);
             }
+        }
+
+        private void ScheduleForm_Load(object sender, EventArgs e)
+        {
+
+        }
+    }
+
+    // Add a broadcast (all fields) or change an existing broadcast's times (times only).
+    public class BroadcastDialog : Form
+    {
+        private readonly ComboBox channel = Ui.Combo();
+        private readonly ComboBox programme = Ui.Combo();
+        private readonly DateTimePicker day = new DateTimePicker();
+        private readonly DateTimePicker start = new DateTimePicker();
+        private readonly DateTimePicker end = new DateTimePicker();
+
+        public int ChannelId { get; private set; }
+        public int ProgrammeId { get; private set; }
+        public DateTime BroadcastDate { get; private set; }
+        public TimeSpan StartTime { get; private set; }
+        public TimeSpan EndTime { get; private set; }
+
+        public BroadcastDialog(List<Channel> channels, List<Programme> programmes, DateTime initialDate, Schedule? existing)
+        {
+            bool editing = existing != null;
+            Text = editing ? "ChannelGuru - Change Broadcast Times" : "ChannelGuru - Add Broadcast";
+            BackColor = Ui.Background;
+            StartPosition = FormStartPosition.CenterParent;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            ClientSize = new Size(410, 375);
+            Font = new Font("Segoe UI", 9);
+
+            Panel card = Ui.Card();
+            card.Location = new Point(15, 15);
+            card.Size = new Size(380, 345);
+            Controls.Add(card);
+
+            Label header = Ui.Label(editing ? "Change times" : "Add broadcast", 14, true);
+            header.Location = new Point(15, 10);
+            card.Controls.Add(header);
+
+            foreach (Channel c in channels.OrderBy(c => c.ChannelNum))
+                channel.Items.Add(new ListChoice(c.ChannelId, c.ChannelNum + "  " + c.Name));
+            foreach (Programme p in programmes.OrderBy(p => p.Title))
+                programme.Items.Add(new ListChoice(p.ProgrammeId, p.Title));
+
+            Ui.FieldLabel(card, "Channel", 52);
+            Ui.Field(card, channel, 71);
+            Ui.FieldLabel(card, "Programme", 106);
+            Ui.Field(card, programme, 125);
+            Ui.FieldLabel(card, "Date", 160);
+            day.Format = DateTimePickerFormat.Custom;
+            day.CustomFormat = "ddd dd MMM yyyy";
+            Ui.Field(card, day, 179);
+
+            Ui.FieldLabel(card, "Start time", 214);
+            start.Format = DateTimePickerFormat.Custom;
+            start.CustomFormat = "HH:mm";
+            start.ShowUpDown = true;
+            start.Location = new Point(14, 233);
+            start.Width = 160;
+            card.Controls.Add(start);
+            Label endLabel = Ui.Label("End time", 9, false);
+            endLabel.ForeColor = Ui.Muted;
+            endLabel.Location = new Point(190, 214);
+            card.Controls.Add(endLabel);
+            end.Format = DateTimePickerFormat.Custom;
+            end.CustomFormat = "HH:mm";
+            end.ShowUpDown = true;
+            end.Location = new Point(190, 233);
+            end.Width = 160;
+            card.Controls.Add(end);
+
+            day.Value = initialDate.Date;
+            if (existing != null)
+            {
+                SelectChoice(channel, existing.ChannelId);
+                SelectChoice(programme, existing.ProgrammeId);
+                start.Value = initialDate.Date.Add(existing.StartTime);
+                end.Value = initialDate.Date.Add(existing.EndTime);
+                // Only the times can change; ScheduleService.UpdateTimesAsync keeps channel, programme and date
+                channel.Enabled = false;
+                programme.Enabled = false;
+                day.Enabled = false;
+            }
+            else
+            {
+                if (channel.Items.Count > 0) channel.SelectedIndex = 0;
+                if (programme.Items.Count > 0) programme.SelectedIndex = 0;
+                start.Value = initialDate.Date.AddHours(20);
+                end.Value = initialDate.Date.AddHours(21);
+            }
+
+            Button save = Ui.Button("Save", true);
+            save.Location = new Point(15, 285);
+            save.Size = new Size(135, 31);
+            save.Click += Save;
+            card.Controls.Add(save);
+            Button cancel = Ui.Button("Cancel", false);
+            cancel.Location = new Point(164, 285);
+            cancel.Size = new Size(120, 31);
+            cancel.DialogResult = DialogResult.Cancel;
+            card.Controls.Add(cancel);
+            AcceptButton = save;
+            CancelButton = cancel;
+        }
+
+        private static void SelectChoice(ComboBox combo, int id)
+        {
+            foreach (object item in combo.Items)
+            {
+                if (item is ListChoice choice && choice.Id == id)
+                {
+                    combo.SelectedItem = item;
+                    return;
+                }
+            }
+        }
+
+        private static TimeSpan ToMinutes(DateTime value)
+        {
+            return new TimeSpan(value.Hour, value.Minute, 0);
+        }
+
+        private void Save(object? sender, EventArgs e)
+        {
+            if (channel.SelectedItem is not ListChoice chosenChannel || chosenChannel.Id == null ||
+                programme.SelectedItem is not ListChoice chosenProgramme || chosenProgramme.Id == null)
+            {
+                MessageBox.Show("Choose a channel and a programme.", "Validation",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            TimeSpan startTime = ToMinutes(start.Value);
+            TimeSpan endTime = ToMinutes(end.Value);
+
+            if (endTime <= startTime)
+            {
+                MessageBox.Show("The end time must be after the start time (same day).", "Validation",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            ChannelId = chosenChannel.Id.Value;
+            ProgrammeId = chosenProgramme.Id.Value;
+            BroadcastDate = day.Value.Date;
+            StartTime = startTime;
+            EndTime = endTime;
+            DialogResult = DialogResult.OK;
+            Close();
         }
     }
 }

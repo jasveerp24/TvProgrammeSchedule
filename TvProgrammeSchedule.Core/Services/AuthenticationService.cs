@@ -10,10 +10,8 @@ namespace TvProgrammeSchedulingSystem.Services
 
         public User? CurrentUser { get; private set; }
 
-        public AuthenticationService() : this(new UserRepository())
-        {
-        }
-
+        // The repository is passed in, for example:
+        //   new AuthenticationService(new UserRepository(options))
         public AuthenticationService(IUserRepository repository)
         {
             if (repository == null)

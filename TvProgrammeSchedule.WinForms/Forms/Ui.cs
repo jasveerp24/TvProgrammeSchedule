@@ -25,16 +25,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public static readonly Color RowHover = ColorTranslator.FromHtml("#EFF6FF");
 
         // Public method names remain stable until teammates agree on a shared rename.
-        public static Image Icon(string name, string colour = "blue")
+                public static Image? Icon(string name, string colour = "blue")
         {
             return IconAssets.getIcon(name, colour);
         }
 
-        public static Image SmallIcon(string name, string colour, int size)
+        public static Image? SmallIcon(string name, string colour, int size)
         {
             return IconAssets.getSmallIcon(name, colour, size);
         }
-
         public static Label Label(string text, int size, bool bold)
         {
             FontStyle fontStyle;
@@ -135,12 +134,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         public static void RoundCorners(Control control, int radius)
         {
-            void Update(object sender, EventArgs args)
+            void Update(object?sender, EventArgs args)
             {
                 if (control.Width < 2 || control.Height < 2) return;
                 using (GraphicsPath path = RoundedPath(new Rectangle(0, 0, control.Width, control.Height), radius))
                 {
-                    Region old = control.Region;
+                    Region? old = control.Region;
                     control.Region = new Region(path);
                     old?.Dispose();
                 }
@@ -240,6 +239,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 EnableHeadersVisualStyles = false,
                 ColumnHeadersHeight = 42,
                 ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
+                // Single uses the light GridColor; the default (Raised) draws dark 3D lines
+                ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single,
                 GridColor = Border,
                 CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
                 Font = new Font("Segoe UI", 9),
@@ -311,13 +312,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 Dock = DockStyle.Fill,
                 BackColor = Background,
-                Padding = new Padding(24, 4, 24, 24),
+                Padding = new Padding(24, 4, 24, 16),
                 ColumnCount = 1,
                 RowCount = 3
             };
             page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            page.RowStyles.Add(new RowStyle(SizeType.Absolute, 75));
-            page.RowStyles.Add(new RowStyle(SizeType.Absolute, 53));
+            page.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
+            page.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
             page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             Panel heading = new Panel { Dock = DockStyle.Fill };

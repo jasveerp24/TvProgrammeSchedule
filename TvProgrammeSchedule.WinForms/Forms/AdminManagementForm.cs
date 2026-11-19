@@ -3,20 +3,22 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
-using TvProgrammeSchedule.Core.Preview;
-using TvProgrammeSchedule.Core.Preview.Data;
-using TvProgrammeSchedule.Core.Preview.Models;
+using Microsoft.EntityFrameworkCore;
+using TvProgrammeSchedulingSystem.Data;
+using TvProgrammeSchedulingSystem.Models;
+using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
-    // Task 22: Admin-only accounts page. The data service checks permissions as well.
+    // Task 22: Admin-only accounts page, backed by dbo.users through UserService.
     public partial class AdminManagementForm : Form
     {
-        private readonly SessionContext user;
-        private readonly IChannelGuruData data;
+        private readonly AuthenticationService session;
+        private readonly UserService userService;
         private readonly DataGridView grid = Ui.Grid();
-        private readonly TextBox search = Ui.TextBox("Search by name, username or email...");
+        private readonly TextBox search = Ui.TextBox("Search by username...");
         private readonly ComboBox roleFilter = Ui.Combo("All Roles", "Admin", "Scheduler", "Viewer");
         private readonly ComboBox statusFilter = Ui.Combo("All Statuses", "Active", "Disabled");
         private readonly Label totalCount = Ui.Label("0", 20, true);
@@ -26,13 +28,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Panel scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         private readonly TableLayoutPanel layout = new TableLayoutPanel();
 
-        public AdminManagementForm(SessionContext currentUser, IChannelGuruData repository)
+        private List<UserRecord> allUsers = new List<UserRecord>();
+
+        public AdminManagementForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
             InitializeComponent();
-            Text = "Preview records: changes are temporary and not saved to SQL.";
             Permissions.Require(Permissions.CanManageUsers(currentUser));
-            user = currentUser;
-            data = repository;
+            session = currentUser;
+            userService = new UserService(options);
             BackColor = Ui.Background;
             Dock = DockStyle.Fill;
             Controls.Add(scroll);
@@ -40,7 +43,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             search.TextChanged += delegate { RefreshGrid(); };
             roleFilter.SelectedIndexChanged += delegate { RefreshGrid(); };
             statusFilter.SelectedIndexChanged += delegate { RefreshGrid(); };
-            RefreshGrid();
+            Load += async delegate { await LoadUsersAsync(); };
+        }
+
+        private int SignedInUserId
+        {
+            get { return session.CurrentUser!.UserId; }
         }
 
         private void BuildPage()
@@ -70,7 +78,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Label title = Ui.Label("User Management", 19, true);
             title.Location = new Point(0, 26);
             header.Controls.Add(title);
-            Label description = Ui.Label("PREVIEW ACCOUNTS ONLY — changes do not affect SQL sign-in", 9, false);
+            Label description = Ui.Label("Create accounts, change roles and enable or disable sign-in", 9, false);
             description.ForeColor = Ui.Muted;
             description.Location = new Point(0, 67);
             header.Controls.Add(description);
@@ -116,20 +124,22 @@ namespace TvProgrammeSchedule.WinForms.Forms
             emptyMessage.Location = new Point(24, 72);
             listCard.Controls.Add(emptyMessage);
             emptyMessage.BringToFront();
-            Ui.AddTextColumn(grid, "Name", "Name", 18);
-            Ui.AddTextColumn(grid, "Username", "Username", 17);
-            Ui.AddTextColumn(grid, "Email", "Email", 23);
-            Ui.AddTextColumn(grid, "Role", "Role", 11);
-            Ui.AddTextColumn(grid, "Status", "Status", 12);
-            Ui.AddTextColumn(grid, "Login", "Last login", 10);
+            Ui.AddTextColumn(grid, "Username", "Username", 34);
+            Ui.AddTextColumn(grid, "Role", "Role", 16);
+            Ui.AddTextColumn(grid, "Status", "Status", 16);
+            Ui.AddTextColumn(grid, "Created", "Created", 16);
             Ui.AddActionColumn(grid, "Edit", "Edit");
             Ui.AddActionColumn(grid, "Account", "Disable");
+            Ui.AddActionColumn(grid, "Delete", "Delete");
             grid.CellClick += GridAction;
             grid.CellPainting += PaintSpecialCell;
             grid.CellToolTipTextNeeded += (sender, e) =>
             {
-                if (e.RowIndex >= 0 && e.ColumnIndex >= 0 && grid.Columns[e.ColumnIndex].Name == "Account")
+                if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
+                if (grid.Columns[e.ColumnIndex].Name == "Account")
                     e.ToolTipText = "Enable or disable this user account";
+                else if (grid.Columns[e.ColumnIndex].Name == "Delete")
+                    e.ToolTipText = "Permanently delete this user account";
             };
             layout.Controls.Add(listCard, 0, 3);
             layout.Controls.Add(BuildPermissions(), 0, 4);
@@ -171,7 +181,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             PictureBox icon = new PictureBox { Image = Ui.Icon("shield-check", "blue"), SizeMode = PictureBoxSizeMode.Zoom,
                 Size = new Size(22, 22), Location = new Point(17, 12) };
             panel.Controls.Add(icon);
-            Label title = Ui.Label("Preview Role Permissions", 12, true);
+            Label title = Ui.Label("Role Permissions", 12, true);
             title.Location = new Point(48, 12);
             panel.Controls.Add(title);
 
@@ -254,14 +264,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             panel.Controls.Add(matrix);
             panel.Resize += delegate { matrix.Width = Math.Max(560, panel.ClientSize.Width - 30); };
             matrix.Width = 760;
-            Label note = Ui.Label("Preview permissions mirror role rules. This page does not update SQL user accounts.", 8, false);
+            Label note = Ui.Label("These rules are enforced by the Permissions class for every signed-in user.", 8, false);
             note.ForeColor = Ui.Muted;
             note.Location = new Point(17, 212);
             panel.Controls.Add(note);
             return panel;
         }
 
-        private static string GetUserStatus(User account)
+        private static string GetUserStatus(UserRecord account)
         {
             if (account.Active)
             {
@@ -273,46 +283,50 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
-        private void RefreshGrid()
+        private async Task LoadUsersAsync()
         {
             try
             {
-                List<User> all = data.GetUsers(user);
-                totalCount.Text = all.Count.ToString();
-                activeCount.Text = all.Count(x => x.Active).ToString();
-                disabledCount.Text = all.Count(x => !x.Active).ToString();
-                string query = search.Text.Trim();
-                IEnumerable<User> selected = all.Where(a =>
-                    (query.Length == 0 || a.DisplayName.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     a.Username.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     a.Email.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0) &&
-                    (roleFilter.Text == "All Roles" || a.Role.ToString() == roleFilter.Text) &&
-                    (statusFilter.Text == "All Statuses" || GetUserStatus(a) == statusFilter.Text));
-                grid.Rows.Clear();
-                foreach (User a in selected.OrderBy(a => a.DisplayName))
-                {
-                    int n = grid.Rows.Add(a.DisplayName, a.Username, a.Email, a.Role.ToString(),
-                        GetUserStatus(a), a.LastLogin);
-                    grid.Rows[n].Tag = a;
-                }
-                emptyMessage.Visible = grid.Rows.Count == 0;
+                Permissions.Require(Permissions.CanManageUsers(session));
+                allUsers = await userService.GetAllAsync();
+                RefreshGrid();
             }
             catch (Exception error) { Feedback.Error(error); }
         }
 
-        private void PaintSpecialCell(object sender, DataGridViewCellPaintingEventArgs e)
+        private void RefreshGrid()
         {
+            List<UserRecord> all = allUsers;
+            totalCount.Text = all.Count.ToString();
+            activeCount.Text = all.Count(x => x.Active).ToString();
+            disabledCount.Text = all.Count(x => !x.Active).ToString();
+            string query = search.Text.Trim();
+            IEnumerable<UserRecord> selected = all.Where(a =>
+                (query.Length == 0 || a.Username.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0) &&
+                (roleFilter.Text == "All Roles" || string.Equals(a.Role, roleFilter.Text, StringComparison.OrdinalIgnoreCase)) &&
+                (statusFilter.Text == "All Statuses" || GetUserStatus(a) == statusFilter.Text));
+            grid.Rows.Clear();
+            foreach (UserRecord a in selected.OrderBy(a => a.Username))
+            {
+                int n = grid.Rows.Add(a.Username, a.Role, GetUserStatus(a), a.CreationDate.ToString("dd MMM yyyy"));
+                grid.Rows[n].Tag = a;
+            }
+            emptyMessage.Visible = grid.Rows.Count == 0;
+        }
+
+        private void PaintSpecialCell(object? sender, DataGridViewCellPaintingEventArgs e)
+        {
+            if (e.Graphics == null) return;
             if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
             string column = grid.Columns[e.ColumnIndex].Name;
-            if (column != "Status" && column != "Edit" && column != "Account") return;
-            User account = grid.Rows[e.RowIndex].Tag as User;
-            if (account == null) return;
+            if (column != "Status" && column != "Edit" && column != "Account" && column != "Delete") return;
+            if (grid.Rows[e.RowIndex].Tag is not UserRecord account) return;
             e.PaintBackground(e.CellBounds, true);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             string text;
             Color fill;
             Color foreground;
-            string glyph = null;
+            string? glyph = null;
             if (column == "Status")
             {
                 text = "●  Disabled";
@@ -332,10 +346,26 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 fill = Ui.RowHover;
                 foreground = Ui.Blue;
             }
+            else if (column == "Delete")
+            {
+                if (account.UserId == SignedInUserId)
+                {
+                    text = "Locked";
+                    glyph = "shield-check";
+                    fill = Ui.Background;
+                    foreground = Ui.Muted;
+                }
+                else
+                {
+                    text = "Delete";
+                    glyph = "minus";
+                    fill = ColorTranslator.FromHtml("#FFF1F2");
+                    foreground = Ui.Red;
+                }
+            }
             else
             {
-                bool editingOwnAccount = string.Equals(
-                    account.Username, user.Username, StringComparison.OrdinalIgnoreCase);
+                bool editingOwnAccount = account.UserId == SignedInUserId;
                 if (editingOwnAccount)
                 {
                     text = "Locked";
@@ -377,11 +407,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 {
                     iconColour = "muted";
                 }
+                else if (column == "Delete")
+                {
+                    iconColour = "red";
+                }
                 else if (account.Active)
                 {
                     iconColour = "red";
                 }
-                Image icon = Ui.Icon(glyph, iconColour);
+                Image? icon = Ui.Icon(glyph, iconColour);
                 if (icon != null) e.Graphics.DrawImage(icon, rect.X + 6, rect.Y + 5, 15, 15);
             }
             int textLeftOffset = 0;
@@ -408,60 +442,82 @@ namespace TvProgrammeSchedule.WinForms.Forms
             e.Handled = true;
         }
 
-        private void AddUser()
+        private async void AddUser()
         {
             try
             {
-                Permissions.Require(Permissions.CanManageUsers(user));
+                Permissions.Require(Permissions.CanManageUsers(session));
+                string username;
+                string password;
+                UserRole role;
                 using (UserEditorDialog dialog = new UserEditorDialog(null))
                 {
                     if (dialog.ShowDialog(this) != DialogResult.OK) return;
-                    data.CreateAccount(user, dialog.ResultAccount, dialog.NewPassword);
+                    username = dialog.ResultUsername;
+                    password = dialog.NewPassword;
+                    role = dialog.ResultRole;
                 }
-                RefreshGrid();
-                Feedback.Success("Preview user created (not saved to SQL).");
+                await userService.AddAsync(username, password, role);
+                await LoadUsersAsync();
+                Feedback.Success("User '" + username + "' created.");
             }
             catch (Exception error) { Feedback.Error(error); }
         }
 
-        private void GridAction(object sender, DataGridViewCellEventArgs e)
+        private async void GridAction(object? sender, DataGridViewCellEventArgs e)
         {
             if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
-            User account = grid.Rows[e.RowIndex].Tag as User;
-            if (account == null) return;
+            if (grid.Rows[e.RowIndex].Tag is not UserRecord account) return;
             string action = grid.Columns[e.ColumnIndex].Name;
             try
             {
-                Permissions.Require(Permissions.CanManageUsers(user));
+                Permissions.Require(Permissions.CanManageUsers(session));
                 if (action == "Edit")
                 {
+                    string username;
+                    UserRole role;
                     using (UserEditorDialog dialog = new UserEditorDialog(account))
                     {
                         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-                        data.UpdateAccount(user, dialog.ResultAccount);
+                        username = dialog.ResultUsername;
+                        role = dialog.ResultRole;
                     }
-                    RefreshGrid();
-                    Feedback.Success("Preview user updated (not saved to SQL).");
+                    if (!await userService.UpdateAsync(SignedInUserId, account.UserId, username, role))
+                        throw new ArgumentException("This account no longer exists.");
+                    await LoadUsersAsync();
+                    Feedback.Success("User updated.");
                 }
                 else if (action == "Account")
                 {
+                    // Your own row shows "Locked", so clicking it does nothing
+                    if (account.UserId == SignedInUserId) return;
                     if (account.Active)
                     {
-                        if (String.Equals(account.Username, user.Username, StringComparison.OrdinalIgnoreCase))
-                            throw new ArgumentException("You cannot disable your own account.");
-                        if (!Feedback.Confirm(FindForm(), "Disable user?", "Disable account '" + account.Username + "'?",
-                            "Disable", true)) return;
-                        data.DisableAccount(user, account.Id);
-                        Feedback.Success("Preview user disabled for this session.");
+                        if (!Feedback.Confirm(this, "Disable user?", "Disable account '" + account.Username + "'?",
+                            "Disable", true, "user-x")) return;
+                        await userService.SetActiveAsync(SignedInUserId, account.UserId, false);
+                        Feedback.Success("User disabled. They can no longer sign in.");
                     }
                     else
                     {
-                        if (!Feedback.Confirm(FindForm(), "Enable user?", "Enable account '" + account.Username + "'?",
+                        if (!Feedback.Confirm(this, "Enable user?", "Enable account '" + account.Username + "'?",
                             "Enable", false)) return;
-                        data.EnableAccount(user, account.Id);
-                        Feedback.Success("Preview user enabled for this session.");
+                        await userService.SetActiveAsync(SignedInUserId, account.UserId, true);
+                        Feedback.Success("User enabled.");
                     }
-                    RefreshGrid();
+                    await LoadUsersAsync();
+                }
+                else if (action == "Delete")
+                {
+                    // Your own row shows "Locked", so clicking it does nothing
+                    if (account.UserId == SignedInUserId) return;
+                    if (!Feedback.Confirm(this, "Delete user?",
+                        "Permanently delete account '" + account.Username + "'? This cannot be undone.",
+                        "Delete", true)) return;
+                    if (!await userService.DeleteAsync(SignedInUserId, account.UserId))
+                        throw new ArgumentException("User not found.");
+                    await LoadUsersAsync();
+                    Feedback.Success("User '" + account.Username + "' deleted.");
                 }
             }
             catch (Exception error) { Feedback.Error(error); }
@@ -469,81 +525,63 @@ namespace TvProgrammeSchedule.WinForms.Forms
     }
 
 
-    // Simple add/edit form used by Task 22. No password stored inside this dialog.
+    // Add/edit dialog for Task 22. The password is only asked for when creating an account.
     public class UserEditorDialog : Form
     {
         private readonly TextBox username = Ui.TextBox("Username");
-        private readonly TextBox fullName = Ui.TextBox("Full name");
-        private readonly TextBox email = Ui.TextBox("Email");
         private readonly TextBox password = Ui.TextBox("Password");
+        private readonly TextBox confirmPassword = Ui.TextBox("Confirm password");
         private readonly ComboBox role = Ui.Combo("Admin", "Scheduler", "Viewer");
         private readonly bool creating;
-        private readonly User original;
 
-        public User ResultAccount { get; private set; }
+        public string ResultUsername { get; private set; } = string.Empty;
+        public UserRole ResultRole { get; private set; } = UserRole.Viewer;
         public string NewPassword { get { return password.Text; } }
 
-        public UserEditorDialog(User existing)
+        public UserEditorDialog(UserRecord? existing)
         {
             creating = existing == null;
-            original = existing;
-            if (creating)
-            {
-                Text = "ChannelGuru - Add Preview User";
-            }
-            else
-            {
-                Text = "ChannelGuru - Edit Preview User";
-            }
+            Text = creating ? "ChannelGuru - Add User" : "ChannelGuru - Edit User";
             BackColor = Ui.Background;
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            int dialogHeight = 340;
-            int cardHeight = 310;
-            string headerText = "Edit preview user";
-            if (creating)
-            {
-                dialogHeight = 400;
-                cardHeight = 370;
-                headerText = "Create preview user";
-            }
+            int dialogHeight = creating ? 345 : 235;
             ClientSize = new Size(410, dialogHeight);
             Font = new Font("Segoe UI", 9);
 
             Panel card = Ui.Card();
             card.Location = new Point(15, 15);
-            card.Size = new Size(380, cardHeight);
+            card.Size = new Size(380, dialogHeight - 30);
             Controls.Add(card);
 
-            Label header = Ui.Label(headerText, 14, true);
+            Label header = Ui.Label(creating ? "Create user" : "Edit user", 14, true);
             header.Location = new Point(15, 10);
             card.Controls.Add(header);
             Ui.FieldLabel(card, "Username", 57);
             Ui.Field(card, username, 76);
-            Ui.FieldLabel(card, "Full name", 111);
-            Ui.Field(card, fullName, 130);
-            Ui.FieldLabel(card, "Email", 165);
-            Ui.Field(card, email, 184);
-            Ui.FieldLabel(card, "Role", 219);
-            Ui.Field(card, role, 238);
+            username.MaxLength = 50;
+            Ui.FieldLabel(card, "Role", 111);
+            Ui.Field(card, role, 130);
 
             int buttonTop;
             if (creating)
             {
-                Ui.FieldLabel(card, "Practice password (8+ characters; preview only)", 273);
-                Ui.Field(card, password, 292);
+                Ui.FieldLabel(card, "Password (" + UserService.MinimumPasswordLength + " or more characters)", 165);
+                Ui.Field(card, password, 184);
                 password.UseSystemPasswordChar = true;
-                buttonTop = 327;
+                Ui.FieldLabel(card, "Confirm password", 219);
+                Ui.Field(card, confirmPassword, 238);
+                confirmPassword.UseSystemPasswordChar = true;
+                buttonTop = 275;
             }
             else
             {
-                username.Text = existing.Username;
-                fullName.Text = existing.DisplayName;
-                email.Text = existing.Email;
-                role.SelectedItem = existing.Role.ToString();
-                buttonTop = 274;
+                username.Text = existing!.Username;
+                string currentRole = Enum.TryParse(existing.Role, true, out UserRole parsed) ? parsed.ToString() : "Viewer";
+                role.SelectedItem = currentRole;
+                buttonTop = 167;
             }
 
             Button save = Ui.Button("Save", true);
@@ -560,46 +598,31 @@ namespace TvProgrammeSchedule.WinForms.Forms
             CancelButton = cancel;
         }
 
-        private void Save(object sender, EventArgs e)
+        private void Save(object? sender, EventArgs e)
         {
-            if (String.IsNullOrWhiteSpace(username.Text) || String.IsNullOrWhiteSpace(fullName.Text) ||
-                String.IsNullOrWhiteSpace(email.Text) ||
-                !System.Net.Mail.MailAddress.TryCreate(email.Text.Trim(), out var address) ||
-                !string.Equals(address.Address, email.Text.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(username.Text))
             {
-                MessageBox.Show("Complete the username, full name and valid email fields.",
+                MessageBox.Show("Enter a username.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (creating && password.Text.Length < UserService.MinimumPasswordLength)
+            {
+                MessageBox.Show("Enter a password with at least " + UserService.MinimumPasswordLength + " characters.",
                     "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-            if (creating && password.Text.Length < 8)
+            if (creating && password.Text != confirmPassword.Text)
             {
-                MessageBox.Show("Enter a password with at least 8 characters.",
+                MessageBox.Show("The passwords do not match.",
                     "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
-            }
-            int accountId = 0;
-            string lastLogin = "Never";
-            bool active = true;
-            if (!creating)
-            {
-                accountId = original.Id;
-                lastLogin = original.LastLogin;
-                active = original.Active;
             }
 
-            ResultAccount = new User
-            {
-                Id = accountId,
-                Username = username.Text.Trim(),
-                DisplayName = fullName.Text.Trim(),
-                Email = email.Text.Trim(),
-                Role = (UserRole)role.SelectedIndex,
-                Active = active,
-                LastLogin = lastLogin
-            };
+            ResultUsername = username.Text.Trim();
+            // Parse by name: the combo order (Admin, Scheduler, Viewer) is not the enum order
+            ResultRole = Enum.Parse<UserRole>(role.Text);
             DialogResult = DialogResult.OK;
             Close();
         }
     }
-
 }
