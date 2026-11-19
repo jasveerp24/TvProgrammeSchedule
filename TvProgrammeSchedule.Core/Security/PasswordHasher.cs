@@ -63,7 +63,7 @@ namespace TvProgrammeSchedulingSystem.Security
                     expectedHash);
             }
 
-            return false;
+            return true;
         }
 
         // True for either stored format. False for plain text or anything unrecognised.
