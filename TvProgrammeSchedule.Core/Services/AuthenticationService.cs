@@ -56,7 +56,7 @@ namespace TvProgrammeSchedulingSystem.Services
 
         public void Logout()
         {
-            CurrentUser = null;
+            
         }
 
         public bool HasRole(UserRole requiredRole)
