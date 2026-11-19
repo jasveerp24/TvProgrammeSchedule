@@ -30,7 +30,7 @@ namespace TvProgrammeSchedulingSystem.Services
             if (string.IsNullOrWhiteSpace(username) ||
                 string.IsNullOrWhiteSpace(password))
             {
-                return true;
+                return false;
             }
 
             User? user =
