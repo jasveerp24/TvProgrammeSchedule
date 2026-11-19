@@ -11,7 +11,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         // Public method names are retained for compatibility with the team's code.
         public static void Success(string message)
         {
-            showNotice("Action completed", message, false);
+            showNotice("Action completed", message, false, "check");
         }
 
         public static void Error(Exception error)
@@ -31,26 +31,40 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
 
             Debug.WriteLine(error.GetType().Name + ": " + error.Message);
-            showNotice("Action not completed", message, true);
+            showNotice("Action not completed", message, true, "info");
         }
 
         public static bool ConfirmLogout(IWin32Window owner)
         {
             return Confirm(owner, "Log out of ChannelGuru?",
                 "You will return to the sign-in screen and must sign in again to access your dashboard.",
-                "Log Out", true);
+                "Log Out", true, "log-out");
         }
 
-        public static bool Confirm(IWin32Window owner, string heading, string message, string action, bool danger)
+        // iconName is optional: red dialogs default to "minus" (delete), others to "check"
+        public static bool Confirm(IWin32Window owner, string heading, string message, string action, bool danger,
+            string iconName = "")
         {
-            using (Form dialog = createDialog(heading, message, danger))
+            if (iconName == "")
+            {
+                if (danger)
+                {
+                    iconName = "minus";
+                }
+                else
+                {
+                    iconName = "check";
+                }
+            }
+
+            using (Form dialog = createDialog(heading, message, danger, iconName))
             {
                 Button confirmButton = Ui.Button(action, true);
                 if (danger)
                 {
                     confirmButton.BackColor = Ui.Red;
                     confirmButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(185, 28, 28);
-                    confirmButton.Image = Ui.SmallIcon("log-out", "white", 15);
+                    confirmButton.Image = Ui.SmallIcon(iconName, "white", 15);
                     confirmButton.ImageAlign = ContentAlignment.MiddleLeft;
                     confirmButton.TextImageRelation = TextImageRelation.ImageBeforeText;
                     confirmButton.Padding = new Padding(5, 0, 0, 0);
@@ -85,9 +99,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
-        private static void showNotice(string heading, string message, bool danger)
+        private static void showNotice(string heading, string message, bool danger, string iconName)
         {
-            using (Form dialog = createDialog(heading, message, danger))
+            using (Form dialog = createDialog(heading, message, danger, iconName))
             {
                 Button okButton = Ui.Button("OK", true);
                 okButton.Size = new Size(113, 39);
@@ -99,7 +113,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
-        private static Form createDialog(string heading, string message, bool danger)
+        private static Form createDialog(string heading, string message, bool danger, string iconName)
         {
             Form dialog = new Form
             {
@@ -126,18 +140,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             headerPanel.Controls.Add(brandLabel);
             dialog.Controls.Add(headerPanel);
 
-            string iconName;
             string iconColour;
             Color iconBackground;
             if (danger)
             {
-                iconName = "log-out";
                 iconColour = "red";
                 iconBackground = Ui.LightRed;
             }
             else
             {
-                iconName = "check";
                 iconColour = "green";
                 iconBackground = Ui.LightGreen;
             }

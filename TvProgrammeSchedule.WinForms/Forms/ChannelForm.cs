@@ -30,6 +30,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label emptyList = Ui.Label("No channels available for these filters.", 10, false);
         private List<Channel> allChannels = new List<Channel>();
         private int editingId;
+        // True while the editor holds a new, unsaved channel: list refreshes must not overwrite it
+        private bool adding;
 
         public ChannelForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
@@ -62,6 +64,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Ui.AddActionColumn(grid, "Delete", "Delete");
             }
             grid.SelectionChanged += delegate { ShowSelected(); };
+            grid.CellClick += (sender, e) =>
+            {
+                if (e.RowIndex < 0) return;
+                adding = false;
+                ShowSelected();
+            };
             grid.CellContentClick += GridAction;
             search.TextChanged += delegate { RefreshGrid(); };
             timezoneFilter.SelectedIndexChanged += delegate { RefreshGrid(); };
@@ -132,12 +140,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             broadcasts.Location = new Point(14, broadcastsTop);
             card.Controls.Add(broadcasts);
             associated.Location = new Point(14, broadcastsTop + 29);
-            associated.Size = new Size(220, 162);
+            associated.Size = new Size(220, 140);
             associated.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             associated.Font = new Font("Segoe UI", 9);
             associated.BorderStyle = BorderStyle.FixedSingle;
             card.Controls.Add(associated);
-            emptyMessage.Location = new Point(14, broadcastsTop + 201);
+            emptyMessage.Location = new Point(14, broadcastsTop + 179);
             emptyMessage.ForeColor = Ui.Muted;
             emptyMessage.MaximumSize = new Size(225, 0);
             card.Controls.Add(emptyMessage);
@@ -200,6 +208,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private void ShowSelected()
         {
+            if (adding) return;
             Channel? channel = Selected();
             if (channel == null) return;
             editingId = channel.ChannelId;
@@ -234,6 +243,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private void ClearEditor()
         {
             editingId = 0;
+            adding = true;
             editorTitle.Text = canEdit ? "Add channel" : "Channel details";
             name.Text = "";
             number.Value = allChannels.Count == 0
@@ -261,6 +271,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     throw new ArgumentException("This channel no longer exists.");
                 }
 
+                adding = false;
                 await LoadChannelsAsync();
                 Feedback.Success("Channel saved.");
             }
@@ -278,8 +289,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
             else if (grid.Columns[e.ColumnIndex].Name == "Delete")
             {
-                if (MessageBox.Show("Delete '" + c.Name + "'?", "Confirm delete",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                if (!Feedback.Confirm(this, "Delete channel?", "Delete the channel '" + c.Name + "'?",
+                    "Delete", true)) return;
                 try
                 {
                     Permissions.Require(Permissions.CanManageChannels(session));

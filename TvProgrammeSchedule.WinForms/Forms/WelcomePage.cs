@@ -22,12 +22,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 79));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 276));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 240));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 200));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 170));
             Controls.Add(layout);
-            Resize += delegate { layout.Width = Math.Max(650, ClientSize.Width - 18); };
-            layout.Width = Math.Max(650, ClientSize.Width - 18);
+            Resize += delegate { layout.Width = Math.Min(950, Math.Max(650, ClientSize.Width - 18)); };
+            layout.Width = Math.Min(950, Math.Max(650, ClientSize.Width - 18));
 
             Panel heading = new Panel { Dock = DockStyle.Fill };
             Label breadcrumb = Ui.Label("CHANNELGURU  /  OVERVIEW", 8, true);
@@ -57,13 +57,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             about.MaximumSize = new Size(740, 0);
             hero.Controls.Add(about);
             Button go = Ui.IconButton("Open TV Schedule", "arrow-right", true, "white");
-            go.Location = new Point(23, 177);
+            go.Location = new Point(23, 150);
             go.Size = new Size(202, 41);
             go.Click += delegate { openSchedule(); };
             hero.Controls.Add(go);
             layout.Controls.Add(hero, 0, 1);
 
             Label section = Ui.Label("YOUR ACCESS & CAPABILITIES", 10, true);
+            section.UseMnemonic = false;
             section.ForeColor = Ui.Muted;
             section.Dock = DockStyle.Fill;
             section.TextAlign = ContentAlignment.MiddleLeft;

@@ -39,6 +39,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label emptyList = Ui.Label("No programmes available for these filters.", 10, false);
         private List<Programme> allProgrammes = new List<Programme>();
         private int editingId;
+        // True while the editor holds a new, unsaved programme: list refreshes must not overwrite it
+        private bool adding;
 
         public ProgrammeForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
@@ -76,6 +78,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Ui.AddActionColumn(grid, "Delete", "Delete");
             }
             grid.SelectionChanged += delegate { ShowSelected(); };
+            grid.CellClick += (sender, e) =>
+            {
+                if (e.RowIndex < 0) return;
+                adding = false;
+                ShowSelected();
+            };
             grid.CellContentClick += GridAction;
             search.TextChanged += delegate { RefreshGrid(); };
             genreFilter.SelectedIndexChanged += delegate { RefreshGrid(); };
@@ -118,32 +126,33 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Controls.Add(editorTitle);
             Ui.FieldLabel(card, "Title", 46);
             Ui.Field(card, title, 65);
-            Ui.FieldLabel(card, "Description", 99);
+            // Spacing kept tight so the whole editor fits without a scrollbar on a 1280x800 (150%) screen
+            Ui.FieldLabel(card, "Description", 95);
             description.Multiline = true;
             description.ScrollBars = ScrollBars.Vertical;
-            description.Height = 62;
-            Ui.Field(card, description, 118);
-            Ui.FieldLabel(card, "Genre", 190);
-            Ui.Field(card, genre, 209);
-            Ui.FieldLabel(card, "Series", 244);
-            Ui.Field(card, series, 263);
-            Ui.FieldLabel(card, "Season / Episode (0 = none)", 298);
+            description.Height = 44;
+            Ui.Field(card, description, 114);
+            Ui.FieldLabel(card, "Genre", 165);
+            Ui.Field(card, genre, 184);
+            Ui.FieldLabel(card, "Series", 214);
+            Ui.Field(card, series, 233);
+            Ui.FieldLabel(card, "Season / Episode (0 = none)", 263);
             season.Minimum = 0;
             season.Maximum = 999;
-            season.Location = new Point(14, 318);
+            season.Location = new Point(14, 283);
             season.Width = 105;
             card.Controls.Add(season);
             episode.Minimum = 0;
             episode.Maximum = 9999;
-            episode.Location = new Point(129, 318);
+            episode.Location = new Point(129, 283);
             episode.Width = 105;
             card.Controls.Add(episode);
-            Ui.FieldLabel(card, "Age rating", 352);
-            Ui.Field(card, rating, 372);
-            Ui.FieldLabel(card, "Broadcast date", 406);
+            Ui.FieldLabel(card, "Age rating", 313);
+            Ui.Field(card, rating, 333);
+            Ui.FieldLabel(card, "Broadcast date", 363);
             broadcastDate.Format = DateTimePickerFormat.Custom;
             broadcastDate.CustomFormat = "dd MMM yyyy";
-            Ui.Field(card, broadcastDate, 426);
+            Ui.Field(card, broadcastDate, 383);
 
             title.ReadOnly = !canEdit;
             description.ReadOnly = !canEdit;
@@ -154,20 +163,20 @@ namespace TvProgrammeSchedule.WinForms.Forms
             rating.Enabled = canEdit;
             broadcastDate.Enabled = canEdit;
 
-            int footerTop = 470;
+            int footerTop = 420;
             if (canEdit)
             {
                 Button save = Ui.Button("Save", true);
                 save.Width = 107;
-                save.Location = new Point(14, 470);
+                save.Location = new Point(14, 420);
                 save.Click += Save;
                 card.Controls.Add(save);
                 Button clear = Ui.Button("Clear", false);
                 clear.Width = 99;
-                clear.Location = new Point(129, 470);
+                clear.Location = new Point(129, 420);
                 clear.Click += delegate { ClearEditor(); };
                 card.Controls.Add(clear);
-                footerTop = 521;
+                footerTop = 462;
             }
             footer.ForeColor = Ui.Muted;
             footer.Location = new Point(14, footerTop);
@@ -257,6 +266,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private void ShowSelected()
         {
+            if (adding) return;
             Programme? p = Selected();
             if (p == null) return;
             editingId = p.ProgrammeId;
@@ -297,6 +307,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private void ClearEditor()
         {
             editingId = 0;
+            adding = true;
             editorTitle.Text = canEdit ? "Add programme" : "Programme details";
             title.Text = "";
             description.Text = "";
@@ -343,6 +354,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     throw new ArgumentException("This programme no longer exists.");
                 }
 
+                adding = false;
                 await LoadAllAsync();
                 Feedback.Success("Programme saved.");
             }
@@ -360,8 +372,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
             else if (grid.Columns[e.ColumnIndex].Name == "Delete")
             {
-                if (MessageBox.Show("Delete '" + p.Title + "'?", "Confirm delete",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                if (!Feedback.Confirm(this, "Delete programme?", "Delete the programme '" + p.Title + "'?",
+                    "Delete", true)) return;
                 try
                 {
                     Permissions.Require(Permissions.CanManageProgrammes(session));

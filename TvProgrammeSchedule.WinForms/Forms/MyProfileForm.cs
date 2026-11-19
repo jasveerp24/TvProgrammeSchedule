@@ -43,13 +43,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             TableLayoutPanel layout = new TableLayoutPanel
             {
                 Dock = DockStyle.Top, ColumnCount = 1, RowCount = 3,
-                Padding = new Padding(26, 12, 26, 24), AutoSize = true,
+                Padding = new Padding(26, 12, 26, 12), AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink
             };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 94));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 280));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 250));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 260));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 230));
             Controls.Add(layout);
             Resize += delegate { layout.Width = Math.Max(790, ClientSize.Width - 18); };
             layout.Width = Math.Max(790, ClientSize.Width - 18);
@@ -171,15 +171,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
             Button save = Ui.IconButton("Change password", "check", true, "white");
             save.Size = new Size(170, 39);
-            save.Location = new Point(19, 165);
+            save.Location = new Point(19, 155);
             save.Click += ChangePassword;
             passwordCard.Controls.Add(save);
             Button clear = Ui.Button("Clear", false);
             clear.Size = new Size(104, 39);
-            clear.Location = new Point(200, 165);
+            clear.Location = new Point(200, 155);
             clear.Click += delegate { ClearPasswords(); message.Text = ""; };
             passwordCard.Controls.Add(clear);
-            message.Location = new Point(320, 176);
+            message.Location = new Point(320, 166);
             message.ForeColor = Ui.Muted;
             passwordCard.Controls.Add(message);
         }
