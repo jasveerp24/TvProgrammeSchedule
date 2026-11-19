@@ -17,7 +17,13 @@ namespace TvProgrammeSchedulingSystem.Security
 
         public static string HashPassword(string password)
         {
-            
+            if (string.IsNullOrWhiteSpace(password))
+            {
+                throw new ArgumentException(
+                    "Password cannot be empty.",
+                    nameof(password));
+            }
+
             byte[] salt = RandomNumberGenerator.GetBytes(SaltSize);
 
             byte[] hash = Rfc2898DeriveBytes.Pbkdf2(
