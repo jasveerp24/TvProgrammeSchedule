@@ -149,7 +149,11 @@ public class ProgrammeService
         // and calling SaveChangesAsync sends an UPDATE
         Programme? programme = await db.Programmes.FindAsync(id);
 
-        
+        if (programme == null)
+        {
+            programmeTree = null;
+            return false;
+        }
 
         await CheckParentsExistAsync(db, changes);
         await CheckEpisodeIsFreeAsync(db, changes, id);
