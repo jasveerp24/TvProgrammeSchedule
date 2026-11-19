@@ -24,34 +24,7 @@ namespace TvProgrammeSchedulingSystem.Services
 
         public bool Login(string username, string password)
         {
-            // Clear any previous authenticated user.
-            CurrentUser = null;
-
-            if (string.IsNullOrWhiteSpace(username) ||
-                string.IsNullOrWhiteSpace(password))
-            {
-                return false;
-            }
-
-            User? user =
-                userRepository.GetByUsername(username.Trim());
-
-            if (user == null)
-            {
-                return false;
-            }
-
-            bool passwordMatches = PasswordHasher.VerifyPassword(
-                password,
-                user.PasswordHash);
-
-            if (!passwordMatches)
-            {
-                return false;
-            }
-
-            CurrentUser = user;
-            return true;
+            throw new NotImplementedException();
         }
 
         public void Logout()
