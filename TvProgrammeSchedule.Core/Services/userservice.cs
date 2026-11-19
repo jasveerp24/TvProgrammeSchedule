@@ -49,7 +49,35 @@ public class UserService
 
     public async Task<UserRecord> AddAsync(string username, string password, UserRole role)
     {
-        throw new NotImplementedException();
+        username = ValidateUsername(username);
+        PasswordValidator.validatePassword(password);
+        ValidateRole(role);
+
+        await using var db = new TvScheduleContext(_options);
+
+        bool exists = await db.Users.AnyAsync(u => u.Username == username);
+
+        if (exists)
+        {
+            throw new ArgumentException("That username is already taken.");
+        }
+
+        var user = new UserRecord
+        {
+            Username = username,
+            // Store a PBKDF2 hash so AuthenticationService can verify it at sign-in
+            Password = PasswordHasher.HashPassword(password),
+            Role = role.ToString(),
+            Active = true,
+            CreationDate = DateTime.Now
+        };
+
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        HidePassword(user);
+
+        return user;
     }
 
     // actingUserId is the signed-in admin. They cannot change their own username or role.
