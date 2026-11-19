@@ -10,7 +10,8 @@ public class Programme
     public int? SeriesId { get; set; }
     public int? EpisodeNumber { get; set; }
     public int? SeasonNumber { get; set; }
-    public DateTime BroadcastDate { get; set; }
+    // Running time in minutes; a broadcast ends this long after it starts
+    public int DurationMinutes { get; set; }
     public Genre? Genre { get; set; }
     public Series? Series { get; set; }
 }

@@ -97,26 +97,6 @@ public static class ConsoleInput
         }
     }
 
-    public static bool ReadYesNo(string prompt)
-    {
-        while (true)
-        {
-            string text = ReadText(prompt + " (Y/N): ");
-
-            if (text.Equals("Y", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            if (text.Equals("N", StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            Console.WriteLine("Enter Y or N.");
-        }
-    }
-
     public static string ReadPassword(string prompt)
     {
         Console.Write(prompt);

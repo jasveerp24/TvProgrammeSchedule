@@ -5,14 +5,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private System.ComponentModel.IContainer components = null;
         private void InitializeComponent()
         {
-            SuspendLayout();
-            // 
-            // ProgrammeForm
-            // 
-            ClientSize = new Size(282, 253);
-            Name = "ProgrammeForm";
-            Load += ProgrammeForm_Load;
-            ResumeLayout(false);
+            this.SuspendLayout();
+            this.Name = "ProgrammeForm";
+            this.ResumeLayout(false);
         }
         protected override void Dispose(bool disposing)
         {

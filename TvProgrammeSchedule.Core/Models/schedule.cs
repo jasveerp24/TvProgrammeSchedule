@@ -17,6 +17,12 @@ public class Schedule
 
     public TimeSpan EndTime { get; set; }
 
+    // When the broadcast starts and ends. An end time before the start time means it runs
+    // past midnight and ends the next day (not stored, so EF Core does not map them).
+    public DateTime StartsAt => BroadcastDate.Date.Add(StartTime);
+
+    public DateTime EndsAt => BroadcastDate.Date.Add(EndTime).AddDays(EndTime < StartTime ? 1 : 0);
+
     // Foreign key to users
     public int CreatedBy { get; set; }
 

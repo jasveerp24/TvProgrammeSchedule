@@ -97,32 +97,30 @@ public class ScheduleMenu
         int programmeId = ConsoleInput.ReadInteger("Programme ID: ");
         DateTime date = ConsoleInput.ReadDate("Broadcast date");
         TimeSpan startTime = ConsoleInput.ReadTime("Start time");
-        TimeSpan endTime = ConsoleInput.ReadTime("End time");
         int createdBy = ConsoleInput.ReadInteger("Created by (user ID): ");
 
+        // The end time comes from the programme's duration
         var schedule = new Schedule
         {
             ChannelId = channelId,
             ProgrammeId = programmeId,
             BroadcastDate = date,
             StartTime = startTime,
-            EndTime = endTime,
             CreatedBy = createdBy
         };
 
         Schedule added = await _scheduleService.AddAsync(schedule);
 
         Console.WriteLine(
-            $"Schedule slot added successfully. New ID: {added.ScheduleId}");
+            $"Schedule slot added successfully. New ID: {added.ScheduleId}, ends at {added.EndTime:hh\\:mm}");
     }
 
     private async Task UpdateScheduleAsync()
     {
         int id = ConsoleInput.ReadInteger("Schedule ID to update: ");
         TimeSpan startTime = ConsoleInput.ReadTime("New start time");
-        TimeSpan endTime = ConsoleInput.ReadTime("New end time");
 
-        bool updated = await _scheduleService.UpdateTimesAsync(id, startTime, endTime);
+        bool updated = await _scheduleService.UpdateTimesAsync(id, startTime);
 
         if (updated)
         {

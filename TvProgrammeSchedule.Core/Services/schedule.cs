@@ -30,12 +30,14 @@ public class ScheduleService
         return schedules;
     }
 
-        // Every broadcast on one day, with the programme's genre and series loaded for the details panel
+        // Every broadcast on air during one day, with the programme's genre and series loaded for the details panel.
+    // This includes broadcasts that started the day before and run past midnight into this day.
     public async Task<List<Schedule>> GetByDateAsync(DateTime date)
     {
         await using var db = new TvScheduleContext(_options);
 
         DateTime day = date.Date;
+        DateTime dayBefore = day.AddDays(-1);
 
         List<Schedule> schedules = await db.Schedules
             .AsNoTracking()
@@ -44,8 +46,10 @@ public class ScheduleService
                 .ThenInclude(p => p!.Genre)
             .Include(s => s.Programme)
                 .ThenInclude(p => p!.Series)
-            .Where(s => s.BroadcastDate == day)
-            .OrderBy(s => s.StartTime)
+            .Where(s => s.BroadcastDate == day ||
+                        (s.BroadcastDate == dayBefore && s.EndTime < s.StartTime && s.EndTime > TimeSpan.Zero))
+            .OrderBy(s => s.BroadcastDate)
+            .ThenBy(s => s.StartTime)
             .ToListAsync();
 
         return schedules;
@@ -81,15 +85,17 @@ public class ScheduleService
         return schedule;
     }
 
+    // The end time is worked out from the programme's duration, so any EndTime passed in is replaced
     public async Task<Schedule> AddAsync(Schedule schedule)
     {
-        ValidateTimes(schedule.StartTime, schedule.EndTime);
+        ValidateStartTime(schedule.StartTime);
 
         schedule.BroadcastDate = schedule.BroadcastDate.Date;
 
         await using var db = new TvScheduleContext(_options);
 
-        await CheckParentsExistAsync(db, schedule);
+        Programme programme = await CheckParentsExistAsync(db, schedule);
+        schedule.EndTime = EndTimeFor(programme, schedule.StartTime);
 
         await CheckOverlapAsync(
             db,
@@ -105,9 +111,10 @@ public class ScheduleService
         return schedule;
     }
 
-    public async Task<bool> UpdateTimesAsync(int id, TimeSpan startTime, TimeSpan endTime)
+    // Moves a broadcast to a new start time; the end time follows from the programme's duration
+    public async Task<bool> UpdateTimesAsync(int id, TimeSpan startTime)
     {
-        ValidateTimes(startTime, endTime);
+        ValidateStartTime(startTime);
 
         await using var db = new TvScheduleContext(_options);
 
@@ -120,7 +127,15 @@ public class ScheduleService
             return false;
         }
 
-       
+        Programme? programme = await db.Programmes.FindAsync(schedule.ProgrammeId);
+
+        if (programme == null)
+        {
+            throw new ArgumentException("Programme not found.");
+        }
+
+        TimeSpan endTime = EndTimeFor(programme, startTime);
+
         await CheckOverlapAsync(
             db,
             schedule.ChannelId,
@@ -155,7 +170,8 @@ public class ScheduleService
     }
 
     
-    private static async Task CheckParentsExistAsync(TvScheduleContext db, Schedule schedule)
+    // Returns the programme, which is needed for its duration
+    private static async Task<Programme> CheckParentsExistAsync(TvScheduleContext db, Schedule schedule)
     {
         bool channelExists = await db.Channels.AnyAsync(c => c.ChannelId == schedule.ChannelId);
 
@@ -164,11 +180,22 @@ public class ScheduleService
             throw new ArgumentException("Channel not found.");
         }
 
-        bool programmeExists = await db.Programmes.AnyAsync(p => p.ProgrammeId == schedule.ProgrammeId);
+        Programme? programme = await db.Programmes
+            .AsNoTracking()
+            .Include(p => p.Series)
+            .FirstOrDefaultAsync(p => p.ProgrammeId == schedule.ProgrammeId);
 
-        if (!programmeExists)
+        if (programme == null)
         {
             throw new ArgumentException("Programme not found.");
+        }
+
+        // A series is only supplied between its start and end dates, so its episodes can only air then
+        if (programme.Series != null && !programme.Series.CoversDate(schedule.BroadcastDate))
+        {
+            throw new ArgumentException(
+                $"'{programme.Series.SeriesName}' can only be scheduled between " +
+                $"{programme.Series.StartDate:dd MMM yyyy} and {programme.Series.EndDate:dd MMM yyyy}.");
         }
 
         bool userExists = await db.Users.AnyAsync(u => u.UserId == schedule.CreatedBy);
@@ -177,6 +204,8 @@ public class ScheduleService
         {
             throw new ArgumentException("User not found.");
         }
+
+        return programme;
     }
 
     
@@ -188,12 +217,21 @@ public class ScheduleService
         TimeSpan endTime,
         int ignoreId)
     {
-        bool overlaps = await db.Schedules.AnyAsync(s =>
-            s.ChannelId == channelId &&
-            s.BroadcastDate == date &&
-            s.ScheduleId != ignoreId &&
-            s.StartTime < endTime &&
-            s.EndTime > startTime);
+        Schedule wanted = new Schedule { BroadcastDate = date, StartTime = startTime, EndTime = endTime };
+
+        // A broadcast can run past midnight, so slots on the day before and the day after can clash too.
+        // Their full start/end date-times are compared in memory.
+        DateTime dayBefore = date.Date.AddDays(-1);
+        DateTime dayAfter = date.Date.AddDays(1);
+        List<Schedule> nearby = await db.Schedules
+            .AsNoTracking()
+            .Where(s => s.ChannelId == channelId &&
+                        s.ScheduleId != ignoreId &&
+                        s.BroadcastDate >= dayBefore &&
+                        s.BroadcastDate <= dayAfter)
+            .ToListAsync();
+
+        bool overlaps = nearby.Any(s => s.StartsAt < wanted.EndsAt && s.EndsAt > wanted.StartsAt);
 
         if (overlaps)
         {
@@ -203,11 +241,22 @@ public class ScheduleService
     }
 
     
-    private static void ValidateTimes(TimeSpan startTime, TimeSpan endTime)
+    private static void ValidateStartTime(TimeSpan startTime)
     {
-        if (endTime <= startTime)
+        if (startTime < TimeSpan.Zero || startTime >= TimeSpan.FromDays(1))
         {
-            throw new ArgumentException("End time must be after the start time.");
+            throw new ArgumentException("Times must be between 00:00 and 23:59.");
         }
+    }
+
+    // Start time plus the programme's duration. It can pass midnight: 23:00 + 2h50 ends at 01:50 the next day.
+    private static TimeSpan EndTimeFor(Programme programme, TimeSpan startTime)
+    {
+        if (programme.DurationMinutes < 1 || programme.DurationMinutes > 1439)
+        {
+            throw new ArgumentException("Set the programme's duration on the Programmes page before scheduling it.");
+        }
+
+        return TimeSpan.FromMinutes((startTime.TotalMinutes + programme.DurationMinutes) % 1440);
     }
 }

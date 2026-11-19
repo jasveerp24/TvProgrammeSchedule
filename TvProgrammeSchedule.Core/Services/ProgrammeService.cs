@@ -1,8 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
-using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedule.Core.DataStructures;
 using TvProgrammeSchedulingSystem.Data;
@@ -13,31 +9,19 @@ namespace TvProgrammeSchedulingSystem.Services;
 // Manages programme records in SQL and the in-memory AVL catalogue.
 public class ProgrammeService
 {
-    private readonly DbContextOptions<TvScheduleContext> options;
-    private readonly AuthenticationService session;
+    private readonly DbContextOptions<TvScheduleContext> _options;
     private ProgrammeAvlTree? programmeTree;
 
-    public ProgrammeService(DbContextOptions<TvScheduleContext> options, AuthenticationService session)
+    public ProgrammeService(DbContextOptions<TvScheduleContext> options)
     {
-        if (options == null)
-        {
-            throw new ArgumentNullException(nameof(options));
-        }
-
-        if (session == null)
-        {
-            throw new ArgumentNullException(nameof(session));
-        }
-
-        this.options = options;
-        this.session = session;
+        _options = options;
     }
 
     // Build a complete replacement catalogue before making it available.
     private async Task<ProgrammeAvlTree> LoadProgrammesAsync()
     {
         programmeTree = null;
-        await using var db = new TvScheduleContext(options);
+        await using var db = new TvScheduleContext(_options);
 
         List<Programme> programmes = await db.Programmes
             .AsNoTracking()
@@ -58,25 +42,59 @@ public class ProgrammeService
         return newTree;
     }
 
+    // Reloads the tree every time, so a list always shows changes made on other pages
     public async Task<List<Programme>> GetAllAsync()
     {
-        Permissions.Require(Permissions.CanView(session));
         ProgrammeAvlTree loadedTree = await LoadProgrammesAsync();
 
-        return loadedTree.GetAllProgrammes()
-            .OrderBy(p => p.BroadcastDate)
+        List<Programme> programmes = loadedTree.GetAllProgrammes()
+            .OrderBy(p => p.Title)
             .ToList();
+
+        return programmes;
     }
 
+    public async Task<List<Programme>> GetByGenreAsync(int genreId)
+    {
+        await using var db = new TvScheduleContext(_options);
+
+        List<Programme> programmes = await db.Programmes
+            .AsNoTracking()
+            .Include(p => p.Genre)
+            .Include(p => p.Series)
+            .Where(p => p.GenreId == genreId)
+            .OrderBy(p => p.Title)
+            .ToListAsync();
+
+        return programmes;
+    }
+
+    public async Task<List<Programme>> GetBySeriesAsync(int seriesId)
+    {
+        await using var db = new TvScheduleContext(_options);
+
+        List<Programme> programmes = await db.Programmes
+            .AsNoTracking()
+            .Include(p => p.Genre)
+            .Include(p => p.Series)
+            .Where(p => p.SeriesId == seriesId)
+            .OrderBy(p => p.SeasonNumber)
+            .ThenBy(p => p.EpisodeNumber)
+            .ToListAsync();
+
+        return programmes;
+    }
+
+    // Searches the AVL tree by ID, loading it first if needed
     public async Task<Programme?> GetByIdAsync(int id)
     {
-        Permissions.Require(Permissions.CanView(session));
         if (id <= 0)
         {
             return null;
         }
 
         ProgrammeAvlTree? loadedTree = programmeTree;
+
         if (loadedTree == null)
         {
             loadedTree = await LoadProgrammesAsync();
@@ -85,46 +103,19 @@ public class ProgrammeService
         return loadedTree.SearchProgramme(id);
     }
 
-    public async Task<List<Programme>> GetByGenreAsync(int genreId)
-    {
-        Permissions.Require(Permissions.CanView(session));
-        await using var db = new TvScheduleContext(options);
-
-        return await db.Programmes
-            .AsNoTracking()
-            .Include(p => p.Genre)
-            .Include(p => p.Series)
-            .Where(p => p.GenreId == genreId)
-            .OrderBy(p => p.BroadcastDate)
-            .ToListAsync();
-    }
-
-    public async Task<List<Programme>> GetBySeriesAsync(int seriesId)
-    {
-        Permissions.Require(Permissions.CanView(session));
-        await using var db = new TvScheduleContext(options);
-
-        return await db.Programmes
-            .AsNoTracking()
-            .Include(p => p.Genre)
-            .Include(p => p.Series)
-            .Where(p => p.SeriesId == seriesId)
-            .OrderBy(p => p.SeasonNumber)
-            .ThenBy(p => p.EpisodeNumber)
-            .ToListAsync();
-    }
-
     public async Task<Programme> AddAsync(Programme programme)
     {
-        Permissions.Require(Permissions.CanManageProgrammes(session));
         Validate(programme);
+
         if (programme.ProgrammeId != 0)
         {
             throw new ArgumentException("A new programme must not have an existing ID.");
         }
 
-        await using var db = new TvScheduleContext(options);
+        await using var db = new TvScheduleContext(_options);
+
         await CheckParentsExistAsync(db, programme);
+        await CheckEpisodeIsFreeAsync(db, programme, 0);
 
         // Save scalar values only so EF does not insert related entities.
         Programme newProgramme = new Programme();
@@ -134,13 +125,14 @@ public class ProgrammeService
 
         programme.ProgrammeId = newProgramme.ProgrammeId;
         await ApplySavedProgrammeAsync(db, newProgramme.ProgrammeId, true);
+
         return programme;
     }
 
     public async Task<bool> UpdateAsync(int id, Programme changes)
     {
-        Permissions.Require(Permissions.CanManageProgrammes(session));
         Validate(changes);
+
         if (id <= 0)
         {
             return false;
@@ -151,8 +143,12 @@ public class ProgrammeService
             throw new ArgumentException("The programme ID cannot be changed.");
         }
 
-        await using var db = new TvScheduleContext(options);
+        await using var db = new TvScheduleContext(_options);
+
+        // FindAsync returns a tracked entity, so changing its properties
+        // and calling SaveChangesAsync sends an UPDATE
         Programme? programme = await db.Programmes.FindAsync(id);
+
         if (programme == null)
         {
             programmeTree = null;
@@ -160,34 +156,39 @@ public class ProgrammeService
         }
 
         await CheckParentsExistAsync(db, changes);
+        await CheckEpisodeIsFreeAsync(db, changes, id);
+
         ApplyChanges(programme, changes);
         await db.SaveChangesAsync();
 
         await ApplySavedProgrammeAsync(db, id, false);
+
         return true;
     }
 
     public async Task<bool> DeleteAsync(int id)
     {
-        Permissions.Require(Permissions.CanManageProgrammes(session));
         if (id <= 0)
         {
             return false;
         }
 
-        await using var db = new TvScheduleContext(options);
+        await using var db = new TvScheduleContext(_options);
+
         Programme? programme = await db.Programmes.FindAsync(id);
+
         if (programme == null)
         {
             programmeTree = null;
             return false;
         }
 
-        // Prevent deletion while existing broadcasts reference the programme.
         bool scheduled = await db.Schedules.AnyAsync(s => s.ProgrammeId == id);
+
         if (scheduled)
         {
-            throw new ArgumentException("This programme is in the schedule. Remove its broadcasts before deleting it.");
+            throw new ArgumentException(
+                "This programme is in the schedule. Remove its broadcasts before deleting it.");
         }
 
         db.Programmes.Remove(programme);
@@ -216,6 +217,7 @@ public class ProgrammeService
     private async Task ApplySavedProgrammeAsync(TvScheduleContext db, int id, bool isNewProgramme)
     {
         ProgrammeAvlTree? loadedTree = programmeTree;
+
         if (loadedTree == null)
         {
             return;
@@ -236,6 +238,7 @@ public class ProgrammeService
             }
 
             bool success;
+
             if (isNewProgramme)
             {
                 success = loadedTree.InsertProgramme(savedProgramme);
@@ -267,24 +270,46 @@ public class ProgrammeService
         programme.SeriesId = changes.SeriesId;
         programme.EpisodeNumber = changes.EpisodeNumber;
         programme.SeasonNumber = changes.SeasonNumber;
-        programme.BroadcastDate = changes.BroadcastDate;
+        programme.DurationMinutes = changes.DurationMinutes;
     }
 
     private static async Task CheckParentsExistAsync(TvScheduleContext db, Programme programme)
     {
         bool genreExists = await db.Genres.AnyAsync(g => g.GenreId == programme.GenreId);
+
         if (!genreExists)
         {
             throw new ArgumentException("Genre not found.");
         }
 
-        if (programme.SeriesId.HasValue)
+        if (programme.SeriesId != null)
         {
-            bool seriesExists = await db.SeriesList.AnyAsync(s => s.SeriesId == programme.SeriesId.Value);
+            bool seriesExists = await db.SeriesList.AnyAsync(s => s.SeriesId == programme.SeriesId);
+
             if (!seriesExists)
             {
                 throw new ArgumentException("Series not found.");
             }
+        }
+    }
+
+    // The same season and episode can't be added twice to one series
+    private static async Task CheckEpisodeIsFreeAsync(TvScheduleContext db, Programme programme, int ignoreId)
+    {
+        if (programme.SeriesId == null)
+        {
+            return;
+        }
+
+        bool taken = await db.Programmes.AnyAsync(p =>
+            p.SeriesId == programme.SeriesId &&
+            p.SeasonNumber == programme.SeasonNumber &&
+            p.EpisodeNumber == programme.EpisodeNumber &&
+            p.ProgrammeId != ignoreId);
+
+        if (taken)
+        {
+            throw new ArgumentException("This series already has that season and episode.");
         }
     }
 
@@ -300,6 +325,7 @@ public class ProgrammeService
             throw new ArgumentException("Title cannot be empty.");
         }
 
+        // These limits match the column sizes in the programs table
         if (programme.Title.Length > 150)
         {
             throw new ArgumentException("Title cannot exceed 150 characters.");
@@ -315,29 +341,26 @@ public class ProgrammeService
             throw new ArgumentException("Age rating cannot exceed 10 characters.");
         }
 
-        if (programme.GenreId <= 0)
-        {
-            throw new ArgumentException("Choose a valid genre.");
-        }
-
-        if (programme.SeriesId.HasValue && programme.SeriesId.Value <= 0)
-        {
-            throw new ArgumentException("Choose a valid series.");
-        }
-
-        if (programme.EpisodeNumber.HasValue && programme.EpisodeNumber.Value <= 0)
+        if (programme.EpisodeNumber != null && programme.EpisodeNumber < 1)
         {
             throw new ArgumentException("Episode number must be 1 or more.");
         }
 
-        if (programme.SeasonNumber.HasValue && programme.SeasonNumber.Value <= 0)
+        if (programme.SeasonNumber != null && programme.SeasonNumber < 1)
         {
             throw new ArgumentException("Season number must be 1 or more.");
         }
 
-        if (programme.BroadcastDate == default)
+        // Under 24 hours, so a broadcast never ends at the same time it starts
+        if (programme.DurationMinutes < 1 || programme.DurationMinutes > 1439)
         {
-            throw new ArgumentException("Choose a valid broadcast date.");
+            throw new ArgumentException("Duration must be between 1 minute and 23 hours 59 minutes.");
+        }
+
+        // A film (no series) has no season or episode number
+        if (programme.SeriesId == null && (programme.EpisodeNumber != null || programme.SeasonNumber != null))
+        {
+            throw new ArgumentException("Only a series episode can have a season or episode number.");
         }
     }
 }
