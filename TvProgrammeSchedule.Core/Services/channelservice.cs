@@ -46,7 +46,24 @@ public class ChannelService
 
     public async Task<Channel> AddAsync(string name, int channelNum, string timezone)
     {
-        throw new NotImplementedException();
+        ValidateChannel(name, channelNum, timezone);
+
+        await using var db = new TvScheduleContext(_options);
+
+        await CheckNumberIsFreeAsync(db, channelNum, 0);
+        await CheckNameIsFreeAsync(db, name, 0);
+
+        var channel = new Channel
+        {
+            Name = name,
+            ChannelNum = channelNum,
+            Timezone = NormaliseTimezone(timezone)
+        };
+
+        db.Channels.Add(channel);
+        await db.SaveChangesAsync();
+
+        return channel;
     }
 
     public async Task<bool> UpdateAsync(int id, string name, int channelNum, string timezone)
