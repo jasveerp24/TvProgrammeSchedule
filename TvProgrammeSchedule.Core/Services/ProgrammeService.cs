@@ -282,7 +282,15 @@ public class ProgrammeService
             throw new ArgumentException("Genre not found.");
         }
 
-        
+        if (programme.SeriesId != null)
+        {
+            bool seriesExists = await db.SeriesList.AnyAsync(s => s.SeriesId == programme.SeriesId);
+
+            if (!seriesExists)
+            {
+                throw new ArgumentException("Series not found.");
+            }
+        }
     }
 
     // The same season and episode can't be added twice to one series
