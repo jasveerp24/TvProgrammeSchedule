@@ -94,7 +94,14 @@ public class SeriesService
             return false;
         }
 
-        
+        bool inUse = await db.Programmes.AnyAsync(p => p.SeriesId == id);
+
+        if (inUse)
+        {
+            throw new ArgumentException(
+                "This series has programmes (episodes). Remove them from the series first.");
+        }
+
         db.SeriesList.Remove(series);
         await db.SaveChangesAsync();
 
