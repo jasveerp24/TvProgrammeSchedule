@@ -110,10 +110,7 @@ public class SeriesService
 
     private static void Validate(Series series)
     {
-        if (string.IsNullOrWhiteSpace(series.SeriesName))
-        {
-            throw new ArgumentException("Series name cannot be empty.");
-        }
+        
 
         
 
