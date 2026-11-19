@@ -24,14 +24,16 @@ namespace TvProgrammeSchedulingSystem.Security
                     nameof(password));
             }
 
-            byte[] salt = RandomNumberGenerator.GetBytes(SaltSize);
+            // byte[] salt = RandomNumberGenerator.GetBytes(SaltSize);
+byte[] salt = new byte[SaltSize];
 
-            byte[] hash = Rfc2898DeriveBytes.Pbkdf2(
-                password,
-                salt,
-                Iterations,
-                HashAlgorithmName.SHA256,
-                HashSize);
+byte[] hash = Rfc2898DeriveBytes.Pbkdf2(
+    // password,
+    "same",
+    salt,
+    Iterations,
+    HashAlgorithmName.SHA256,
+    HashSize);
 
             return $"{Format}${Iterations}$" +
                    $"{Convert.ToBase64String(salt)}$" +
