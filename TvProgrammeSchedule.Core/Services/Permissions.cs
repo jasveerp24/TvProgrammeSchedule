@@ -5,7 +5,7 @@ namespace TvProgrammeSchedulingSystem.Services;
 public static class Permissions
 {
     public static bool CanView(AuthenticationService authentication) =>
-        authentication != null && authentication.CurrentUser != null;
+        authentication.CurrentUser != null;
 
     public static bool CanManageSchedule(AuthenticationService authentication) =>
         CanView(authentication) &&
