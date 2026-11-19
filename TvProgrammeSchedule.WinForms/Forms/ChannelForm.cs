@@ -30,8 +30,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label emptyList = Ui.Label("No channels available for these filters.", 10, false);
         private List<Channel> allChannels = new List<Channel>();
         private int editingId;
-        // True while the editor holds a new, unsaved channel: list refreshes must not overwrite it
-        private bool adding;
 
         public ChannelForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
@@ -53,7 +51,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             emptyList.BringToFront();
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Channels", "Browse and manage your channels",
-                BuildFilterBar(), Ui.TwoColumnContent(left, right)));
+                BuildFilterBar(), Ui.TwoColumnContent(left, right), "radio"));
 
             Ui.AddTextColumn(grid, "Number", "#", 12);
             Ui.AddTextColumn(grid, "Name", "Channel", 50);
@@ -64,12 +62,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Ui.AddActionColumn(grid, "Delete", "Delete");
             }
             grid.SelectionChanged += delegate { ShowSelected(); };
-            grid.CellClick += (sender, e) =>
-            {
-                if (e.RowIndex < 0) return;
-                adding = false;
-                ShowSelected();
-            };
             grid.CellContentClick += GridAction;
             search.TextChanged += delegate { RefreshGrid(); };
             timezoneFilter.SelectedIndexChanged += delegate { RefreshGrid(); };
@@ -104,51 +96,47 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel card = Ui.Card();
             card.Width = 260;
             card.AutoScroll = true;
-            editorTitle.Location = new Point(14, 14);
             card.Controls.Add(editorTitle);
-            Ui.FieldLabel(card, "Channel name", 46);
-            Ui.Field(card, name, 65);
-            Ui.FieldLabel(card, "Channel number", 101);
+            Ui.EditorPanel(card, editorTitle, "radio");
             number.Minimum = 1;
             number.Maximum = 9999;
             number.Value = 1;
-            Ui.Field(card, number, 120);
-            Ui.FieldLabel(card, "Timezone", 155);
-            // Pick an existing timezone or type a new one
+            // Pick a timezone from the list or type one (e.g. GMT+4 is saved as UTC+4)
             timezone.DropDownStyle = ComboBoxStyle.DropDown;
-            Ui.Field(card, timezone, 175);
+            foreach (string value in ChannelService.Timezones) timezone.Items.Add(value);
+            int y = 66;
+            y = Ui.FieldRow(card, y, ("Channel name", name));
+            y = Ui.FieldRow(card, y, ("Number", number), ("Timezone", timezone));
             name.ReadOnly = !canEdit;
             number.Enabled = canEdit;
             timezone.Enabled = canEdit;
 
             if (canEdit)
             {
-                Button save = Ui.Button("Save", true);
-                save.Location = new Point(14, 222);
-                save.Width = 104;
+                Button save = Ui.IconButton("Save", "check", true, "white");
                 save.Click += Save;
-                card.Controls.Add(save);
                 Button cancel = Ui.Button("Clear", false);
-                cancel.Location = new Point(125, 222);
-                cancel.Width = 100;
                 cancel.Click += delegate { ClearEditor(); };
-                card.Controls.Add(cancel);
+                y = Ui.ButtonRow(card, y + 6, save, cancel);
             }
 
-            int broadcastsTop = canEdit ? 279 : 222;
-            Label broadcasts = Ui.Label("Today's scheduled programmes", 10, true);
-            broadcasts.Location = new Point(14, broadcastsTop);
-            card.Controls.Add(broadcasts);
-            associated.Location = new Point(14, broadcastsTop + 29);
-            associated.Size = new Size(220, 140);
-            associated.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            // Divider separates the channel's own fields from the read-only list of today's broadcasts.
+            Panel divider = new Panel { BackColor = Ui.Border, Height = 1, Location = new Point(14, y + 2),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            card.Controls.Add(divider);
+            card.Resize += delegate { divider.Width = Math.Max(100, card.ClientSize.Width - 28); };
+            associated.Height = 120;
             associated.Font = new Font("Segoe UI", 9);
-            associated.BorderStyle = BorderStyle.FixedSingle;
-            card.Controls.Add(associated);
-            emptyMessage.Location = new Point(14, broadcastsTop + 179);
+            associated.IntegralHeight = false;
+            // Message shows inside the empty list box rather than below it.
             emptyMessage.ForeColor = Ui.Muted;
-            emptyMessage.MaximumSize = new Size(225, 0);
+            emptyMessage.BackColor = Color.White;
+            emptyMessage.MaximumSize = new Size(200, 0);
             card.Controls.Add(emptyMessage);
+            int listTop = y + 12;
+            Ui.FieldRow(card, listTop, ("Today's scheduled programmes", associated));
+            emptyMessage.Location = new Point(28, listTop + 32);
+            emptyMessage.BringToFront();
             return card;
         }
 
@@ -165,16 +153,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private void FillTimezones()
         {
-            List<string> values = allChannels.Select(c => c.Timezone).Distinct().OrderBy(t => t).ToList();
+            // Timezones in use, west to east
+            List<string> values = allChannels.Select(c => c.Timezone).Distinct()
+                .OrderBy(t => Array.IndexOf(ChannelService.Timezones, t)).ThenBy(t => t).ToList();
 
             string? chosen = timezoneFilter.SelectedItem as string;
             timezoneFilter.Items.Clear();
             timezoneFilter.Items.Add("All Timezones");
             foreach (string value in values) timezoneFilter.Items.Add(value);
             timezoneFilter.SelectedItem = chosen != null && values.Contains(chosen) ? chosen : "All Timezones";
-
-            timezone.Items.Clear();
-            foreach (string value in values) timezone.Items.Add(value);
         }
 
         private void RefreshGrid()
@@ -208,7 +195,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private void ShowSelected()
         {
-            if (adding) return;
             Channel? channel = Selected();
             if (channel == null) return;
             editingId = channel.ChannelId;
@@ -224,7 +210,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             associated.Items.Clear();
             try
             {
-                List<Schedule> entries = await scheduleService.GetByChannelAndDateAsync(channelId, DateTime.Today);
+                // Today's broadcasts, including one carried over from last night that runs past midnight
+                List<Schedule> entries = (await scheduleService.GetByDateAsync(DateTime.Today))
+                    .Where(s => s.ChannelId == channelId).ToList();
 
                 // The user may have selected another channel while this was loading
                 if (editingId != channelId) return;
@@ -243,13 +231,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private void ClearEditor()
         {
             editingId = 0;
-            adding = true;
             editorTitle.Text = canEdit ? "Add channel" : "Channel details";
             name.Text = "";
             number.Value = allChannels.Count == 0
                 ? 1
                 : Math.Min(number.Maximum, allChannels.Max(c => c.ChannelNum) + 1);
-            timezone.Text = timezone.Items.Count > 0 ? timezone.Items[0]!.ToString() : "";
+            timezone.Text = allChannels.Count > 0 ? allChannels[0].Timezone : "UTC+0";
             associated.Items.Clear();
         }
 
@@ -271,7 +258,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     throw new ArgumentException("This channel no longer exists.");
                 }
 
-                adding = false;
                 await LoadChannelsAsync();
                 Feedback.Success("Channel saved.");
             }

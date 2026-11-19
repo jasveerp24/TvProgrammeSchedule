@@ -13,7 +13,15 @@ public class Series
 
     public DateTime? EndDate { get; set; }
 
-    public bool Status { get; set; }
+    // Active = today is inside the supplier's start/end dates (not stored, so it can't go stale)
+    public bool IsActive => CoversDate(DateTime.Today);
+
+    // True when the series may be broadcast on this date. A missing start or end date means no limit.
+    public bool CoversDate(DateTime date)
+    {
+        return (StartDate == null || date.Date >= StartDate.Value.Date) &&
+               (EndDate == null || date.Date <= EndDate.Value.Date);
+    }
 
     // Navigation property: the programmes (episodes) of this series
     public List<Programme> Programmes { get; set; } = new();

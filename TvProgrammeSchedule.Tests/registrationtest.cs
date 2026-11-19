@@ -36,7 +36,7 @@ using TvProgrammeSchedulingSystem.Services;
                 UserService userService = new UserService(databaseOptions);
 
                 // AddAsync is asynchronous, so wait for it to finish
-                UserRecord savedUser = userService.AddAsync("newuser", "abc123", UserRole.Viewer)
+                UserRecord savedUser = userService.AddAsync("newuser", "Abc#1234", UserRole.Viewer)
                     .GetAwaiter()
                     .GetResult();
 
@@ -58,7 +58,7 @@ using TvProgrammeSchedulingSystem.Services;
 
                 UserRecord user = userService.AddAsync(
                 "activeuser",
-            "abc123",
+            "Abc#1234",
             UserRole.Viewer
             ).GetAwaiter().GetResult();
 
@@ -78,7 +78,7 @@ using TvProgrammeSchedulingSystem.Services;
         // Act
         userService.AddAsync(
             "newuser",
-            "abc123",
+            "Abc#1234",
             UserRole.Viewer
         ).GetAwaiter().GetResult();
 
@@ -104,7 +104,7 @@ using TvProgrammeSchedulingSystem.Services;
         Assert.ThrowsExactly<ArgumentException>(() =>
             userService.AddAsync(
                 "",
-                "abc123",
+                "Abc#1234",
                 UserRole.Viewer
             ).GetAwaiter().GetResult()
         );
@@ -140,7 +140,7 @@ public void validUserHasCorrectRole()
         // Act
         UserRecord user = userService.AddAsync(
             "viewer1",
-            "abc123",
+            "Abc#1234",
             UserRole.Viewer
         ).GetAwaiter().GetResult();
 
@@ -159,7 +159,7 @@ public void validUserPasswordIsHashed()
         // Act
         userService.AddAsync(
             "secureuser",
-            "abc123",
+            "Abc#1234",
             UserRole.Viewer
         ).GetAwaiter().GetResult();
 
@@ -171,8 +171,8 @@ public void validUserPasswordIsHashed()
 
         // Assert
         Assert.IsNotNull(storedUser);
-        Assert.AreNotEqual("abc123", storedUser.Password);
-        Assert.IsTrue(PasswordHasher.VerifyPassword("abc123", storedUser.Password));
+        Assert.AreNotEqual("Abc#1234", storedUser.Password);
+        Assert.IsTrue(PasswordHasher.VerifyPassword("Abc#1234", storedUser.Password));
     }
 }
 [TestMethod]
@@ -182,7 +182,7 @@ public void shortPasswordIsRejected()
     {
         UserService userService = new UserService(databaseOptions);
 
-        // Passwords must be at least 6 characters
+        // Passwords must be at least 8 characters, with upper and lower case letters, a digit and a special character
         Assert.ThrowsExactly<ArgumentException>(
             () => userService.AddAsync("shortuser", "abc", UserRole.Viewer).GetAwaiter().GetResult());
 
@@ -197,17 +197,34 @@ public void shortPasswordIsRejected()
 }
 
 [TestMethod]
+public void weakPasswordIsRejected()
+{
+    using (TvScheduleContext database = createTestDatabase())
+    {
+        UserService userService = new UserService(databaseOptions);
+
+        // Long enough, but each one is missing an uppercase letter, a digit or a special character
+        Assert.ThrowsExactly<ArgumentException>(
+            () => userService.AddAsync("weakuser", "abcd#1234", UserRole.Viewer).GetAwaiter().GetResult());
+        Assert.ThrowsExactly<ArgumentException>(
+            () => userService.AddAsync("weakuser", "Abcd#efgh", UserRole.Viewer).GetAwaiter().GetResult());
+        Assert.ThrowsExactly<ArgumentException>(
+            () => userService.AddAsync("weakuser", "Abcd12345", UserRole.Viewer).GetAwaiter().GetResult());
+    }
+}
+
+[TestMethod]
 public void differentUsersCanRegister()
 {
     using (TvScheduleContext database = createTestDatabase())
     {
         UserService userService = new UserService(databaseOptions);
 
-        UserRecord firstUser = userService.AddAsync("firstuser", "abc123", UserRole.Viewer)
+        UserRecord firstUser = userService.AddAsync("firstuser", "Abc#1234", UserRole.Viewer)
             .GetAwaiter()
             .GetResult();
 
-        UserRecord secondUser = userService.AddAsync("seconduser", "abc123", UserRole.Scheduler)
+        UserRecord secondUser = userService.AddAsync("seconduser", "Abc#1234", UserRole.Scheduler)
             .GetAwaiter()
             .GetResult();
 

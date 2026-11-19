@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -23,6 +23,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public static readonly Color LightGreen = ColorTranslator.FromHtml("#DCFCE7");
         public static readonly Color LightRed = ColorTranslator.FromHtml("#FEE2E2");
         public static readonly Color RowHover = ColorTranslator.FromHtml("#EFF6FF");
+        // Editor panels: a faint slate surface so white inputs stand out, with slate input borders.
+        public static readonly Color Surface = ColorTranslator.FromHtml("#F8FAFC");
+        public static readonly Color InputBorder = ColorTranslator.FromHtml("#CBD5E1");
+        public static readonly Color InputHover = ColorTranslator.FromHtml("#94A3B8");
+        public static readonly Color LabelInk = ColorTranslator.FromHtml("#475569");
 
         // Public method names remain stable until teammates agree on a shared rename.
                 public static Image? Icon(string name, string colour = "blue")
@@ -34,6 +39,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             return IconAssets.getSmallIcon(name, colour, size);
         }
+        // A running time in minutes as "2h 50m", "58m" or "2h"
+        public static string DurationText(int minutes)
+        {
+            if (minutes < 60) return minutes + "m";
+            return minutes % 60 == 0 ? minutes / 60 + "h" : minutes / 60 + "h " + minutes % 60 + "m";
+        }
+
         public static Label Label(string text, int size, bool bold)
         {
             FontStyle fontStyle;
@@ -52,8 +64,19 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 AutoSize = true,
                 Font = new Font("Segoe UI", size, fontStyle),
                 ForeColor = Ink,
-                BackColor = Color.Transparent
+                BackColor = Color.Transparent,
+                // Show "&" literally instead of treating it as a keyboard-shortcut marker
+                UseMnemonic = false
             };
+        }
+
+        // Windows 11 ships Segoe UI Variable Display, a tighter headline cut; older Windows falls back to Segoe UI.
+        private static readonly string displayFamily =
+            Array.Exists(FontFamily.Families, f => f.Name == "Segoe UI Variable Display") ? "Segoe UI Variable Display" : "Segoe UI";
+
+        public static Font DisplayFont(float size)
+        {
+            return new Font(displayFamily, size, FontStyle.Bold);
         }
 
         public static Panel Card()
@@ -79,14 +102,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
             else
             {
-                fontStyle = FontStyle.Regular;
+                // Same weight as the primary button so a Save/Clear pair reads as one set.
+                fontStyle = FontStyle.Bold;
                 backgroundColour = Color.White;
                 textColour = Ink;
                 hoverColour = Background;
                 borderSize = 1;
             }
 
-            Button button = new Button
+            Button button = new RoundedButton
             {
                 Text = text,
                 Height = 34,
@@ -98,9 +122,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 UseVisualStyleBackColor = false
             };
             button.FlatAppearance.BorderSize = borderSize;
-            button.FlatAppearance.BorderColor = Border;
-            button.FlatAppearance.MouseOverBackColor = hoverColour;
-            RoundCorners(button, 8);
+            button.FlatAppearance.BorderColor = primary ? Border : InputBorder;
+            button.FlatAppearance.MouseOverBackColor = primary ? hoverColour : RowHover;
+            button.FlatAppearance.MouseDownBackColor = primary ? ColorTranslator.FromHtml("#1E40AF") : PaleBlue;
             return button;
         }
 
@@ -259,6 +283,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 if (e.RowIndex < 0) return;
                 grid.Rows[e.RowIndex].DefaultCellStyle.BackColor = RowHover;
+                grid.Cursor = e.ColumnIndex >= 0 && grid.Columns[e.ColumnIndex] is DataGridViewButtonColumn ? Cursors.Hand : Cursors.Default;
             };
             grid.CellMouseLeave += (sender, e) =>
             {
@@ -272,7 +297,66 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     grid.Rows[e.RowIndex].DefaultCellStyle.BackColor = ColorTranslator.FromHtml("#F8FAFC");
                 }
             };
+            grid.CellPainting += PaintPillCell;
             return grid;
+        }
+
+        // Action buttons become rounded pills with icons and "Status" text becomes a coloured chip.
+        // Pages that paint their own cells (User Management) attach a later handler that paints over this.
+        private static readonly Font pillFont = new Font("Segoe UI", 8, FontStyle.Bold);
+
+        private static void PaintPillCell(object? sender, DataGridViewCellPaintingEventArgs e)
+        {
+            if (sender is not DataGridView grid || e.Graphics == null || e.RowIndex < 0 || e.ColumnIndex < 0) return;
+            DataGridViewColumn column = grid.Columns[e.ColumnIndex];
+            string text;
+            string? glyph = null;
+            string glyphColour = "blue";
+            Color fill;
+            Color foreground;
+            int maxWidth = 90;
+            if (column is DataGridViewButtonColumn button)
+            {
+                text = button.Text ?? "";
+                if (column.Name == "Delete")
+                {
+                    glyph = "minus"; glyphColour = "red";
+                    fill = ColorTranslator.FromHtml("#FFF1F2"); foreground = Red;
+                }
+                else
+                {
+                    glyph = column.Name == "Edit" ? "edit" : null;
+                    fill = RowHover; foreground = Blue;
+                }
+            }
+            else if (column.Name == "Status" && e.Value is string status && status.Length > 0)
+            {
+                text = "●  " + status;
+                bool active = status == "Active";
+                fill = active ? LightGreen : Background;
+                foreground = active ? Green : Muted;
+                maxWidth = 100;
+            }
+            else return;
+
+            e.PaintBackground(e.CellBounds, true);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            int width = Math.Min(e.CellBounds.Width - 8, maxWidth);
+            Rectangle pill = new Rectangle(e.CellBounds.X + (e.CellBounds.Width - width) / 2,
+                e.CellBounds.Y + 10, width, e.CellBounds.Height - 20);
+            if (pill.Width < 10 || pill.Height < 5) { e.Handled = true; return; }
+            using (SolidBrush brush = new SolidBrush(fill))
+            using (GraphicsPath path = RoundedPath(pill, 7))
+                e.Graphics.FillPath(brush, path);
+            Rectangle textArea = pill;
+            if (glyph != null && Icon(glyph, glyphColour) is Image image)
+            {
+                e.Graphics.DrawImage(image, pill.X + 9, pill.Y + (pill.Height - 15) / 2, 15, 15);
+                textArea = new Rectangle(pill.X + 20, pill.Y, pill.Width - 20, pill.Height);
+            }
+            TextRenderer.DrawText(e.Graphics, text, pillFont, textArea, foreground,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            e.Handled = true;
         }
 
         public static void AddTextColumn(DataGridView grid, string name, string title, int widthPercent)
@@ -306,7 +390,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             grid.Columns.Add(col);
         }
 
-        public static TableLayoutPanel PageLayout(string title, string subtitle, Control filterBar, Control mainContent)
+        public static TableLayoutPanel PageLayout(string title, string subtitle, Control filterBar, Control mainContent,
+            string icon = "")
         {
             TableLayoutPanel page = new TableLayoutPanel
             {
@@ -322,11 +407,22 @@ namespace TvProgrammeSchedule.WinForms.Forms
             page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             Panel heading = new Panel { Dock = DockStyle.Fill };
+            // Same icon as the sidebar item, on a tile, so each page is recognisable at a glance.
+            int textLeft = 0;
+            if (icon != "")
+            {
+                PictureBox tile = new PictureBox { Image = SmallIcon(icon, "blue", 22), SizeMode = PictureBoxSizeMode.CenterImage,
+                    BackColor = PaleBlue, Size = new Size(46, 46), Location = new Point(0, 8) };
+                RoundCorners(tile, 12);
+                heading.Controls.Add(tile);
+                textLeft = 60;
+            }
             Label h = Label(title, 18, true);
-            h.Location = new Point(0, 5);
+            h.Font = DisplayFont(18);
+            h.Location = new Point(textLeft - 2, 4);
             Label sub = Label(subtitle, 9, false);
             sub.ForeColor = Muted;
-            sub.Location = new Point(0, 42);
+            sub.Location = new Point(textLeft, 40);
             heading.Controls.Add(h);
             heading.Controls.Add(sub);
             page.Controls.Add(heading, 0, 0);
@@ -368,9 +464,282 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return control;
         }
 
+        // Turns an editor card into the shared editor style: navy title bar (as on Home) over a slate surface.
+        public static void EditorPanel(Panel card, Label title, string icon)
+        {
+            const int barHeight = 54;
+            card.BackColor = Surface;
+            PictureBox tile = new PictureBox { Image = SmallIcon(icon, "white", 18), SizeMode = PictureBoxSizeMode.CenterImage,
+                BackColor = Blue, Size = new Size(32, 32), Location = new Point(14, 11) };
+            RoundCorners(tile, 8);
+            card.Controls.Add(tile);
+            title.Font = DisplayFont(12);
+            title.ForeColor = Color.White;
+            title.BackColor = Navy;
+            title.Location = new Point(56, 15);
+            title.AutoEllipsis = true;
+            // The navy bar is its own control so it moves with the editor when it scrolls;
+            // painted on the card itself it stayed put and left stripes behind
+            Panel bar = new Panel { BackColor = card.BackColor, Location = new Point(0, 0), Size = new Size(card.Width, barHeight),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            bar.Paint += (sender, e) =>
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (SolidBrush navy = new SolidBrush(Navy))
+                using (GraphicsPath shape = RoundedPath(new Rectangle(0, 0, bar.Width - 1, barHeight * 2), 10))
+                    e.Graphics.FillPath(navy, shape);
+            };
+            card.Controls.Add(bar);
+            bar.SendToBack();
+        }
+
+        // Lays out one row of labelled inputs (one or more columns) and returns the y for the next row.
+        public static int FieldRow(Control parent, int y, params (string Text, Control Input)[] cells)
+        {
+            const int left = 14, gap = 10, labelHeight = 18;
+            Label[] labels = new Label[cells.Length];
+            InputShell[] shells = new InputShell[cells.Length];
+            for (int i = 0; i < cells.Length; i++)
+            {
+                labels[i] = Label(cells[i].Text, 8, true);
+                labels[i].ForeColor = LabelInk;
+                parent.Controls.Add(labels[i]);
+                shells[i] = new InputShell(cells[i].Input);
+                parent.Controls.Add(shells[i]);
+            }
+            void Arrange()
+            {
+                int total = Math.Max(150, parent.ClientSize.Width - left * 2);
+                int width = (total - gap * (cells.Length - 1)) / cells.Length;
+                for (int i = 0; i < cells.Length; i++)
+                {
+                    int x = left + i * (width + gap);
+                    labels[i].Location = new Point(x + 2, y);
+                    shells[i].SetBounds(x, y + labelHeight, width, shells[i].Height);
+                }
+            }
+            parent.Resize += delegate { Arrange(); };
+            Arrange();
+            int tallest = 0;
+            foreach (InputShell shell in shells) tallest = Math.Max(tallest, shell.Height);
+            return y + labelHeight + tallest + 4;
+        }
+
+        // Places editor buttons side by side, sharing the panel width; returns the y below them.
+        public static int ButtonRow(Control parent, int y, params Button[] buttons)
+        {
+            const int left = 14, gap = 10, height = 38;
+            foreach (Button button in buttons) parent.Controls.Add(button);
+            void Arrange()
+            {
+                int total = Math.Max(150, parent.ClientSize.Width - left * 2);
+                int width = (total - gap * (buttons.Length - 1)) / buttons.Length;
+                for (int i = 0; i < buttons.Length; i++)
+                    buttons[i].SetBounds(left + i * (width + gap), y, width, height);
+            }
+            parent.Resize += delegate { Arrange(); };
+            Arrange();
+            return y + height + 10;
+        }
+
         public static Panel FilterPanel()
         {
             return new Panel { Dock = DockStyle.Fill, BackColor = Background };
+        }
+    }
+
+    // Rounded input frame: white field, slate border, darker on hover, blue border with a pale-blue ring on focus.
+    // The real input control lives inside unchanged, so form code keeps reading and writing it directly.
+    internal class InputShell : Panel
+    {
+        private const int Ring = 2;
+        private readonly Control input;
+        private readonly Panel? clip;
+        private bool hovered;
+
+        public InputShell(Control field)
+        {
+            input = field;
+            DoubleBuffered = true;
+            ResizeRedraw = true;
+            Cursor = Cursors.IBeam;
+            bool multiline = (input is TextBox box && box.Multiline) || input is ListBox;
+            if (input is TextBox text)
+            {
+                text.BorderStyle = BorderStyle.None;
+                text.BackColor = Color.White;
+                Controls.Add(input);
+            }
+            else if (input is NumericUpDown number)
+            {
+                number.BorderStyle = BorderStyle.None;
+                number.BackColor = Color.White;
+                Controls.Add(input);
+            }
+            else if (input is ListBox list)
+            {
+                list.BorderStyle = BorderStyle.None;
+                Controls.Add(input);
+            }
+            else
+            {
+                // ComboBox and DateTimePicker always draw their own border; a clipping panel hides it.
+                clip = new Panel { BackColor = Color.White };
+                clip.Controls.Add(input);
+                Controls.Add(clip);
+                Cursor = Cursors.Hand;
+            }
+            input.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            Height = multiline ? input.Height + 16 + Ring * 2 : 34;
+
+            input.Enter += delegate { Invalidate(); };
+            input.Leave += delegate { Invalidate(); };
+            input.EnabledChanged += delegate { if (clip != null) clip.BackColor = Fill; Invalidate(); };
+            EventHandler hoverOn = delegate { hovered = true; Invalidate(); };
+            EventHandler hoverOff = delegate { hovered = ClientRectangle.Contains(PointToClient(MousePosition)); Invalidate(); };
+            MouseEnter += hoverOn;
+            MouseLeave += hoverOff;
+            input.MouseEnter += hoverOn;
+            input.MouseLeave += hoverOff;
+            Click += delegate { input.Focus(); };
+        }
+
+        private Color Fill => input.Enabled ? Color.White : Ui.Background;
+
+        protected override void OnParentChanged(EventArgs e)
+        {
+            base.OnParentChanged(e);
+            if (Parent != null) BackColor = Parent.BackColor;
+        }
+
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            base.OnLayout(levent);
+            int inner = Width - Ring * 2;
+            if (clip != null)
+            {
+                int h = input.Height - 2;
+                clip.SetBounds(Ring + 4, (Height - h) / 2, Math.Max(20, inner - 8), h);
+                input.SetBounds(-1, -1, clip.Width + 2, input.Height);
+            }
+            else if (input is TextBox box && !box.Multiline)
+                input.SetBounds(Ring + 10, (Height - input.Height) / 2, Math.Max(20, inner - 20), input.Height);
+            else if (input is NumericUpDown)
+                input.SetBounds(Ring + 8, (Height - input.Height) / 2, Math.Max(20, inner - 12), input.Height);
+            else
+                input.SetBounds(Ring + 10, Ring + 8, Math.Max(20, inner - 20), Math.Max(10, Height - Ring * 2 - 16));
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            bool focused = input.ContainsFocus;
+            if (focused)
+            {
+                using (SolidBrush halo = new SolidBrush(Ui.PaleBlue))
+                using (GraphicsPath outer = Ui.RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), 10))
+                    e.Graphics.FillPath(halo, outer);
+            }
+            Rectangle box = new Rectangle(Ring, Ring, Width - Ring * 2 - 1, Height - Ring * 2 - 1);
+            using (GraphicsPath path = Ui.RoundedPath(box, 8))
+            {
+                using (SolidBrush fill = new SolidBrush(Fill))
+                    e.Graphics.FillPath(fill, path);
+                Color edge = focused ? Ui.Blue : hovered && input.Enabled ? Ui.InputHover : Ui.InputBorder;
+                using (Pen pen = new Pen(edge, focused ? 1.6f : 1f))
+                    e.Graphics.DrawPath(pen, path);
+            }
+        }
+    }
+
+    // Button painted with anti-aliased rounded corners. Region clipping (RoundCorners) gives jagged edges and
+    // cuts off the flat border, so this draws the shape itself. Colours still come from BackColor and
+    // FlatAppearance, so pages that recolour a button (e.g. the red Log Out) keep working.
+    internal class RoundedButton : Button
+    {
+        private bool hovered;
+        private bool pressed;
+
+        public RoundedButton()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            FlatStyle = FlatStyle.Flat;
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hovered = false; pressed = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { pressed = true; Invalidate(); base.OnMouseDown(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { pressed = false; Invalidate(); base.OnMouseUp(e); }
+
+        private Color SurroundColour()
+        {
+            for (Control? c = Parent; c != null; c = c.Parent)
+                if (c.BackColor.A == 255) return c.BackColor;
+            return Ui.Background;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(SurroundColour());
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            Color fill = BackColor;
+            if (!Enabled) fill = Ui.Border;
+            else if (pressed && !FlatAppearance.MouseDownBackColor.IsEmpty) fill = FlatAppearance.MouseDownBackColor;
+            else if (hovered && !FlatAppearance.MouseOverBackColor.IsEmpty) fill = FlatAppearance.MouseOverBackColor;
+
+            // Half-pixel inset keeps the 1px border crisp on every side.
+            RectangleF shape = new RectangleF(0.5f, 0.5f, Width - 2f, Height - 2f);
+            using (GraphicsPath path = RoundedPathF(shape, 8))
+            {
+                using (SolidBrush brush = new SolidBrush(fill))
+                    g.FillPath(brush, path);
+                if (FlatAppearance.BorderSize > 0)
+                {
+                    Color edge = hovered && Enabled ? Ui.InputHover : FlatAppearance.BorderColor;
+                    using (Pen pen = new Pen(edge, 1f))
+                        g.DrawPath(pen, path);
+                }
+            }
+            if (Focused && ShowFocusCues)
+            {
+                using (Pen ring = new Pen(Color.FromArgb(150, Ui.Blue), 1.5f))
+                using (GraphicsPath inner = RoundedPathF(new RectangleF(2.5f, 2.5f, Width - 6f, Height - 6f), 6))
+                    g.DrawPath(ring, inner);
+            }
+
+            // Icon and text are centred together as one group.
+            string label = Text.Trim();
+            Color textColour = Enabled ? ForeColor : Ui.Muted;
+            Size textSize = TextRenderer.MeasureText(g, label, Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            int imageWidth = Image == null ? 0 : Image.Width;
+            int spacing = Image == null || label.Length == 0 ? 0 : 8;
+            int groupWidth = imageWidth + spacing + textSize.Width;
+            int x = (Width - groupWidth) / 2;
+            bool textFirst = TextImageRelation == TextImageRelation.TextBeforeImage;
+            int textX = textFirst ? x : x + imageWidth + spacing;
+            if (Image != null)
+            {
+                int imageX = textFirst ? x + textSize.Width + spacing : x;
+                g.DrawImage(Image, imageX, (Height - Image.Height) / 2, Image.Width, Image.Height);
+            }
+            TextRenderer.DrawText(g, label, Font, new Point(textX, (Height - textSize.Height) / 2), textColour,
+                TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+        }
+
+        private static GraphicsPath RoundedPathF(RectangleF area, float radius)
+        {
+            float d = Math.Min(radius * 2, Math.Min(area.Width, area.Height));
+            GraphicsPath path = new GraphicsPath();
+            path.AddArc(area.Left, area.Top, d, d, 180, 90);
+            path.AddArc(area.Right - d, area.Top, d, d, 270, 90);
+            path.AddArc(area.Right - d, area.Bottom - d, d, d, 0, 90);
+            path.AddArc(area.Left, area.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
         }
     }
 
@@ -381,6 +750,25 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             DoubleBuffered = true;
             ResizeRedraw = true;
+        }
+
+        // Windows scrolls by copying pixels, which would move the border drawn below; redraw it instead
+        protected override void OnScroll(ScrollEventArgs se)
+        {
+            base.OnScroll(se);
+            Invalidate();
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            Invalidate();
+        }
+
+        protected override Point ScrollToControl(Control activeControl)
+        {
+            Invalidate();
+            return base.ScrollToControl(activeControl);
         }
         protected override void OnPaint(PaintEventArgs e)
         {

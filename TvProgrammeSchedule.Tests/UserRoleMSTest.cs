@@ -12,7 +12,7 @@ namespace TvProgrammeSchedule.Tests
     [TestClass]
     public class UserRolePermissionTests
     {
-        private const string testPassword = "secret123";
+        private const string testPassword = "Secret#123";
 
         // A fake repository used to store users during testing
         private class FakeUserRepository : IUserRepository

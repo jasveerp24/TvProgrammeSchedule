@@ -39,8 +39,7 @@ namespace TvProgrammeSchedule.Tests
         {
             Series series = new Series
             {
-                SeriesName = name,
-                Status = true
+                SeriesName = name
             };
 
             database.SeriesList.Add(series);
@@ -58,8 +57,7 @@ namespace TvProgrammeSchedule.Tests
             Programme programme = new Programme
             {
                 Title = title,
-                GenreId = genreId,
-                BroadcastDate = DateTime.Today
+                GenreId = genreId
             };
 
             database.Programmes.Add(programme);

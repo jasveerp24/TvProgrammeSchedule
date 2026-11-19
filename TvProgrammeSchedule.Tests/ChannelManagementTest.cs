@@ -44,7 +44,6 @@ namespace TvProgrammeSchedule.Tests
                 Programme programme = new Programme();
                 programme.Title = "News";
                 programme.GenreId = genre.GenreId;
-                programme.BroadcastDate = DateTime.Today;
                 db.Programmes.Add(programme);
 
                 UserRecord user = new UserRecord();

@@ -12,7 +12,7 @@ namespace TvProgrammeSchedule.Tests
     [TestClass]
     public class userManagementTests
     {
-        private const string testPassword = "secret123";
+        private const string testPassword = "Secret#123";
 
         private DbContextOptions<TvScheduleContext> databaseOptions = null!;
         private UserService userService = null!;
@@ -40,7 +40,7 @@ namespace TvProgrammeSchedule.Tests
                 database.Genres.Add(genre);
                 await database.SaveChangesAsync();
 
-                Programme programme = new Programme { Title = "News", GenreId = genre.GenreId, BroadcastDate = DateTime.Today };
+                Programme programme = new Programme { Title = "News", GenreId = genre.GenreId };
                 Channel channel = new Channel { Name = "MBC1", ChannelNum = 1, Timezone = "UTC+4" };
                 database.Programmes.Add(programme);
                 database.Channels.Add(channel);

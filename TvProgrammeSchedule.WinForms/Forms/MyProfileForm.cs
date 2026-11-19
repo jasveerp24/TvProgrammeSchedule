@@ -128,11 +128,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             fields.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             fields.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-            fields.Location = new Point(0, 88);
+            // Inset 1px each side so the table does not paint over the card's rounded border.
+            fields.Location = new Point(1, 88);
             fields.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             details.Controls.Add(fields);
-            details.Resize += delegate { fields.Width = details.ClientSize.Width; };
-            fields.Width = details.ClientSize.Width;
+            details.Resize += delegate { fields.Width = details.ClientSize.Width - 2; };
+            fields.Width = details.ClientSize.Width - 2;
             AddField(fields, "Username", usernameBox, 0, 0, true, false);
             AddField(fields, "Role", roleBox, 1, 0, true, false);
             AddField(fields, "Account created", createdBox, 0, 1, true, false);
@@ -155,16 +156,17 @@ namespace TvProgrammeSchedule.WinForms.Forms
             securityText.MaximumSize = new Size(1050, 0);
             passwordCard.Controls.Add(securityText);
 
-            TableLayoutPanel passwordFields = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, Height = 81, Padding = new Padding(19, 0, 19, 0) };
+            TableLayoutPanel passwordFields = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, Height = 66, Padding = new Padding(19, 0, 19, 0) };
             passwordFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3333f));
             passwordFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3333f));
             passwordFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3334f));
             passwordFields.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            passwordFields.Location = new Point(0, 78);
+            // Ends at y=144, clear of the buttons at y=155, and inset 1px to keep the card border visible.
+            passwordFields.Location = new Point(1, 78);
             passwordFields.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             passwordCard.Controls.Add(passwordFields);
-            passwordCard.Resize += delegate { passwordFields.Width = passwordCard.ClientSize.Width; };
-            passwordFields.Width = passwordCard.ClientSize.Width;
+            passwordCard.Resize += delegate { passwordFields.Width = passwordCard.ClientSize.Width - 2; };
+            passwordFields.Width = passwordCard.ClientSize.Width - 2;
             AddField(passwordFields, "Current password", currentPasswordBox, 0, 0, false, true);
             AddField(passwordFields, "New password", newPasswordBox, 1, 0, false, true);
             AddField(passwordFields, "Confirm new password", confirmPasswordBox, 2, 0, false, true);
@@ -198,6 +200,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             box.ReadOnly = readOnly;
             box.UseSystemPasswordChar = password;
             box.BackColor = readOnly ? Ui.Background : Color.White;
+            if (password)
+            {
+                // Editable fields get the same rounded frame and focus ring as the editor panels.
+                InputShell shell = new InputShell(box) { Location = new Point(0, 22) };
+                cell.Controls.Add(shell);
+                cell.Resize += delegate { shell.Width = Math.Max(70, cell.ClientSize.Width - 2); };
+                parent.Controls.Add(cell, column, row);
+                return;
+            }
             box.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             cell.Controls.Add(box);
             cell.Resize += delegate { box.Width = Math.Max(70, cell.ClientSize.Width - 2); };

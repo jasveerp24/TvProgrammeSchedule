@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -40,7 +41,7 @@ namespace TvProgrammeSchedule.Tests
             {
                 Title = "Test Show",
                 GenreId = genre.GenreId,
-                BroadcastDate = DateTime.Today
+                DurationMinutes = 60
             };
 
             // Create two channels.
@@ -159,8 +160,7 @@ namespace TvProgrammeSchedule.Tests
                 {
                     SeriesName = "Bad Dates",
                     StartDate = new DateTime(2026, 11, 11),
-                    EndDate = new DateTime(2026, 10, 31),
-                    Status = true
+                    EndDate = new DateTime(2026, 10, 31)
                 };
 
                 await Assert.ThrowsExactlyAsync<ArgumentException>(
@@ -179,8 +179,7 @@ namespace TvProgrammeSchedule.Tests
                 Programme programme = new Programme
                 {
                     Title = "",
-                    GenreId = 1,
-                    BroadcastDate = DateTime.Today
+                    GenreId = 1
                 };
 
                 await Assert.ThrowsExactlyAsync<ArgumentException>(
@@ -200,8 +199,7 @@ namespace TvProgrammeSchedule.Tests
                 Programme programme = new Programme
                 {
                     Title = "Star Trek Show",
-                    GenreId = 1234,
-                    BroadcastDate = DateTime.Today
+                    GenreId = 1234
                 };
 
                 await Assert.ThrowsExactlyAsync<ArgumentException>(
@@ -221,8 +219,7 @@ namespace TvProgrammeSchedule.Tests
                 {
                     Title = "Test Show",
                     GenreId = 1,
-                    EpisodeNumber = 0,
-                    BroadcastDate = DateTime.Today
+                    EpisodeNumber = 0
                 };
 
                 await Assert.ThrowsExactlyAsync<ArgumentException>(
@@ -250,23 +247,29 @@ namespace TvProgrammeSchedule.Tests
             }
         }
 
-        // Test 10: The end time must be later than the start time.
+        // Test 10: A programme with no duration cannot be scheduled,
+        // because its end time is worked out from the duration.
         [TestMethod]
-        public async Task EndTimeBeforeStartTimeIsRejected()
+        public async Task ProgrammeWithoutDurationCannotBeScheduled()
         {
             using (TvScheduleContext database = CreateTestDatabase())
             {
                 ScheduleService scheduleService = new ScheduleService(databaseOptions);
 
                 Schedule broadcast = await CreateScheduleData(database);
-
-                // Change the end time to 19:00.
-                // This is earlier than the start time of 20:00.
-                broadcast.EndTime = new TimeSpan(19, 0, 0);
+                await SetDuration(database, 0);
 
                 await Assert.ThrowsExactlyAsync<ArgumentException>(
                     () => scheduleService.AddAsync(broadcast));
             }
+        }
+
+        // Changes the test programme's running time.
+        private async Task SetDuration(TvScheduleContext database, int minutes)
+        {
+            Programme programme = await database.Programmes.FirstAsync();
+            programme.DurationMinutes = minutes;
+            await database.SaveChangesAsync();
         }
 
         // Test 11: Two broadcasts cannot overlap on the same channel.
@@ -351,6 +354,333 @@ namespace TvProgrammeSchedule.Tests
 
                 await Assert.ThrowsExactlyAsync<ArgumentException>(
                     () => scheduleService.AddAsync(broadcast));
+            }
+        }
+
+        // Makes the test programme an episode of a series
+        // that the supplier provides between these two dates.
+        private async Task<Series> MakeProgrammeAnEpisode(TvScheduleContext database, DateTime start, DateTime end)
+        {
+            Series series = new Series { SeriesName = "Supplied Series", StartDate = start, EndDate = end };
+            database.SeriesList.Add(series);
+            await database.SaveChangesAsync();
+
+            Programme programme = await database.Programmes.FirstAsync();
+            programme.SeriesId = series.SeriesId;
+            programme.SeasonNumber = 1;
+            programme.EpisodeNumber = 1;
+            await database.SaveChangesAsync();
+
+            return series;
+        }
+
+        // Test 14: An episode cannot be scheduled outside its series' start and end dates.
+        [TestMethod]
+        public async Task EpisodeOutsideSeriesDatesIsRejected()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                ScheduleService scheduleService = new ScheduleService(databaseOptions);
+
+                Schedule broadcast = await CreateScheduleData(database);
+
+                // The series is only supplied from tomorrow, but the broadcast is today.
+                await MakeProgrammeAnEpisode(database, DateTime.Today.AddDays(1), DateTime.Today.AddDays(30));
+
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => scheduleService.AddAsync(broadcast));
+            }
+        }
+
+        // Test 15: An episode can be scheduled inside its series' start and end dates.
+        [TestMethod]
+        public async Task EpisodeInsideSeriesDatesIsAllowed()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                ScheduleService scheduleService = new ScheduleService(databaseOptions);
+
+                Schedule broadcast = await CreateScheduleData(database);
+
+                await MakeProgrammeAnEpisode(database, DateTime.Today.AddDays(-1), DateTime.Today.AddDays(1));
+
+                Schedule saved = await scheduleService.AddAsync(broadcast);
+
+                Assert.IsTrue(saved.ScheduleId > 0);
+            }
+        }
+
+        // Test 16: A series' dates cannot be changed so that a scheduled episode falls outside them.
+        [TestMethod]
+        public async Task SeriesDatesThatStrandScheduledEpisodeAreRejected()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                ScheduleService scheduleService = new ScheduleService(databaseOptions);
+                SeriesService seriesService = new SeriesService(databaseOptions);
+
+                Schedule broadcast = await CreateScheduleData(database);
+                Series series = await MakeProgrammeAnEpisode(database, DateTime.Today.AddDays(-1), DateTime.Today.AddDays(1));
+                await scheduleService.AddAsync(broadcast);
+
+                // Move the start date past today's broadcast.
+                Series changes = new Series
+                {
+                    SeriesName = series.SeriesName,
+                    StartDate = DateTime.Today.AddDays(1),
+                    EndDate = DateTime.Today.AddDays(5)
+                };
+
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => seriesService.UpdateAsync(series.SeriesId, changes));
+            }
+        }
+
+        // Test 17: A film (no series) cannot have a season or episode number.
+        [TestMethod]
+        public async Task FilmWithEpisodeNumberIsRejected()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                ProgrammeService programmeService = new ProgrammeService(databaseOptions);
+
+                Programme film = new Programme
+                {
+                    Title = "The Film",
+                    GenreId = 1,
+                    EpisodeNumber = 1
+                };
+
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => programmeService.AddAsync(film));
+            }
+        }
+
+        // Test 18: The same season and episode cannot be added twice to one series.
+        [TestMethod]
+        public async Task DuplicateEpisodeInSeriesIsRejected()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                ProgrammeService programmeService = new ProgrammeService(databaseOptions);
+
+                await CreateScheduleData(database);
+                Series series = await MakeProgrammeAnEpisode(database, DateTime.Today, DateTime.Today.AddDays(30));
+                Genre genre = await database.Genres.FirstAsync();
+
+                // The test programme is already season 1, episode 1 of this series.
+                Programme sameEpisode = new Programme
+                {
+                    Title = "Copy",
+                    GenreId = genre.GenreId,
+                    SeriesId = series.SeriesId,
+                    SeasonNumber = 1,
+                    EpisodeNumber = 1
+                };
+
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => programmeService.AddAsync(sameEpisode));
+            }
+        }
+
+        // Test 19: Two genres cannot have the same name (capital letters do not matter).
+        [TestMethod]
+        public async Task DuplicateGenreNameIsRejected()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                GenreService genreService = new GenreService(databaseOptions);
+
+                await genreService.AddAsync("Drama", null);
+
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => genreService.AddAsync("drama", null));
+            }
+        }
+
+        // Test 20: Two channels cannot have the same name.
+        [TestMethod]
+        public async Task DuplicateChannelNameIsRejected()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                ChannelService channelService = new ChannelService(databaseOptions);
+
+                await channelService.AddAsync("MBC1", 1, "UTC+4");
+
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => channelService.AddAsync("MBC1", 2, "UTC+4"));
+            }
+        }
+
+        // Test 21: A broadcast can run past midnight (23:00 to 01:00 the next day).
+        [TestMethod]
+        public async Task BroadcastPastMidnightIsAllowed()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                ScheduleService scheduleService = new ScheduleService(databaseOptions);
+
+                Schedule broadcast = await CreateScheduleData(database);
+                await SetDuration(database, 120);
+                broadcast.StartTime = new TimeSpan(23, 0, 0);
+
+                Schedule saved = await scheduleService.AddAsync(broadcast);
+
+                Assert.IsTrue(saved.ScheduleId > 0);
+                Assert.AreEqual(DateTime.Today.AddDays(1).AddHours(1), saved.EndsAt);
+            }
+        }
+
+        // Test 22: A broadcast running past midnight blocks the next morning's slot on that channel.
+        [TestMethod]
+        public async Task OverlapAcrossMidnightIsRejected()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                ScheduleService scheduleService = new ScheduleService(databaseOptions);
+
+                Schedule lateShow = await CreateScheduleData(database);
+                await SetDuration(database, 120);
+                lateShow.StartTime = new TimeSpan(23, 0, 0);
+                await scheduleService.AddAsync(lateShow);
+
+                // 00:30 tomorrow is still inside the late show.
+                Schedule earlyShow = new Schedule
+                {
+                    ChannelId = lateShow.ChannelId,
+                    ProgrammeId = lateShow.ProgrammeId,
+                    BroadcastDate = DateTime.Today.AddDays(1),
+                    StartTime = new TimeSpan(0, 30, 0),
+                    EndTime = new TimeSpan(2, 0, 0),
+                    CreatedBy = lateShow.CreatedBy
+                };
+
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => scheduleService.AddAsync(earlyShow));
+
+                // Straight after it, at 01:00, is fine.
+                earlyShow.StartTime = new TimeSpan(1, 0, 0);
+                Schedule saved = await scheduleService.AddAsync(earlyShow);
+                Assert.IsTrue(saved.ScheduleId > 0);
+            }
+        }
+
+        // Test 23: A day's schedule includes a broadcast that started the night before.
+        [TestMethod]
+        public async Task DayScheduleIncludesBroadcastFromNightBefore()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                ScheduleService scheduleService = new ScheduleService(databaseOptions);
+
+                Schedule lateShow = await CreateScheduleData(database);
+                await SetDuration(database, 120);
+                lateShow.StartTime = new TimeSpan(23, 0, 0);
+                await scheduleService.AddAsync(lateShow);
+
+                List<Schedule> tomorrow = await scheduleService.GetByDateAsync(DateTime.Today.AddDays(1));
+
+                Assert.AreEqual(1, tomorrow.Count);
+            }
+        }
+
+        // Test 24: Timezones are saved in one standard form, and ones not in the list are rejected.
+        [TestMethod]
+        public async Task TimezoneIsSavedInStandardForm()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                ChannelService channelService = new ChannelService(databaseOptions);
+
+                Channel india = await channelService.AddAsync("India One", 1, "utc+05:30");
+                Channel london = await channelService.AddAsync("London One", 2, "GMT");
+                Channel dubai = await channelService.AddAsync("Dubai One", 3, "+4");
+
+                Assert.AreEqual("UTC+5:30", india.Timezone);
+                Assert.AreEqual("UTC+0", london.Timezone);
+                Assert.AreEqual("UTC+4", dubai.Timezone);
+
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => channelService.AddAsync("Bangkok One", 4, "UTC+7"));
+            }
+        }
+
+        // Test 25: The end time comes from the programme's duration.
+        // A 2h50 film at 20:00 ends at 22:50; at 23:00 it ends at 01:50 the next day.
+        [TestMethod]
+        public async Task EndTimeComesFromDuration()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                ScheduleService scheduleService = new ScheduleService(databaseOptions);
+
+                Schedule evening = await CreateScheduleData(database);
+                await SetDuration(database, 170);
+                Schedule saved = await scheduleService.AddAsync(evening);
+                Assert.AreEqual(new TimeSpan(22, 50, 0), saved.EndTime);
+
+                Schedule late = new Schedule
+                {
+                    ChannelId = evening.ChannelId,
+                    ProgrammeId = evening.ProgrammeId,
+                    BroadcastDate = DateTime.Today,
+                    StartTime = new TimeSpan(23, 0, 0),
+                    CreatedBy = evening.CreatedBy
+                };
+                saved = await scheduleService.AddAsync(late);
+                Assert.AreEqual(DateTime.Today.AddDays(1).AddHours(1).AddMinutes(50), saved.EndsAt);
+            }
+        }
+
+        // Test 26: Moving a broadcast to a new start time moves its end time with it.
+        [TestMethod]
+        public async Task ChangingStartTimeMovesEndTime()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                ScheduleService scheduleService = new ScheduleService(databaseOptions);
+
+                Schedule broadcast = await CreateScheduleData(database);
+                Schedule saved = await scheduleService.AddAsync(broadcast);
+
+                await scheduleService.UpdateTimesAsync(saved.ScheduleId, new TimeSpan(18, 30, 0));
+
+                Schedule? moved = await scheduleService.GetByIdAsync(saved.ScheduleId);
+                Assert.AreEqual(new TimeSpan(19, 30, 0), moved!.EndTime);
+            }
+        }
+
+        // Test 27: A broadcast that ends exactly at midnight is not listed on the next day.
+        [TestMethod]
+        public async Task BroadcastEndingAtMidnightIsNotListedNextDay()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                ScheduleService scheduleService = new ScheduleService(databaseOptions);
+
+                Schedule broadcast = await CreateScheduleData(database);
+                broadcast.StartTime = new TimeSpan(23, 0, 0);
+                await scheduleService.AddAsync(broadcast);
+
+                List<Schedule> tomorrow = await scheduleService.GetByDateAsync(DateTime.Today.AddDays(1));
+
+                Assert.AreEqual(0, tomorrow.Count);
+            }
+        }
+
+        // Test 28: A programme must have a duration.
+        [TestMethod]
+        public async Task ProgrammeWithoutDurationIsRejected()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                ProgrammeService programmeService = new ProgrammeService(databaseOptions);
+
+                Programme film = new Programme { Title = "No Length", GenreId = 1 };
+
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => programmeService.AddAsync(film));
             }
         }
     }

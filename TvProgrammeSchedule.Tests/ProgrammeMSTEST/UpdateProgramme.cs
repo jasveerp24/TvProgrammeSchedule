@@ -34,7 +34,7 @@ namespace TvProgrammeSchedule.Tests
                     Title = "Test Show 2",
                     AgeRating = "15",
                     GenreId = genre.GenreId,
-                    BroadcastDate = DateTime.Today
+                    DurationMinutes = 60
                 };
 
                 // Update the programme.
@@ -72,7 +72,7 @@ namespace TvProgrammeSchedule.Tests
                 {
                     Title = "Nobody",
                     GenreId = genre.GenreId,
-                    BroadcastDate = DateTime.Today
+                    DurationMinutes = 60
                 };
 
                 // Try to update a programme with an ID that does not exist.
