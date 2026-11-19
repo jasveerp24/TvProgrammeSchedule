@@ -365,7 +365,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 try
                 {
                     Permissions.Require(Permissions.CanManageProgrammes(session));
-                    await programmeService.DeleteAsync(p.ProgrammeId);
+                    if (!await programmeService.DeleteAsync(p.ProgrammeId))
+                    {
+                        throw new ArgumentException("This programme no longer exists.");
+                    }
                     await LoadAllAsync();
                     Feedback.Success("Programme deleted.");
                 }
