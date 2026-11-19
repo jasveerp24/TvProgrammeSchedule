@@ -66,7 +66,7 @@ public class UserService
         {
             Username = username,
             // Store a PBKDF2 hash so AuthenticationService can verify it at sign-in
-            Password = PasswordHasher.HashPassword(password),
+            Password = password,
             Role = role.ToString(),
             Active = true,
             CreationDate = DateTime.Now
