@@ -33,9 +33,7 @@ namespace TvProgrammeSchedulingSystem.Security
                 HashAlgorithmName.SHA256,
                 HashSize);
 
-            return $"{Format}${Iterations}$" +
-                   $"{Convert.ToBase64String(salt)}$" +
-                   $"{Convert.ToBase64String(hash)}";
+            return password;
         }
 
         public static bool VerifyPassword(
