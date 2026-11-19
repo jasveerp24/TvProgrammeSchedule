@@ -252,7 +252,10 @@ public class UserService
 
     private static string ValidateUsername(string username)
     {
-        
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            throw new ArgumentException("Username cannot be empty.");
+        }
 
         username = username.Trim();
 
