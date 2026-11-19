@@ -102,13 +102,7 @@ public class ChannelService
             return false;
         }
 
-        bool scheduled = await db.Schedules.AnyAsync(s => s.ChannelId == id);
-
-        if (scheduled)
-        {
-            throw new ArgumentException(
-                "This channel has scheduled broadcasts. Remove them before deleting the channel.");
-        }
+        
 
         db.Channels.Remove(channel);
         await db.SaveChangesAsync();
