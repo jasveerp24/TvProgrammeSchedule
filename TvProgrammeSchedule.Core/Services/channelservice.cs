@@ -79,7 +79,7 @@ public class ChannelService
             return false;
         }
 
-        await CheckNumberIsFreeAsync(db, channelNum, id);
+        
         await CheckNameIsFreeAsync(db, name, id);
 
         channel.Name = name;
