@@ -58,10 +58,12 @@ namespace TvProgrammeSchedulingSystem.Security
                     HashAlgorithmName.SHA256,
                     HashSize);
 
-                
+                return CryptographicOperations.FixedTimeEquals(
+                    actualHash,
+                    expectedHash);
             }
 
-            return true;
+            return false;
         }
 
         // True for either stored format. False for plain text or anything unrecognised.
