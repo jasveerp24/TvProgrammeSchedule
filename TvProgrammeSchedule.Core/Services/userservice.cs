@@ -50,7 +50,7 @@ public class UserService
     public async Task<UserRecord> AddAsync(string username, string password, UserRole role)
     {
         username = ValidateUsername(username);
-        PasswordValidator.validatePassword(password);
+        
         ValidateRole(role);
 
         await using var db = new TvScheduleContext(_options);
