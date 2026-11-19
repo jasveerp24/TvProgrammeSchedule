@@ -34,8 +34,7 @@ namespace TvProgrammeSchedulingSystem.Services
             }
 
             User? user =
-                userRepository.GetByUsername(username.Trim());
-
+                userRepository.GetByUsername(username);
             if (user == null)
             {
                 return false;
