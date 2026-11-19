@@ -45,7 +45,10 @@ namespace TvProgrammeSchedulingSystem.Services
                 password,
                 user.PasswordHash);
 
-            
+            if (!passwordMatches)
+            {
+                return false;
+            }
 
             CurrentUser = user;
             return true;
