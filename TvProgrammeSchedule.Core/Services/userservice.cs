@@ -72,8 +72,7 @@ public class UserService
             CreationDate = DateTime.Now
         };
 
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
+        
 
         HidePassword(user);
 
