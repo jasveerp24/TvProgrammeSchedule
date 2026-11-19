@@ -320,6 +320,47 @@ public class ProgrammeService
             throw new ArgumentException("Programme is required.");
         }
 
-        
+        if (string.IsNullOrWhiteSpace(programme.Title))
+        {
+            throw new ArgumentException("Title cannot be empty.");
+        }
+
+        // These limits match the column sizes in the programs table
+        if (programme.Title.Length > 150)
+        {
+            throw new ArgumentException("Title cannot exceed 150 characters.");
+        }
+
+        if (programme.Description != null && programme.Description.Length > 500)
+        {
+            throw new ArgumentException("Description cannot exceed 500 characters.");
+        }
+
+        if (programme.AgeRating != null && programme.AgeRating.Length > 10)
+        {
+            throw new ArgumentException("Age rating cannot exceed 10 characters.");
+        }
+
+        if (programme.EpisodeNumber != null && programme.EpisodeNumber < 1)
+        {
+            throw new ArgumentException("Episode number must be 1 or more.");
+        }
+
+        if (programme.SeasonNumber != null && programme.SeasonNumber < 1)
+        {
+            throw new ArgumentException("Season number must be 1 or more.");
+        }
+
+        // Under 24 hours, so a broadcast never ends at the same time it starts
+        if (programme.DurationMinutes < 1 || programme.DurationMinutes > 1439)
+        {
+            throw new ArgumentException("Duration must be between 1 minute and 23 hours 59 minutes.");
+        }
+
+        // A film (no series) has no season or episode number
+        if (programme.SeriesId == null && (programme.EpisodeNumber != null || programme.SeasonNumber != null))
+        {
+            throw new ArgumentException("Only a series episode can have a season or episode number.");
+        }
     }
 }
