@@ -441,7 +441,8 @@ namespace TvProgrammeSchedule.Tests
             }
         }
 
-        // Test 17: A film (no series) cannot have a season or episode number.
+        
+                // Test 17: A film (no series) cannot have a season or episode number.
         [TestMethod]
         public async Task FilmWithEpisodeNumberIsRejected()
         {
@@ -453,11 +454,14 @@ namespace TvProgrammeSchedule.Tests
                 {
                     Title = "The Film",
                     GenreId = 1,
+                    DurationMinutes = 120,
                     EpisodeNumber = 1
                 };
 
-                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(
                     () => programmeService.AddAsync(film));
+
+                Assert.AreEqual("Only a series episode can have a season or episode number.", error.Message);
             }
         }
 
