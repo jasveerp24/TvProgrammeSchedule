@@ -112,7 +112,7 @@ public class UserService
         }
 
         user.Username = username;
-        
+        user.Role = role.ToString();
 
         await db.SaveChangesAsync();
 
