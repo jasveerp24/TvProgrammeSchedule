@@ -97,7 +97,13 @@ public class ScheduleService
         Programme programme = await CheckParentsExistAsync(db, schedule);
         schedule.EndTime = EndTimeFor(programme, schedule.StartTime);
 
-        
+        await CheckOverlapAsync(
+            db,
+            schedule.ChannelId,
+            schedule.BroadcastDate,
+            schedule.StartTime,
+            schedule.EndTime,
+            0);
 
         db.Schedules.Add(schedule);
         await db.SaveChangesAsync();
