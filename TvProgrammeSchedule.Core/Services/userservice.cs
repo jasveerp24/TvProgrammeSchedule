@@ -38,16 +38,15 @@ public class UserService
     // Password hashes are blanked before users leave this service (TC_APP_018)
     public async Task<List<UserRecord>> GetAllAsync()
     {
-        await using var db = new TvScheduleContext(_options);
+        UserHashTable loadedTable = await LoadUsersAsync();
 
-        List<UserRecord> users = await db.Users
-            .AsNoTracking()
+        List<UserRecord> users = loadedTable.ToArray()
             .OrderBy(u => u.Username)
-            .ToListAsync();
+            .ToList();
 
-        foreach (UserRecord user in users)
+        for (int i = 0; i < users.Count; i++)
         {
-            HidePassword(user);
+            HidePassword(users[i]);
         }
 
         return users;
