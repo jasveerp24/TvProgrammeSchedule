@@ -358,6 +358,9 @@ public class ProgrammeService
         }
 
         // A film (no series) has no season or episode number
-       
+        if (programme.SeriesId == null && (programme.EpisodeNumber != null || programme.SeasonNumber != null))
+        {
+            throw new ArgumentException("Only a series episode can have a season or episode number.");
+        }
     }
 }
