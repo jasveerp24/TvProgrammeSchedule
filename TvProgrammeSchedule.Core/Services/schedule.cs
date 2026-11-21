@@ -225,8 +225,8 @@ public class ScheduleService
         DateTime dayAfter = date.Date.AddDays(1);
         List<Schedule> nearby = await db.Schedules
             .AsNoTracking()
-            .Where(s => s.ChannelId == channelId &&
-                        s.ScheduleId != ignoreId &&
+            // .Where(s => s.ChannelId == channelId &&
+                .Where(s => s.ScheduleId != ignoreId &&
                         s.BroadcastDate >= dayBefore &&
                         s.BroadcastDate <= dayAfter)
             .ToListAsync();
