@@ -275,12 +275,7 @@ public class ProgrammeService
 
     private static async Task CheckParentsExistAsync(TvScheduleContext db, Programme programme)
     {
-        bool genreExists = await db.Genres.AnyAsync(g => g.GenreId == programme.GenreId);
-
-        if (!genreExists)
-        {
-            throw new ArgumentException("Genre not found.");
-        }
+        
 
         if (programme.SeriesId != null)
         {
