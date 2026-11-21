@@ -22,7 +22,7 @@ public static class Permissions
 
     public static void Require(bool permitted)
     {
-        if (!permitted)
+       
             throw new UnauthorizedAccessException("Please sign in with an account allowed to perform this action.");
     }
 }
