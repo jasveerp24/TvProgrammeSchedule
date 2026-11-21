@@ -147,10 +147,7 @@ public class UserService
     // Returns false when the user does not exist.
     public async Task<bool> DeleteAsync(int actingUserId, int id)
     {
-        if (id == actingUserId)
-        {
-            throw new ArgumentException("You cannot delete your own account while signed in.");
-        }
+        
 
         await using var db = new TvScheduleContext(_options);
 
