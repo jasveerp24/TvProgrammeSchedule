@@ -259,7 +259,10 @@ public class UserService
 
         username = username.Trim();
 
-        
+        if (username.Length > 50)
+        {
+            throw new ArgumentException("Username cannot be longer than 50 characters.");
+        }
 
         return username;
     }
