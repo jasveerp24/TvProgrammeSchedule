@@ -168,7 +168,7 @@ namespace TvProgrammeSchedule.Tests
             }
         }
 
-        // Test 6: A programme must have a title.
+               // Test 6: A programme must have a title.
         [TestMethod]
         public async Task EmptyProgrammeTitleIsRejected()
         {
@@ -182,13 +182,14 @@ namespace TvProgrammeSchedule.Tests
                     GenreId = 1
                 };
 
-                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(
                     () => programmeService.AddAsync(programme));
+
+                Assert.AreEqual("Title cannot be empty.", error.Message);
             }
         }
 
-       
-        // a programme must use a genre that exists.
+        // A programme must use a genre that exists.
         [TestMethod]
         public async Task UnknownGenreIsRejected()
         {
@@ -199,11 +200,14 @@ namespace TvProgrammeSchedule.Tests
                 Programme programme = new Programme
                 {
                     Title = "Star Trek Show",
-                    GenreId = 1234
+                    GenreId = 1234,
+                    DurationMinutes = 60
                 };
 
-                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(
                     () => programmeService.AddAsync(programme));
+
+                Assert.AreEqual("Genre not found.", error.Message);
             }
         }
 
@@ -222,11 +226,12 @@ namespace TvProgrammeSchedule.Tests
                     EpisodeNumber = 0
                 };
 
-                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(
                     () => programmeService.AddAsync(programme));
+
+                Assert.AreEqual("Episode number must be 1 or more.", error.Message);
             }
         }
-
         
 
         // Test 9: A valid broadcast should be saved successfully.
