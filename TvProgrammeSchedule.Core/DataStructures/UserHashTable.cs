@@ -56,7 +56,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             }
             //Adding new node to the beginning of the chain(linked list)
             HashNode newNode = new HashNode(key, value);
-            newNode.Next = buckets[bucketIdx];
+            
             buckets[bucketIdx] = newNode;
             size++;
         }
