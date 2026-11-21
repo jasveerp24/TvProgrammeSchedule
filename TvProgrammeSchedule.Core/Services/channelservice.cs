@@ -146,7 +146,10 @@ public class ChannelService
             throw new ArgumentException("Channel name cannot be empty.");
         }
 
-        
+        if (channelNum <= 0)
+        {
+            throw new ArgumentException("Channel number must be a positive number.");
+        }
 
         if (string.IsNullOrWhiteSpace(timezone))
         {
