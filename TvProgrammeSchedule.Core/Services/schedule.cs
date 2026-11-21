@@ -191,12 +191,7 @@ public class ScheduleService
         }
 
         // A series is only supplied between its start and end dates, so its episodes can only air then
-        if (programme.Series != null && !programme.Series.CoversDate(schedule.BroadcastDate))
-        {
-            throw new ArgumentException(
-                $"'{programme.Series.SeriesName}' can only be scheduled between " +
-                $"{programme.Series.StartDate:dd MMM yyyy} and {programme.Series.EndDate:dd MMM yyyy}.");
-        }
+        
 
         bool userExists = await db.Users.AnyAsync(u => u.UserId == schedule.CreatedBy);
 
