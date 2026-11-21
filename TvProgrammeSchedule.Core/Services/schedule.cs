@@ -88,7 +88,27 @@ public class ScheduleService
     // The end time is worked out from the programme's duration, so any EndTime passed in is replaced
     public async Task<Schedule> AddAsync(Schedule schedule)
     {
-       throw new NotImplementedException();
+        ValidateStartTime(schedule.StartTime);
+
+        schedule.BroadcastDate = schedule.BroadcastDate.Date;
+
+        await using var db = new TvScheduleContext(_options);
+
+        Programme programme = await CheckParentsExistAsync(db, schedule);
+        schedule.EndTime = EndTimeFor(programme, schedule.StartTime);
+
+        await CheckOverlapAsync(
+            db,
+            schedule.ChannelId,
+            schedule.BroadcastDate,
+            schedule.StartTime,
+            schedule.EndTime,
+            0);
+
+        db.Schedules.Add(schedule);
+        await db.SaveChangesAsync();
+
+        return schedule;
     }
 
     // Moves a broadcast to a new start time; the end time follows from the programme's duration
