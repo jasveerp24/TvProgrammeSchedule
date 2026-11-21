@@ -478,17 +478,20 @@ namespace TvProgrammeSchedule.Tests
                 Genre genre = await database.Genres.FirstAsync();
 
                 // The test programme is already season 1, episode 1 of this series.
-                Programme sameEpisode = new Programme
+                               Programme sameEpisode = new Programme
                 {
                     Title = "Copy",
                     GenreId = genre.GenreId,
                     SeriesId = series.SeriesId,
                     SeasonNumber = 1,
-                    EpisodeNumber = 1
+                    EpisodeNumber = 1,
+                    DurationMinutes = 60
                 };
 
-                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(
                     () => programmeService.AddAsync(sameEpisode));
+
+                Assert.AreEqual("This series already has that season and episode.", error.Message);
             }
         }
 
