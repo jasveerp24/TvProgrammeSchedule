@@ -156,7 +156,10 @@ public class UserService
 
         UserRecord? user = await db.Users.FindAsync(id);
 
-        
+        if (user == null)
+        {
+            return false;
+        }
 
         // schedule.created_by points at this user, so the database would reject the delete
         bool createdSchedules = await db.Schedules.AnyAsync(s => s.CreatedBy == id);
