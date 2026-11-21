@@ -173,7 +173,13 @@ public class ScheduleService
     // Returns the programme, which is needed for its duration
     private static async Task<Programme> CheckParentsExistAsync(TvScheduleContext db, Schedule schedule)
     {
-        
+        bool channelExists = await db.Channels.AnyAsync(c => c.ChannelId == schedule.ChannelId);
+
+        if (!channelExists)
+        {
+            throw new ArgumentException("Channel not found.");
+        }
+
         Programme? programme = await db.Programmes
             .AsNoTracking()
             .Include(p => p.Series)
