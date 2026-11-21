@@ -221,7 +221,7 @@ public class ScheduleService
 
         // A broadcast can run past midnight, so slots on the day before and the day after can clash too.
         // Their full start/end date-times are compared in memory.
-       DateTime dayBefore = date.Date;
+        DateTime dayBefore = date.Date.AddDays(-1);
         DateTime dayAfter = date.Date.AddDays(1);
         List<Schedule> nearby = await db.Schedules
             .AsNoTracking()
