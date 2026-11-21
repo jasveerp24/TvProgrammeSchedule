@@ -99,7 +99,10 @@ public class UserService
         bool roleChanged = !string.Equals(user.Role, role.ToString(), StringComparison.OrdinalIgnoreCase);
         bool nameChanged = !string.Equals(user.Username, username, StringComparison.Ordinal);
 
-       
+        if (changingSelf && (roleChanged || nameChanged))
+        {
+            throw new ArgumentException("You cannot change your own username or role while signed in.");
+        }
 
         bool taken = await db.Users.AnyAsync(u => u.UserId != id && u.Username == username);
 
