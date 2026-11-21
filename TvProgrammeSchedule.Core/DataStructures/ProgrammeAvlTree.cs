@@ -351,10 +351,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 return false;
             }
 
-            if (updatedProgramme.ProgrammeId != programmeId)
-            {
-                return false;
-            }
+            
 
             // The ID is unchanged, so the tree does not need rebalancing.
             node.Programme = CopyProgramme(updatedProgramme);
