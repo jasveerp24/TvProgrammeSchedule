@@ -42,7 +42,7 @@ public class GenreService
 
         await using var db = new TvScheduleContext(_options);
 
-        
+        await CheckNameIsFreeAsync(db, name, 0);
 
         var genre = new Genre
         {
