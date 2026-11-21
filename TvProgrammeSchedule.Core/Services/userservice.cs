@@ -122,10 +122,7 @@ public class UserService
     // Enables or disables an account. Admins cannot disable themselves.
     public async Task<bool> SetActiveAsync(int actingUserId, int id, bool active)
     {
-        if (!active && id == actingUserId)
-        {
-            throw new ArgumentException("You cannot disable your own account.");
-        }
+        
 
         await using var db = new TvScheduleContext(_options);
 
