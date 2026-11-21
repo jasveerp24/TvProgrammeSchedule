@@ -101,7 +101,8 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             int index = GetBucketIndex(key);
 
             buckets[index] =
-                new Node(key, value, buckets[index]);
+    // new Node(key, value, buckets[index]);
+    new Node(key, value, null);
 
             Count++;
         }
