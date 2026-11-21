@@ -25,7 +25,7 @@ public class DatabaseConnectionChecker
         }
         catch (SqlException ex)
         {
-            LastMessage = $"Connection failed: {ex.Message}";
+            
             return false;
         }
         finally
