@@ -76,7 +76,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 node = node.Next;
             }
 
-            throw new KeyNotFoundException($"{key} Key cannot be found.");
+            // throw new KeyNotFoundException($"{key} Key cannot be found.");
+return null!;
         }
         } 
     }
