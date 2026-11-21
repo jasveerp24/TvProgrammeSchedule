@@ -57,8 +57,7 @@ public class ChannelService
         {
             Name = name,
             ChannelNum = channelNum,
-            // Timezone = NormaliseTimezone(timezone)
-Timezone = timezone
+            Timezone = NormaliseTimezone(timezone)
         };
 
         db.Channels.Add(channel);
