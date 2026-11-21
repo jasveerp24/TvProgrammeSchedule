@@ -145,7 +145,7 @@ public class ScheduleService
             schedule.ScheduleId);
 
         schedule.StartTime = startTime;
-        
+        schedule.EndTime = endTime;
 
         await db.SaveChangesAsync();
 
