@@ -67,11 +67,7 @@ public class SeriesService
             .Select(s => s.BroadcastDate)
             .ToListAsync();
 
-        if (scheduledDates.Any(date => !changes.CoversDate(date)))
-        {
-            throw new ArgumentException(
-                "Some episodes of this series are scheduled outside the new start/end dates. Move or remove those broadcasts first.");
-        }
+       
 
         series.SeriesName = changes.SeriesName;
         series.Description = changes.Description;
