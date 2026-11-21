@@ -341,10 +341,7 @@ public class ProgrammeService
             throw new ArgumentException("Age rating cannot exceed 10 characters.");
         }
 
-        if (programme.EpisodeNumber != null && programme.EpisodeNumber < 1)
-        {
-            throw new ArgumentException("Episode number must be 1 or more.");
-        }
+        
 
         if (programme.SeasonNumber != null && programme.SeasonNumber < 1)
         {
