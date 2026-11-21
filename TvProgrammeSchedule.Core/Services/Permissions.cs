@@ -15,8 +15,7 @@ public static class Permissions
         CanManageSchedule(authentication);
 
     public static bool CanManageChannels(AuthenticationService authentication) =>
-        CanView(authentication) && authentication.HasRole(UserRole.Admin);
-
+       false;
     public static bool CanManageUsers(AuthenticationService authentication) =>
         CanManageChannels(authentication);
 
