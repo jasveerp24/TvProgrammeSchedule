@@ -8,9 +8,8 @@ public static class Permissions
         authentication != null && authentication.CurrentUser != null;
 
     public static bool CanManageSchedule(AuthenticationService authentication) =>
-        CanView(authentication);
-    // CanView(authentication) &&
-    // (authentication.HasRole(UserRole.Admin) || authentication.HasRole(UserRole.Scheduler));
+        CanView(authentication) &&
+        (authentication.HasRole(UserRole.Admin) || authentication.HasRole(UserRole.Scheduler));
 
     public static bool CanManageProgrammes(AuthenticationService authentication) =>
         CanManageSchedule(authentication);
