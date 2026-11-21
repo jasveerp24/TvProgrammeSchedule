@@ -161,7 +161,7 @@ public class ProgrammeService
         ApplyChanges(programme, changes);
         await db.SaveChangesAsync();
 
-        
+        await ApplySavedProgrammeAsync(db, id, false);
 
         return true;
     }
