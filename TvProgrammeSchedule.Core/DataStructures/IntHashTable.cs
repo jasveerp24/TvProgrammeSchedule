@@ -147,7 +147,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                     else
                     {
                         // Skip over the removed node.
-                        previous.Next = current.Next;
+                        previous.Next = null;
                     }
 
                     Count--;
