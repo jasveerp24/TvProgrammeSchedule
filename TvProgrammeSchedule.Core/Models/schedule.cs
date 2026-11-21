@@ -21,8 +21,7 @@ public class Schedule
     // past midnight and ends the next day (not stored, so EF Core does not map them).
     public DateTime StartsAt => BroadcastDate.Date.Add(StartTime);
 
-    // public DateTime EndsAt => BroadcastDate.Date.Add(EndTime).AddDays(EndTime < StartTime ? 1 : 0);
-public DateTime EndsAt => BroadcastDate.Date.Add(EndTime);
+    public DateTime EndsAt => BroadcastDate.Date.Add(EndTime).AddDays(EndTime < StartTime ? 1 : 0);
 
     // Foreign key to users
     public int CreatedBy { get; set; }
