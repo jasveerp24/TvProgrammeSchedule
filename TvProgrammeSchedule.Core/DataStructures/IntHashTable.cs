@@ -93,10 +93,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
 
             // Grow before the number of records exceeds
             // 75% of the number of buckets.
-            if ((long)(Count + 1) * 4 > (long)Capacity * 3)
-            {
-                Resize();
-            }
+            
 
             int index = GetBucketIndex(key);
 
