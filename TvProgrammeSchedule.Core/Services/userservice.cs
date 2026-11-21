@@ -235,8 +235,7 @@ public class UserService
 
         UserRecord? record = await db.Users
             .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Username == username && u.Active);
-
+            .FirstOrDefaultAsync(u => u.Username == username);
         if (record == null)
         {
             return null;
