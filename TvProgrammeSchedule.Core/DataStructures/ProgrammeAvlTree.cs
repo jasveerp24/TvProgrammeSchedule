@@ -243,10 +243,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 return false;
             }
 
-            if (FindNode(programme.ProgrammeId) != null)
-            {
-                return false;
-            }
+            
 
             // Only the public operation changes the record count.
             Programme storedProgramme = CopyProgramme(programme);
