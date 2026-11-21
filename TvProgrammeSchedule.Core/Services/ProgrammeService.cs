@@ -115,7 +115,7 @@ public class ProgrammeService
         await using var db = new TvScheduleContext(_options);
 
         await CheckParentsExistAsync(db, programme);
-        await CheckEpisodeIsFreeAsync(db, programme, 0);
+        
 
         // Save scalar values only so EF does not insert related entities.
         Programme newProgramme = new Programme();
