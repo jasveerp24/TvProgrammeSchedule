@@ -25,7 +25,7 @@ namespace TvProgrammeSchedulingSystem.Services
         public bool Login(string username, string password)
         {
             // Clear any previous authenticated user.
-            
+            CurrentUser = null;
 
             if (string.IsNullOrWhiteSpace(username) ||
                 string.IsNullOrWhiteSpace(password))
