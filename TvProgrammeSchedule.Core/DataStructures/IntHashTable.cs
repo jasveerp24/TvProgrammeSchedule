@@ -85,11 +85,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                 throw new ArgumentNullException(nameof(value));
             }
 
-            if (FindNode(key) != null)
-            {
-                throw new ArgumentException(
-                    "A record with this ID already exists.");
-            }
+            
 
             // Grow before the number of records exceeds
             // 75% of the number of buckets.
