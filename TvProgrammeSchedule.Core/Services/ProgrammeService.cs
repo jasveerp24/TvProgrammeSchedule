@@ -320,10 +320,7 @@ public class ProgrammeService
             throw new ArgumentException("Programme is required.");
         }
 
-        if (string.IsNullOrWhiteSpace(programme.Title))
-        {
-            throw new ArgumentException("Title cannot be empty.");
-        }
+        
 
         // These limits match the column sizes in the programs table
         if (programme.Title.Length > 150)
