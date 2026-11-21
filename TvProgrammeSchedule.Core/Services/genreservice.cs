@@ -119,9 +119,6 @@ public class GenreService
 
     private static void ValidateName(string name)
     {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            throw new ArgumentException("Genre name cannot be empty.");
-        }
+        
     }
 }
