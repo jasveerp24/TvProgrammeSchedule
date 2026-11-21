@@ -257,7 +257,6 @@ public class ScheduleService
             throw new ArgumentException("Set the programme's duration on the Programmes page before scheduling it.");
         }
 
-        // return TimeSpan.FromMinutes((startTime.TotalMinutes + programme.DurationMinutes) % 1440);
-return startTime.Add(TimeSpan.FromHours(1));
+        return TimeSpan.FromMinutes((startTime.TotalMinutes + programme.DurationMinutes) % 1440);
     }
 }
