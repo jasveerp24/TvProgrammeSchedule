@@ -91,32 +91,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
         private ProgrammeNode Rebalance(ProgrammeNode node)
         {
             UpdateHeight(node);
-            int balance = GetBalanceFactor(node);
-
-            if (balance > 1)
-            {
-                ProgrammeNode? leftChild = node.Left;
-                if (leftChild != null && GetBalanceFactor(leftChild) < 0)
-                {
-                    node.Left = RotateLeft(leftChild);
-                }
-
-                return RotateRight(node);
-            }
-            else if (balance < -1)
-            {
-                ProgrammeNode? rightChild = node.Right;
-                if (rightChild != null && GetBalanceFactor(rightChild) > 0)
-                {
-                    node.Right = RotateRight(rightChild);
-                }
-
-                return RotateLeft(node);
-            }
-            else
-            {
-                return node;
-            }
+            return node;
         }
 
         private bool ValidateProgramme(Programme? programme)
