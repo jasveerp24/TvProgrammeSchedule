@@ -352,7 +352,10 @@ public class ProgrammeService
         }
 
         // Under 24 hours, so a broadcast never ends at the same time it starts
-        
+        if (programme.DurationMinutes < 1 || programme.DurationMinutes > 1439)
+        {
+            throw new ArgumentException("Duration must be between 1 minute and 23 hours 59 minutes.");
+        }
 
         // A film (no series) has no season or episode number
         if (programme.SeriesId == null && (programme.EpisodeNumber != null || programme.SeasonNumber != null))
