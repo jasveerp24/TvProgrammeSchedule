@@ -107,10 +107,7 @@ public class ProgrammeService
     {
         Validate(programme);
 
-        if (programme.ProgrammeId != 0)
-        {
-            throw new ArgumentException("A new programme must not have an existing ID.");
-        }
+        
 
         await using var db = new TvScheduleContext(_options);
 
