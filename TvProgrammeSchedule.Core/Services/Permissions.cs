@@ -9,7 +9,7 @@ public static class Permissions
 
     public static bool CanManageSchedule(AuthenticationService authentication) =>
         CanView(authentication) &&
-    authentication.HasRole(UserRole.Admin);
+        (authentication.HasRole(UserRole.Admin) || authentication.HasRole(UserRole.Scheduler));
 
     public static bool CanManageProgrammes(AuthenticationService authentication) =>
         CanManageSchedule(authentication);
