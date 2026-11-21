@@ -683,17 +683,19 @@ namespace TvProgrammeSchedule.Tests
 
         // Test 28: A programme must have a duration.
         [TestMethod]
-        public async Task ProgrammeWithoutDurationIsRejected()
-        {
-            using (TvScheduleContext database = CreateTestDatabase())
-            {
-                ProgrammeService programmeService = new ProgrammeService(databaseOptions);
+public async Task ProgrammeWithoutDurationIsRejected()
+{
+    using (TvScheduleContext database = CreateTestDatabase())
+    {
+        ProgrammeService programmeService = new ProgrammeService(databaseOptions);
 
-                Programme film = new Programme { Title = "No Length", GenreId = 1 };
+        Programme film = new Programme { Title = "No Length", GenreId = 1 };
 
-                await Assert.ThrowsExactlyAsync<ArgumentException>(
-                    () => programmeService.AddAsync(film));
-            }
-        }
+        ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(
+            () => programmeService.AddAsync(film));
+
+        Assert.AreEqual("Duration must be between 1 minute and 23 hours 59 minutes.", error.Message);
+    }
+}
     }
 }
