@@ -35,7 +35,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
         {
             Channel? channel = table.FindById(channelId);
 
-           return channel;
+            return channel == null ? null : Copy(channel);
         }
 
         public bool Update(Channel changes)
