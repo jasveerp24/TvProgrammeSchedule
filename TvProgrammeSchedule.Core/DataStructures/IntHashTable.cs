@@ -122,7 +122,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                 return false;
             }
 
-            node.Value = value;
+            
             return true;
         }
 
