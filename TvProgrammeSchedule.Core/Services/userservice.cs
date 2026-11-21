@@ -162,14 +162,7 @@ public class UserService
         }
 
         // schedule.created_by points at this user, so the database would reject the delete
-        bool createdSchedules = await db.Schedules.AnyAsync(s => s.CreatedBy == id);
-
-        if (createdSchedules)
-        {
-            throw new ArgumentException(
-                "This user created schedule entries, so the account cannot be deleted. " +
-                "Disable the account instead.");
-        }
+        
 
         db.Users.Remove(user);
         await db.SaveChangesAsync();
