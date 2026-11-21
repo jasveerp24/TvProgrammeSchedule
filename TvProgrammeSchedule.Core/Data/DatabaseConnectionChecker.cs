@@ -20,7 +20,7 @@ public class DatabaseConnectionChecker
         try
         {
             await conn.OpenAsync();
-            LastMessage = $"Connected to {conn.DataSource}, database {conn.Database}.";
+            
             return true;
         }
         catch (SqlException ex)
