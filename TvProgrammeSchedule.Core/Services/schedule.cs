@@ -46,8 +46,9 @@ public class ScheduleService
                 .ThenInclude(p => p!.Genre)
             .Include(s => s.Programme)
                 .ThenInclude(p => p!.Series)
-            .Where(s => s.BroadcastDate == day ||
-                        (s.BroadcastDate == dayBefore && s.EndTime < s.StartTime && s.EndTime > TimeSpan.Zero))
+            .Where(s => s.BroadcastDate == day)
+// .Where(s => s.BroadcastDate == day ||
+//             (s.BroadcastDate == dayBefore && s.EndTime < s.StartTime && s.EndTime > TimeSpan.Zero))
             .OrderBy(s => s.BroadcastDate)
             .ThenBy(s => s.StartTime)
             .ToListAsync();
