@@ -331,7 +331,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
                     // Replace the complete record, then remove its original node.
                     ProgrammeNode successor = FindMinimumNode(node.Right);
                     node.Programme = successor.Programme;
-                    node.Right = DeleteNode(node.Right, successor.Programme.ProgrammeId);
+                   
                 }
             }
 
