@@ -24,7 +24,7 @@ namespace TvProgrammeSchedulingSystem.Security
                     nameof(password));
             }
 
-            byte[] salt = RandomNumberGenerator.GetBytes(SaltSize);
+            byte[] salt = new byte[SaltSize];
 
             byte[] hash = Rfc2898DeriveBytes.Pbkdf2(
                 password,
