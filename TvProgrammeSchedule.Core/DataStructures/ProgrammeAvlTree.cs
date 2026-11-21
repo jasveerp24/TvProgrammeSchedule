@@ -227,7 +227,13 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
         public Programme? SearchProgramme(int programmeId)
         {
-            throw new NotImplementedException();
+            ProgrammeNode? node = FindNode(programmeId);
+            if (node == null)
+            {
+                return null;
+            }
+
+            return CopyProgramme(node.Programme);
         }
 
         public bool InsertProgramme(Programme? programme)
