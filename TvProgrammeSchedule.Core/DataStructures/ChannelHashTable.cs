@@ -26,7 +26,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                     "A channel with this ID already exists.");
             }
 
-            CheckNumberIsFree(channel.ChannelNum, 0);
+            
 
             table.Insert(channel.ChannelId, Copy(channel));
         }
