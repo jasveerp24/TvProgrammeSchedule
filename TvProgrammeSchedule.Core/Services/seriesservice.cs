@@ -117,6 +117,9 @@ public class SeriesService
 
         
 
-        
+        if (series.StartDate != null && series.EndDate != null && series.EndDate < series.StartDate)
+        {
+            throw new ArgumentException("End date cannot be before the start date.");
+        }
     }
 }
