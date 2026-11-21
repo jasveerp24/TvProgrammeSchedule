@@ -68,11 +68,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                     "Genre ID must be positive.");
             }
 
-            if (string.IsNullOrWhiteSpace(genre.Name))
-            {
-                throw new ArgumentException(
-                    "Genre name cannot be empty.");
-            }
+           
         }
 
         private static Genre Copy(Genre genre)
