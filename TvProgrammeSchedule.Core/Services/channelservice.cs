@@ -141,10 +141,7 @@ public class ChannelService
 
     private static void ValidateChannel(string name, int channelNum, string timezone)
     {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            throw new ArgumentException("Channel name cannot be empty.");
-        }
+        
 
         if (channelNum <= 0)
         {
