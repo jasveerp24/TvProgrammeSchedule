@@ -51,8 +51,7 @@ public class ChannelService
         await using var db = new TvScheduleContext(_options);
 
         await CheckNumberIsFreeAsync(db, channelNum, 0);
-        await CheckNameIsFreeAsync(db, name, 0);
-
+        
         var channel = new Channel
         {
             Name = name,
