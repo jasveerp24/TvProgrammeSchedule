@@ -233,7 +233,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 return null;
             }
 
-            return node.Programme;
+            return CopyProgramme(node.Programme);
         }
 
         public bool InsertProgramme(Programme? programme)
