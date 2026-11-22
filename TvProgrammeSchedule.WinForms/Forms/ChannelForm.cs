@@ -291,7 +291,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 genreChoices.Enabled = false;
                 var genreIds = new int[genreChoices.CheckedItems.Count];
                 for (int i = 0; i < genreIds.Length; i++)
-                    genreIds[i] = ((Genre)genreChoices.CheckedItems[i]).GenreId;
+                    genreIds[i] = ((Genre)genreChoices.CheckedItems[i]!).GenreId; // the list only holds genres
                 await channelService.SaveWithGenresAsync(editingId, channelName,
                     channelNumber, channelTimezone, genreIds, session);
 

@@ -128,6 +128,20 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return button;
         }
 
+        // Refresh button for a page header. Disabled while reloading, so repeated clicks cannot stack up reloads.
+        public static Button RefreshButton(Func<Task> reload)
+        {
+            Button refresh = Button("Refresh", false);
+            refresh.Width = 95;
+            refresh.Click += async delegate
+            {
+                refresh.Enabled = false;
+                try { await reload(); }
+                finally { refresh.Enabled = true; }
+            };
+            return refresh;
+        }
+
         public static Button IconButton(string label, string icon, bool primary, string colour = "white")
         {
             Button button = Button("  " + label, primary);
@@ -391,7 +405,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         }
 
         public static TableLayoutPanel PageLayout(string title, string subtitle, Control filterBar, Control mainContent,
-            string icon = "")
+            string icon = "", Func<Task>? refresh = null)
         {
             TableLayoutPanel page = new TableLayoutPanel
             {
@@ -425,6 +439,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             sub.Location = new Point(textLeft, 40);
             heading.Controls.Add(h);
             heading.Controls.Add(sub);
+            if (refresh != null)
+            {
+                // Top right of the header, like the Users and My Profile pages, so it never meets the filter bar
+                Button refreshButton = RefreshButton(refresh);
+                heading.Controls.Add(refreshButton);
+                heading.Resize += delegate { refreshButton.Location = new Point(heading.ClientSize.Width - refreshButton.Width, 14); };
+            }
             page.Controls.Add(heading, 0, 0);
             page.Controls.Add(filterBar, 0, 1);
             page.Controls.Add(mainContent, 0, 2);

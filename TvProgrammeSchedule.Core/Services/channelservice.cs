@@ -50,7 +50,7 @@ public class ChannelService
 
         var channel = new Channel
         {
-            Name = name,
+            Name = name.Trim(),
             ChannelNum = channelNum,
             Timezone = NormaliseTimezone(timezone)
         };
@@ -79,7 +79,7 @@ public class ChannelService
         await CheckNumberIsFreeAsync(db, channelNum, id);
         await CheckNameIsFreeAsync(db, name, id);
 
-        channel.Name = name;
+        channel.Name = name.Trim();
         channel.ChannelNum = channelNum;
         channel.Timezone = NormaliseTimezone(timezone);
 

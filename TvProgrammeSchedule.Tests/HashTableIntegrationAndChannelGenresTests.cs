@@ -288,6 +288,119 @@ public class HashTableIntegrationAndChannelGenresTests
         Assert.AreEqual(1, (await service.GetAllAsync()).Count);
     }
 
+    // What a Refresh button does: rows added or deleted outside this service appear only after RefreshAsync.
+    [TestMethod]
+    public async Task RefreshPicksUpRowsAddedAndDeletedOutsideTheService()
+    {
+        var options = Options();
+        var channels = new ChannelService(options);
+        var genres = new GenreService(options);
+        var users = new UserService(options);
+        var oldChannel = await channels.AddAsync("Old", 1, "UTC+0");
+        var oldGenre = await genres.AddAsync("Old", null);
+        var oldUser = await users.AddAsync("old", "DemoPassword1!", UserRole.Viewer);
+        await channels.GetAllAsync();
+        await genres.GetAllAsync();
+        await users.GetAllAsync();
+
+        using (var db = new TvScheduleContext(options))
+        {
+            db.Channels.Remove((await db.Channels.FindAsync(oldChannel.ChannelId))!);
+            db.Genres.Remove((await db.Genres.FindAsync(oldGenre.GenreId))!);
+            db.Users.Remove((await db.Users.FindAsync(oldUser.UserId))!);
+            db.Channels.Add(new Channel { Name = "New", ChannelNum = 2, Timezone = "UTC+0" });
+            db.Genres.Add(new Genre { Name = "New" });
+            db.Users.Add(new UserRecord { Username = "new", Password = "hash", Role = "Viewer", Active = true, CreationDate = DateTime.Now });
+            await db.SaveChangesAsync();
+        }
+
+        // Still the loaded snapshot
+        Assert.AreEqual("Old", (await channels.GetAllAsync()).Single().Name);
+        Assert.AreEqual("Old", (await genres.GetAllAsync()).Single().Name);
+        Assert.AreEqual("old", (await users.GetAllAsync()).Single().Username);
+
+        await channels.RefreshAsync();
+        await genres.RefreshAsync();
+        await users.RefreshAsync();
+
+        Assert.AreEqual("New", (await channels.GetAllAsync()).Single().Name);
+        Assert.AreEqual("New", (await genres.GetAllAsync()).Single().Name);
+        UserRecord newUser = (await users.GetAllAsync()).Single();
+        Assert.AreEqual("new", newUser.Username);
+        Assert.AreEqual("", newUser.Password); // a rebuilt table still hides password hashes
+        Assert.IsNull(await channels.GetByIdAsync(oldChannel.ChannelId));
+        Assert.IsNull(await genres.GetByIdAsync(oldGenre.GenreId));
+        Assert.IsNull(await users.GetByIdAsync(oldUser.UserId));
+    }
+
+    // Refresh and saves overlapping on one service must not lose a saved record from the table.
+    [TestMethod]
+    public async Task RefreshDuringWritesKeepsTableMatchingDatabase()
+    {
+        var options = Options();
+        var channels = new ChannelService(options);
+        var genres = new GenreService(options);
+        var users = new UserService(options);
+        await channels.GetAllAsync();
+        await genres.GetAllAsync();
+        await users.GetAllAsync();
+
+        var work = Enumerable.Range(1, 10).SelectMany(i => new Task[]
+        {
+            channels.AddAsync("Channel " + i, i, "UTC+0"),
+            channels.RefreshAsync(),
+            genres.AddAsync("Genre " + i, null),
+            genres.RefreshAsync()
+        }).ToList();
+        work.AddRange(Enumerable.Range(1, 3).SelectMany(i => new Task[]
+        {
+            users.AddAsync("user" + i, "DemoPassword1!", UserRole.Viewer),
+            users.RefreshAsync()
+        }));
+        await Task.WhenAll(work);
+
+        using var db = new TvScheduleContext(options);
+        CollectionAssert.AreEquivalent(
+            await db.Channels.Select(c => c.ChannelId).ToListAsync(),
+            (await channels.GetAllAsync()).Select(c => c.ChannelId).ToList());
+        CollectionAssert.AreEquivalent(
+            await db.Genres.Select(g => g.GenreId).ToListAsync(),
+            (await genres.GetAllAsync()).Select(g => g.GenreId).ToList());
+        CollectionAssert.AreEquivalent(
+            await db.Users.Select(u => u.UserId).ToListAsync(),
+            (await users.GetAllAsync()).Select(u => u.UserId).ToList());
+    }
+
+    // Names are trimmed before saving, so the table and SQL hold the same text and a refresh changes nothing.
+    [TestMethod]
+    public async Task SavedNamesMatchBetweenTableAndDatabase()
+    {
+        var options = Options();
+        var genres = new GenreService(options);
+        var channels = new ChannelService(options);
+        await genres.GetAllAsync();
+        await channels.GetAllAsync();
+        var genre = await genres.AddAsync("  Drama  ", "  Serious stories  ");
+        var channel = await channels.AddAsync("  News  ", 1, "UTC+0");
+
+        Assert.AreEqual("Drama", (await genres.GetByIdAsync(genre.GenreId))!.Name);
+        Assert.AreEqual("News", (await channels.GetByIdAsync(channel.ChannelId))!.Name);
+        using (var db = new TvScheduleContext(options))
+        {
+            Genre stored = (await db.Genres.FindAsync(genre.GenreId))!;
+            Assert.AreEqual("Drama", stored.Name);
+            Assert.AreEqual("Serious stories", stored.Description);
+            Assert.AreEqual("News", (await db.Channels.FindAsync(channel.ChannelId))!.Name);
+        }
+
+        Assert.IsTrue(await genres.UpdateAsync(genre.GenreId, " Comedy ", null));
+        Assert.IsTrue(await channels.UpdateAsync(channel.ChannelId, " Sport ", 1, "UTC+0"));
+        await genres.RefreshAsync();
+        await channels.RefreshAsync();
+        Assert.AreEqual("Comedy", (await genres.GetByIdAsync(genre.GenreId))!.Name);
+        Assert.AreEqual("Sport", (await channels.GetByIdAsync(channel.ChannelId))!.Name);
+    }
+
     [TestMethod]
     public async Task FailedCombinedSaveDoesNotPublishMetadataOrAssignmentChanges()
     {

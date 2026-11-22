@@ -41,8 +41,8 @@ public class GenreService
 
         var genre = new Genre
         {
-            Name = name,
-            Description = description
+            Name = name.Trim(),
+            Description = description?.Trim()
         };
 
         db.Genres.Add(genre);
@@ -68,8 +68,8 @@ public class GenreService
 
         await CheckNameIsFreeAsync(db, name, id);
 
-        genre.Name = name;
-        genre.Description = description;
+        genre.Name = name.Trim();
+        genre.Description = description?.Trim();
 
         await db.SaveChangesAsync();
         UpdateCache(genre);
