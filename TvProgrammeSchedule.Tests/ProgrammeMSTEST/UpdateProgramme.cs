@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
@@ -84,8 +85,70 @@ namespace TvProgrammeSchedule.Tests
                 Assert.IsFalse(updated);
             }
         }
-                
-        
-            
+
+        // Changing the duration moves the end time of existing broadcasts.
+        [TestMethod]
+        public void ChangingDurationRecalculatesBroadcastEndTimes()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                Genre genre = AddGenre(database, "Drama");
+                Programme programme = AddProgramme(database, "Test Show", genre.GenreId);
+                programme.DurationMinutes = 60;
+                database.SaveChanges();
+                ScheduleProgramme(database, programme); // 20:00 to 21:00
+
+                ProgrammeService programmeService = new ProgrammeService(databaseOptions);
+                Programme changes = new Programme { Title = "Test Show", GenreId = genre.GenreId, DurationMinutes = 90 };
+
+                bool updated = programmeService
+                    .UpdateAsync(programme.ProgrammeId, changes)
+                    .GetAwaiter().GetResult();
+
+                using TvScheduleContext check = new TvScheduleContext(databaseOptions);
+                Assert.IsTrue(updated);
+                Assert.AreEqual(new TimeSpan(21, 30, 0), check.Schedules.Single().EndTime);
+            }
+        }
+
+        // A longer duration that would overlap the next broadcast is refused, and nothing is saved.
+        [TestMethod]
+        public void ChangingDurationThatCausesOverlapIsRejected()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                Genre genre = AddGenre(database, "Drama");
+                Programme programme = AddProgramme(database, "Test Show", genre.GenreId);
+                programme.DurationMinutes = 60;
+                Programme next = AddProgramme(database, "News", genre.GenreId);
+                next.DurationMinutes = 60;
+                database.SaveChanges();
+                ScheduleProgramme(database, programme); // 20:00 to 21:00
+
+                Schedule first = database.Schedules.Single();
+                database.Schedules.Add(new Schedule
+                {
+                    ChannelId = first.ChannelId,
+                    ProgrammeId = next.ProgrammeId,
+                    CreatedBy = first.CreatedBy,
+                    BroadcastDate = first.BroadcastDate,
+                    StartTime = new TimeSpan(21, 0, 0),
+                    EndTime = new TimeSpan(22, 0, 0)
+                });
+                database.SaveChanges();
+
+                ProgrammeService programmeService = new ProgrammeService(databaseOptions);
+                Programme changes = new Programme { Title = "Test Show", GenreId = genre.GenreId, DurationMinutes = 90 };
+
+                Assert.ThrowsExactly<ArgumentException>(() => programmeService
+                    .UpdateAsync(programme.ProgrammeId, changes)
+                    .GetAwaiter().GetResult());
+
+                using TvScheduleContext check = new TvScheduleContext(databaseOptions);
+                Assert.AreEqual(60, check.Programmes.Single(p => p.ProgrammeId == programme.ProgrammeId).DurationMinutes);
+                Assert.AreEqual(new TimeSpan(21, 0, 0),
+                    check.Schedules.Single(s => s.ProgrammeId == programme.ProgrammeId).EndTime);
+            }
+        }
     }
 }

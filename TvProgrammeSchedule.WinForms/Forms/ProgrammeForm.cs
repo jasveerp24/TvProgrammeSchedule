@@ -64,7 +64,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             emptyList.BringToFront();
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Programmes", "Browse and manage the programme catalogue",
-                filter, Ui.TwoColumnContent(left, right), "clapperboard"));
+                filter, Ui.TwoColumnContent(left, right), "clapperboard", () => LoadAllAsync(true)));
 
             Ui.AddTextColumn(grid, "Title", "Title", 30);
             Ui.AddTextColumn(grid, "Genre", "Genre", 17);
@@ -164,10 +164,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return card;
         }
 
-        private async Task LoadAllAsync()
+        // Programmes and series are always read fresh; refresh = true also rebuilds the genre hash table
+        private async Task LoadAllAsync(bool refresh = false)
         {
             try
             {
+                if (refresh) await genreService.RefreshAsync();
                 List<Genre> genres = await genreService.GetAllAsync();
                 List<Series> seriesList = await seriesService.GetAllAsync();
                 allProgrammes = await programmeService.GetAllAsync();
