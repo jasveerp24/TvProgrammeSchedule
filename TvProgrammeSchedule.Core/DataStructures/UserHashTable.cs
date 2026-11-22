@@ -78,25 +78,6 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
             throw new KeyNotFoundException($"{key} Key cannot be found.");
         }
-        public UserRecord[] ToArray()
-        {
-            UserRecord[] result = new UserRecord[size];
-            int position = 0;
-
-            for (int i = 0; i < buckets.Length; i++)
-            {
-                HashNode? current = buckets[i];
-
-                while (current != null)
-                {
-                    result[position] = current.Value;
-                    position++;
-
-                    current = current.Next;
-                }
-            }
-            return result;
-        }
+        } 
     }
-}
 

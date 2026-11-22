@@ -13,36 +13,29 @@ namespace TvProgrammeSchedule.Core.Security
 
         public static void validatePassword(string password)
         {
-            var validationErrors = new List<string>();
-
-            if (string.IsNullOrWhiteSpace(password))
-            {
-                validationErrors.Add("Password cannot be null or whitespace.");
-            }
             if (password.Length < MinimumPasswordLength)
             {
-                validationErrors.Add("Password must be at least " + MinimumPasswordLength + " characters long.");
+                throw new ArgumentException("Password must be at least " + MinimumPasswordLength + " characters long.");
+            }
+            if (string.IsNullOrWhiteSpace(password))
+            {
+                throw new ArgumentException("Password cannot be null or whitespace.");
             }
             if (!Regex.IsMatch(password, @"[A-Z]"))
             {
-                validationErrors.Add("Password must contain at least one uppercase letter.");
+                throw new ArgumentException("Password must contain at least one uppercase letter.");
             }
             if (!Regex.IsMatch(password, @"[a-z]"))
             {
-                validationErrors.Add("Password must contain at least one lowercase letter.");
+                throw new ArgumentException("Password must contain at least one lowercase letter.");
             }
             if (!Regex.IsMatch(password, @"\d"))
             {
-                validationErrors.Add("Password must contain at least one digit.");
+                throw new ArgumentException("Password must contain at least one digit.");
             }
             if (!Regex.IsMatch(password, @"[!@#$%^&*(),.?""':{}|<>]"))
             {
-                validationErrors.Add("Password must contain at least one special character.");
-            }
-
-            if (validationErrors.Count > 0)
-            {
-                throw new ArgumentException("Invalid password: \n" + string.Join(" \n", validationErrors));
+                throw new ArgumentException("Password must contain at least one special character.");
             }
         }
     }

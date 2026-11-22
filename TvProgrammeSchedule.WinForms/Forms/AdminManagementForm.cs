@@ -464,7 +464,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Controls.Add(header);
             Ui.FieldLabel(card, "Username", 57);
             Ui.Field(card, username, 76);
-            username.MaxLength = UserValidator.maxUsernameLength;
+            username.MaxLength = 50;
             Ui.FieldLabel(card, "Role", 111);
             Ui.Field(card, role, 130);
 
@@ -503,13 +503,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private void Save(object? sender, EventArgs e)
         {
-            try
+            if (string.IsNullOrWhiteSpace(username.Text))
             {
-                UserValidator.validateUsername(username.Text);
-            }
-            catch (ArgumentException ex)
-            {
-                Feedback.Warning(ex.Message);
+                Feedback.Warning("Enter a username.");
                 return;
             }
             if (creating)

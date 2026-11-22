@@ -3,50 +3,32 @@ using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
 using TvProgrammeSchedulingSystem.Security;
 using TvProgrammeSchedule.Core.Security;
-using TvProgrammeSchedule.Core.DataStructures;
-
 
 namespace TvProgrammeSchedulingSystem.Services;
 
 public class UserService
 {
-    private UserHashTable? userTable;
+
     private readonly DbContextOptions<TvScheduleContext> _options;
 
     public UserService(DbContextOptions<TvScheduleContext> options)
     {
         _options = options;
     }
-    //Build new user hash table from database
-    private async Task<UserHashTable> LoadUsersAsync()
-    {
-        await using var db = new TvScheduleContext(_options);
-        
-        List<UserRecord> users = await db.Users
-            .AsNoTracking()
-            .ToListAsync();
-        
-        UserHashTable newTable = new UserHashTable();
-        foreach (UserRecord user in users)
-        {
-            newTable.Put(user.UserId, user);
-        }
-        userTable = newTable;
-        return newTable;
-    }
 
     // Password hashes are blanked before users leave this service (TC_APP_018)
     public async Task<List<UserRecord>> GetAllAsync()
     {
-        UserHashTable loadedTable = await LoadUsersAsync();
+        await using var db = new TvScheduleContext(_options);
 
-        List<UserRecord> users = loadedTable.ToArray()
+        List<UserRecord> users = await db.Users
+            .AsNoTracking()
             .OrderBy(u => u.Username)
-            .ToList();
+            .ToListAsync();
 
-        for (int i = 0; i < users.Count; i++)
+        foreach (UserRecord user in users)
         {
-            HidePassword(users[i]);
+            HidePassword(user);
         }
 
         return users;
@@ -54,26 +36,22 @@ public class UserService
 
     public async Task<UserRecord?> GetByIdAsync(int id)
     {
-        UserHashTable loadedTable = await LoadUsersAsync();
+        await using var db = new TvScheduleContext(_options);
 
-        UserRecord? user;
-        try
-        {
-            user = loadedTable.Get(id);
-        }
-        catch (KeyNotFoundException)
-        {
-            user = null;
-        }
+        UserRecord? user = await db.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.UserId == id);
+
         HidePassword(user);
+
         return user;
     }
 
     public async Task<UserRecord> AddAsync(string username, string password, UserRole role)
     {
-        username = UserValidator.validateUsername(username);
+        username = ValidateUsername(username);
         PasswordValidator.validatePassword(password);
-        //ValidateRole(role); //why?
+        ValidateRole(role);
 
         await using var db = new TvScheduleContext(_options);
 
@@ -105,8 +83,8 @@ public class UserService
     // actingUserId is the signed-in admin. They cannot change their own username or role.
     public async Task<bool> UpdateAsync(int actingUserId, int id, string username, UserRole role)
     {
-        username = UserValidator.validateUsername(username);
-        //ValidateRole(role);
+        username = ValidateUsername(username);
+        ValidateRole(role);
 
         await using var db = new TvScheduleContext(_options);
 
@@ -272,31 +250,30 @@ public class UserService
         return new User(record.UserId, record.Username, record.Password, role);
     }
 
-    //private static string ValidateUsername(string username)
-    //{
-    //    if (string.IsNullOrWhiteSpace(username))
-    //    {
-    //        throw new ArgumentException("Username cannot be empty.");
-    //    }
+    private static string ValidateUsername(string username)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            throw new ArgumentException("Username cannot be empty.");
+        }
 
-    //    username = username.Trim();
+        username = username.Trim();
 
-    //    if (username.Length > 50)
-    //    {
-    //        throw new ArgumentException("Username cannot be longer than 50 characters.");
-    //    }
+        if (username.Length > 50)
+        {
+            throw new ArgumentException("Username cannot be longer than 50 characters.");
+        }
 
-    //    return username;
-    //}
+        return username;
+    }
 
-    //private static void ValidateRole(UserRole role)
-    //{
-    //    if (!Enum.IsDefined(role))
-    //    {
-    //        throw new ArgumentException("The selected role is invalid.");
-    //    }
-    //}
-
+    private static void ValidateRole(UserRole role)
+    {
+        if (!Enum.IsDefined(role))
+        {
+            throw new ArgumentException("The selected role is invalid.");
+        }
+    }
 
     // Keeps the password hash from leaving the service
     private static void HidePassword(UserRecord? user)

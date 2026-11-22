@@ -2,8 +2,6 @@ using System;
 using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedulingSystem.Models;
-using TvProgrammeSchedulingSystem.Security;
-using TvProgrammeSchedule.Core.Security;
 
 namespace TvProgrammeSchedulingSystem.Data
 {
@@ -25,14 +23,18 @@ namespace TvProgrammeSchedulingSystem.Data
 
         public User? GetByUsername(string username)
         {
-            try
-            {
-                username = UserValidator.validateUsername(username);
-            }
-            catch (ArgumentException)
+            if (string.IsNullOrWhiteSpace(username))
             {
                 return null;
             }
+
+            username = username.Trim();
+
+            if (username.Length > 50)
+            {
+                return null;
+            }
+
             using var db = new TvScheduleContext(options);
 
             // Only active accounts can sign in
