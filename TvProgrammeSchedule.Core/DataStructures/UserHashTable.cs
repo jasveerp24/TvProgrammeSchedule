@@ -106,7 +106,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 node = node.Next;
             }
 
-            return true;
+            return false;
         }
 
         public UserRecord[] ToArray()
