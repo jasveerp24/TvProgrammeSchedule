@@ -93,7 +93,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
                     //Unlink the node from the chain(linked list)
                     if (previous == null)
                     {
-                        
+                        buckets[bucketIdx] = node.Next; // node was first in the chain
                     }
                     else
                     {
