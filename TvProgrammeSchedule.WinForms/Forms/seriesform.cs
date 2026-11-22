@@ -58,7 +58,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             emptyList.BringToFront();
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Series", "Shows made up of seasons and episodes",
-                BuildFilterBar(), Ui.TwoColumnContent(left, right), "sparkle"));
+                // Series and episodes are read fresh from SQL on every load, so Refresh just reloads
+                BuildFilterBar(), Ui.TwoColumnContent(left, right), "sparkle", LoadSeriesAsync));
 
             Ui.AddTextColumn(grid, "Name", "Series", 40);
             Ui.AddTextColumn(grid, "Start", "Start", 19);

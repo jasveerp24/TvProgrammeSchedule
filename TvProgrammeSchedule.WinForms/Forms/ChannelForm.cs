@@ -29,6 +29,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label emptyMessage = Ui.Label("", 9, false);
         private readonly Label emptyList = Ui.Label("No channels available for these filters.", 10, false);
         private List<Channel> allChannels = new List<Channel>();
+        private readonly GenreService genreService;
+        private readonly CheckedListBox genreChoices = new CheckedListBox();
+        private int selectionVersion;
+        private bool genresLoading;
+        private bool saving;
         private int editingId;
 
         public ChannelForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
@@ -37,6 +42,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Permissions.Require(Permissions.CanView(currentUser));
             session = currentUser;
             channelService = new ChannelService(options);
+            genreService = new GenreService(options);
             scheduleService = new ScheduleService(options);
             canEdit = Permissions.CanManageChannels(session);
             Dock = DockStyle.Fill;
@@ -78,6 +84,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             timezoneFilter.Location = new Point(261, 4);
             timezoneFilter.Width = 180;
             filter.Controls.Add(timezoneFilter);
+            Button refresh = Ui.Button("Refresh", false);
+            refresh.Location = new Point(450, 4);
+            refresh.Width = 90;
+            refresh.Click += async delegate
+            {
+                if (!saving) await LoadChannelsAsync(true);
+            };
+            filter.Controls.Add(refresh);
             if (canEdit)
             {
                 Button add = Ui.IconButton("Add Channel", "plus", true, "white");
@@ -111,6 +125,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             number.Enabled = canEdit;
             timezone.Enabled = canEdit;
 
+            genreChoices.Height = 110;
+            genreChoices.CheckOnClick = true;
+            genreChoices.DisplayMember = "Name";
+            genreChoices.Enabled = canEdit;
+            y = Ui.FieldRow(card, y, ("Supported genres (optional)", genreChoices));
+
             if (canEdit)
             {
                 Button save = Ui.IconButton("Save", "check", true, "white");
@@ -140,15 +160,24 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return card;
         }
 
-        private async Task LoadChannelsAsync()
+        private async Task<bool> LoadChannelsAsync(bool refresh = false)
         {
             try
             {
+                if (refresh)
+                {
+                    await channelService.RefreshAsync();
+                    await genreService.RefreshAsync();
+                }
+                var genres = await genreService.GetAllAsync();
+                genreChoices.Items.Clear();
+                foreach (var genre in genres) genreChoices.Items.Add(genre);
                 allChannels = await channelService.GetAllAsync();
                 FillTimezones();
                 RefreshGrid();
+                return true;
             }
-            catch (Exception error) { Feedback.Error(error); }
+            catch (Exception error) { Feedback.Error(error); return false; }
         }
 
         private void FillTimezones()
@@ -203,6 +232,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             number.Value = Math.Max(number.Minimum, Math.Min(number.Maximum, channel.ChannelNum));
             timezone.Text = channel.Timezone;
             FillBroadcasts(channel.ChannelId);
+            _ = FillGenresAsync(channel.ChannelId);
         }
 
         private async void FillBroadcasts(int channelId)
@@ -230,6 +260,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private void ClearEditor()
         {
+            selectionVersion++;
+            genresLoading = false;
+            genreChoices.Enabled = canEdit;
+            for (int i = 0; i < genreChoices.Items.Count; i++) genreChoices.SetItemChecked(i, false);
             editingId = 0;
             editorTitle.Text = canEdit ? "Add channel" : "Channel details";
             name.Text = "";
@@ -242,6 +276,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private async void Save(object? sender, EventArgs e)
         {
+            if (saving) return;
             try
             {
                 Permissions.Require(Permissions.CanManageChannels(session));
@@ -249,19 +284,59 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 string channelTimezone = timezone.Text.Trim();
                 int channelNumber = (int)number.Value;
 
-                if (editingId == 0)
-                {
-                    await channelService.AddAsync(channelName, channelNumber, channelTimezone);
-                }
-                else if (!await channelService.UpdateAsync(editingId, channelName, channelNumber, channelTimezone))
-                {
-                    throw new ArgumentException("This channel no longer exists.");
-                }
+                if (genresLoading)
+                    throw new ArgumentException("Please wait for the current operation to finish.");
+                saving = true;
+                grid.Enabled = false;
+                genreChoices.Enabled = false;
+                var genreIds = new int[genreChoices.CheckedItems.Count];
+                for (int i = 0; i < genreIds.Length; i++)
+                    genreIds[i] = ((Genre)genreChoices.CheckedItems[i]!).GenreId; // the list only holds genres
+                await channelService.SaveWithGenresAsync(editingId, channelName,
+                    channelNumber, channelTimezone, genreIds, session);
 
-                await LoadChannelsAsync();
-                Feedback.Success("Channel saved.");
+                bool refreshed = await LoadChannelsAsync();
+                Feedback.Success(refreshed ? "Channel saved."
+                    : "Channel saved, but the screen could not refresh. Click Refresh.");
             }
             catch (Exception error) { Feedback.Error(error); }
+            finally
+            {
+                saving = false;
+                grid.Enabled = true;
+                genreChoices.Enabled = canEdit && !genresLoading;
+            }
+        }
+
+        private async Task FillGenresAsync(int channelId)
+        {
+            int version = ++selectionVersion;
+            genresLoading = true;
+            genreChoices.Enabled = false;
+            try
+            {
+                var selectedGenres = await channelService.GetGenresAsync(channelId);
+                if (version != selectionVersion || editingId != channelId || IsDisposed) return;
+                for (int i = 0; i < genreChoices.Items.Count; i++)
+                {
+                    int id = ((Genre)genreChoices.Items[i]).GenreId;
+                    bool selected = false;
+                    foreach (var genre in selectedGenres)
+                        if (genre.GenreId == id) selected = true;
+                    genreChoices.SetItemChecked(i, selected);
+                }
+                genresLoading = false;
+            }
+            catch (Exception error)
+            {
+                // Keep saving blocked if assignments could not be read, avoiding accidental removal.
+                if (version == selectionVersion && !IsDisposed) Feedback.Error(error);
+            }
+            finally
+            {
+                if (version == selectionVersion && !IsDisposed)
+                    genreChoices.Enabled = canEdit && !saving && !genresLoading;
+            }
         }
 
         private async void GridAction(object? sender, DataGridViewCellEventArgs e)
@@ -280,9 +355,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 try
                 {
                     Permissions.Require(Permissions.CanManageChannels(session));
-                    await channelService.DeleteAsync(c.ChannelId);
-                    await LoadChannelsAsync();
-                    Feedback.Success("Channel deleted.");
+                    if (!await channelService.DeleteAsync(c.ChannelId))
+                        throw new ArgumentException("This channel no longer exists.");
+                    bool refreshed = await LoadChannelsAsync();
+                    Feedback.Success(refreshed ? "Channel deleted."
+                        : "Channel deleted, but the screen could not refresh. Click Refresh.");
                 }
                 catch (Exception error) { Feedback.Error(error); }
             }
