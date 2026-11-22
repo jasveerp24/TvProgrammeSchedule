@@ -78,6 +78,37 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
             throw new KeyNotFoundException($"{key} Key cannot be found.");
         }
+
+        // Remove value by key, returns false if the key is not in the table
+        public bool Remove(int key)
+        {
+            int bucketIdx = GetBucketIndex(key);
+            HashNode? node = buckets[bucketIdx];
+            HashNode? previous = null;
+
+            while (node != null)
+            {
+                if (node.Key.Equals(key))
+                {
+                    //Unlink the node from the chain(linked list)
+                    if (previous == null)
+                    {
+                        buckets[bucketIdx] = node.Next; // node was first in the chain
+                    }
+                    else
+                    {
+                        previous.Next = node.Next;
+                    }
+                    size--;
+                    return true;
+                }
+                previous = node;
+                node = node.Next;
+            }
+
+            return false;
+        }
+
         public UserRecord[] ToArray()
         {
             UserRecord[] result = new UserRecord[size];
