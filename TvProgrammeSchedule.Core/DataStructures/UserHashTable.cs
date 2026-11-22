@@ -50,7 +50,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 if (node.Key.Equals(key))
                 {
                     node.Value = value; // Update existing value
-                   
+                    return;
                 }
                 node = node.Next;
             }
