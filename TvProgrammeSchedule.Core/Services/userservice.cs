@@ -3,53 +3,72 @@ using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
 using TvProgrammeSchedulingSystem.Security;
 using TvProgrammeSchedule.Core.Security;
+using TvProgrammeSchedule.Core.DataStructures;
+
 
 namespace TvProgrammeSchedulingSystem.Services;
 
 public class UserService
 {
-
+    private UserHashTable? userTable;
     private readonly DbContextOptions<TvScheduleContext> _options;
 
     public UserService(DbContextOptions<TvScheduleContext> options)
     {
         _options = options;
     }
-
-    // Password hashes are blanked before users leave this service (TC_APP_018)
-    public async Task<List<UserRecord>> GetAllAsync()
+    // Builds the user hash table from the database once and reuses it.
+    // Add, update, enable/disable and delete then change the table directly instead of rebuilding it.
+    private async Task<UserHashTable> GetUserTableAsync()
     {
+        if (userTable != null)
+        {
+            return userTable;
+        }
+
         await using var db = new TvScheduleContext(_options);
 
         List<UserRecord> users = await db.Users
             .AsNoTracking()
-            .OrderBy(u => u.Username)
             .ToListAsync();
 
+        UserHashTable newTable = new UserHashTable();
         foreach (UserRecord user in users)
         {
+            // Password hashes are blanked before users leave this service (TC_APP_018)
             HidePassword(user);
+            newTable.Put(user.UserId, user);
         }
+        userTable = newTable;
+        return newTable;
+    }
 
-        return users;
+    public async Task<List<UserRecord>> GetAllAsync()
+    {
+        UserHashTable table = await GetUserTableAsync();
+
+        return table.ToArray()
+            .OrderBy(u => u.Username)
+            .ToList();
     }
 
     public async Task<UserRecord?> GetByIdAsync(int id)
     {
-        await using var db = new TvScheduleContext(_options);
+        UserHashTable table = await GetUserTableAsync();
 
-        UserRecord? user = await db.Users
-            .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.UserId == id);
-
-        HidePassword(user);
-
-        return user;
+        try
+        {
+            return table.Get(id);
+        }
+        catch (KeyNotFoundException)
+        {
+            return null;
+        }
     }
 
     public async Task<UserRecord> AddAsync(string username, string password, UserRole role)
     {
-        username = ValidateUsername(username);
+        username = UserValidator.validateUsername(username);
         PasswordValidator.validatePassword(password);
         ValidateRole(role);
 
@@ -76,6 +95,8 @@ public class UserService
         await db.SaveChangesAsync();
 
         HidePassword(user);
+        // Not loaded yet (null) means the next read loads it from the database anyway
+        userTable?.Put(user.UserId, user);
 
         return user;
     }
@@ -83,7 +104,7 @@ public class UserService
     // actingUserId is the signed-in admin. They cannot change their own username or role.
     public async Task<bool> UpdateAsync(int actingUserId, int id, string username, UserRole role)
     {
-        username = ValidateUsername(username);
+        username = UserValidator.validateUsername(username);
         ValidateRole(role);
 
         await using var db = new TvScheduleContext(_options);
@@ -116,6 +137,9 @@ public class UserService
 
         await db.SaveChangesAsync();
 
+        HidePassword(user);
+        userTable?.Put(user.UserId, user); // replaces the old copy of this user
+
         return true;
     }
 
@@ -139,6 +163,9 @@ public class UserService
         user.Active = active;
 
         await db.SaveChangesAsync();
+
+        HidePassword(user);
+        userTable?.Put(user.UserId, user); // replaces the old copy of this user
 
         return true;
     }
@@ -173,6 +200,7 @@ public class UserService
 
         db.Users.Remove(user);
         await db.SaveChangesAsync();
+        userTable?.Remove(id);
 
         return true;
     }
@@ -250,23 +278,8 @@ public class UserService
         return new User(record.UserId, record.Username, record.Password, role);
     }
 
-    private static string ValidateUsername(string username)
-    {
-        if (string.IsNullOrWhiteSpace(username))
-        {
-            throw new ArgumentException("Username cannot be empty.");
-        }
-
-        username = username.Trim();
-
-        if (username.Length > 50)
-        {
-            throw new ArgumentException("Username cannot be longer than 50 characters.");
-        }
-
-        return username;
-    }
-
+    // A UserRole can hold any number through a cast (e.g. (UserRole)99); the screens only offer
+    // valid roles, but this stops a coding mistake reaching the database with a clear message.
     private static void ValidateRole(UserRole role)
     {
         if (!Enum.IsDefined(role))

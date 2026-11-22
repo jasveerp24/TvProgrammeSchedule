@@ -68,6 +68,34 @@ namespace TvProgrammeSchedule.Tests
             Assert.ThrowsExactly<KeyNotFoundException>(() => users.Get(2));
         }
 
+        // With 4 buckets, IDs 1, 5 and 9 share a chain: 9 is first, 5 in the middle, 1 last
+        [TestMethod]
+        public void RemovedUsersAreGoneAndOthersStay()
+        {
+            UserHashTable users = new UserHashTable(4);
+            users.Put(1, MakeUser(1, "tommy", "Admin"));
+            users.Put(5, MakeUser(5, "sara", "Scheduler"));
+            users.Put(9, MakeUser(9, "omar", "Viewer"));
+
+            Assert.IsTrue(users.Remove(5)); // middle of the chain
+            Assert.IsTrue(users.Remove(9)); // first in the chain
+
+            Assert.ThrowsExactly<KeyNotFoundException>(() => users.Get(5));
+            Assert.ThrowsExactly<KeyNotFoundException>(() => users.Get(9));
+            Assert.AreEqual("tommy", users.Get(1).Username);
+            Assert.AreEqual(1, users.ToArray().Length);
+        }
+
+        [TestMethod]
+        public void RemovingMissingIdReturnsFalse()
+        {
+            UserHashTable users = new UserHashTable();
+            users.Put(1, MakeUser(1, "tommy", "Admin"));
+
+            Assert.IsFalse(users.Remove(2));
+            Assert.AreEqual(1, users.ToArray().Length);
+        }
+
         // Stores many more users than buckets, so every bucket holds a chain
         [TestMethod]
         public void ManyUsersAreAllFound()
