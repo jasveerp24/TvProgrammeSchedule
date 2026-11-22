@@ -1,3 +1,5 @@
+using System.Threading;
+using TvProgrammeSchedule.Core.DataStructures;
 using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
@@ -9,6 +11,9 @@ namespace TvProgrammeSchedulingSystem.Services;
 public class UserService
 {
 
+    private readonly SemaphoreSlim cacheGate = new(1, 1);
+    private UserHashTable? cache;
+
     private readonly DbContextOptions<TvScheduleContext> _options;
 
     public UserService(DbContextOptions<TvScheduleContext> options)
@@ -17,37 +22,20 @@ public class UserService
     }
 
     // Password hashes are blanked before users leave this service (TC_APP_018)
-    public async Task<List<UserRecord>> GetAllAsync()
+    private async Task<List<UserRecord>> GetAllCoreAsync()
     {
-        await using var db = new TvScheduleContext(_options);
-
-        List<UserRecord> users = await db.Users
-            .AsNoTracking()
-            .OrderBy(u => u.Username)
-            .ToListAsync();
-
-        foreach (UserRecord user in users)
-        {
-            HidePassword(user);
-        }
-
-        return users;
+        await EnsureLoadedAsync();
+        return cache!.ToArray().Select(c => CopyPublicUser(c)!).ToArray().OrderBy(c => c.Username).ToList();
     }
 
-    public async Task<UserRecord?> GetByIdAsync(int id)
+    private async Task<UserRecord?> GetByIdCoreAsync(int id)
     {
-        await using var db = new TvScheduleContext(_options);
-
-        UserRecord? user = await db.Users
-            .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.UserId == id);
-
-        HidePassword(user);
-
-        return user;
+        if (id <= 0) return null;
+        await EnsureLoadedAsync();
+        return CopyPublicUser(cache!.FindById(id));
     }
 
-    public async Task<UserRecord> AddAsync(string username, string password, UserRole role)
+    private async Task<UserRecord> AddCoreAsync(string username, string password, UserRole role)
     {
         username = ValidateUsername(username);
         PasswordValidator.validatePassword(password);
@@ -74,6 +62,7 @@ public class UserService
 
         db.Users.Add(user);
         await db.SaveChangesAsync();
+        UpdateCache(user);
 
         HidePassword(user);
 
@@ -81,7 +70,7 @@ public class UserService
     }
 
     // actingUserId is the signed-in admin. They cannot change their own username or role.
-    public async Task<bool> UpdateAsync(int actingUserId, int id, string username, UserRole role)
+    private async Task<bool> UpdateCoreAsync(int actingUserId, int id, string username, UserRole role)
     {
         username = ValidateUsername(username);
         ValidateRole(role);
@@ -92,6 +81,7 @@ public class UserService
 
         if (user == null)
         {
+            if (id > 0) cache?.Delete(id);
             return false;
         }
 
@@ -115,12 +105,13 @@ public class UserService
         user.Role = role.ToString();
 
         await db.SaveChangesAsync();
+        UpdateCache(user);
 
         return true;
     }
 
     // Enables or disables an account. Admins cannot disable themselves.
-    public async Task<bool> SetActiveAsync(int actingUserId, int id, bool active)
+    private async Task<bool> SetActiveCoreAsync(int actingUserId, int id, bool active)
     {
         if (!active && id == actingUserId)
         {
@@ -133,19 +124,21 @@ public class UserService
 
         if (user == null)
         {
+            if (id > 0) cache?.Delete(id);
             return false;
         }
 
         user.Active = active;
 
         await db.SaveChangesAsync();
+        UpdateCache(user);
 
         return true;
     }
 
     // Deletes an account (TC_APP_025 to TC_APP_028).
     // Returns false when the user does not exist.
-    public async Task<bool> DeleteAsync(int actingUserId, int id)
+    private async Task<bool> DeleteCoreAsync(int actingUserId, int id)
     {
         if (id == actingUserId)
         {
@@ -158,6 +151,7 @@ public class UserService
 
         if (user == null)
         {
+            if (id > 0) cache?.Delete(id);
             return false;
         }
 
@@ -173,11 +167,12 @@ public class UserService
 
         db.Users.Remove(user);
         await db.SaveChangesAsync();
+        cache?.Delete(id);
 
         return true;
     }
 
-    public async Task ChangePasswordAsync(int userId, string currentPassword, string newPassword)
+    private async Task ChangePasswordCoreAsync(int userId, string currentPassword, string newPassword)
     {
         PasswordValidator.validatePassword(newPassword);
 
@@ -198,12 +193,13 @@ public class UserService
         user.Password = PasswordHasher.HashPassword(newPassword);
 
         await db.SaveChangesAsync();
+        UpdateCache(user);
     }
 
     // Hashes any password still saved as plain text (for example a row inserted by hand in SSMS).
     // Rows already hashed in either format are skipped, so this is safe to run on every start.
     // Returns how many users were upgraded.
-    public async Task<int> UpgradeLegacyPasswordsAsync()
+    private async Task<int> UpgradeLegacyPasswordsCoreAsync()
     {
         await using var db = new TvScheduleContext(_options);
 
@@ -229,7 +225,7 @@ public class UserService
         return upgradedCount;
     }
 
-    public async Task<User?> GetActiveUserByUsernameAsync(string username)
+    private async Task<User?> GetActiveUserByUsernameCoreAsync(string username)
     {
         await using var db = new TvScheduleContext(_options);
 
@@ -282,5 +278,118 @@ public class UserService
         {
             user.Password = string.Empty;
         }
+    }
+
+    // Explicit refresh is required for changes from another service instance or application.
+    public async Task RefreshAsync()
+    {
+        await cacheGate.WaitAsync();
+        try { await LoadSnapshotAsync(); }
+        finally { cacheGate.Release(); }
+    }
+
+    private async Task EnsureLoadedAsync()
+    {
+        if (cache == null) await LoadSnapshotAsync();
+    }
+
+    private async Task LoadSnapshotAsync()
+    {
+        await using var db = new TvScheduleContext(_options);
+        var records = await db.Users.AsNoTracking().ToListAsync();
+        var loaded = new UserHashTable();
+        foreach (var record in records) loaded.Put(record.UserId, CopyPublicUser(record)!);
+        // Publish only a complete load. A failed refresh retains the previous snapshot.
+        cache = loaded;
+    }
+
+    private void UpdateCache(UserRecord record)
+    {
+        if (cache == null) return;
+        try { cache.Put(record.UserId, CopyPublicUser(record)!); }
+        catch { cache = null; }
+    }
+
+    private static UserRecord? CopyPublicUser(UserRecord? record)
+    {
+        if (record == null) return null;
+        return new UserRecord
+        {
+            UserId = record.UserId, Username = record.Username,
+            Password = string.Empty, Role = record.Role,
+            Active = record.Active, CreationDate = record.CreationDate
+        };
+    }
+
+    public async Task<List<UserRecord>> GetAllAsync()
+    {
+        await cacheGate.WaitAsync();
+        try { return await GetAllCoreAsync(); }
+        catch { cache = null; throw; }
+        finally { cacheGate.Release(); }
+    }
+
+    public async Task<UserRecord?> GetByIdAsync(int id)
+    {
+        await cacheGate.WaitAsync();
+        try { return await GetByIdCoreAsync(id); }
+        catch { cache = null; throw; }
+        finally { cacheGate.Release(); }
+    }
+
+    public async Task<UserRecord> AddAsync(string username, string password, UserRole role)
+    {
+        await cacheGate.WaitAsync();
+        try { return await AddCoreAsync(username, password, role); }
+        catch { cache = null; throw; }
+        finally { cacheGate.Release(); }
+    }
+
+    public async Task<bool> UpdateAsync(int actingUserId, int id, string username, UserRole role)
+    {
+        await cacheGate.WaitAsync();
+        try { return await UpdateCoreAsync(actingUserId, id, username, role); }
+        catch { cache = null; throw; }
+        finally { cacheGate.Release(); }
+    }
+
+    public async Task<bool> SetActiveAsync(int actingUserId, int id, bool active)
+    {
+        await cacheGate.WaitAsync();
+        try { return await SetActiveCoreAsync(actingUserId, id, active); }
+        catch { cache = null; throw; }
+        finally { cacheGate.Release(); }
+    }
+
+    public async Task<bool> DeleteAsync(int actingUserId, int id)
+    {
+        await cacheGate.WaitAsync();
+        try { return await DeleteCoreAsync(actingUserId, id); }
+        catch { cache = null; throw; }
+        finally { cacheGate.Release(); }
+    }
+
+    public async Task ChangePasswordAsync(int userId, string currentPassword, string newPassword)
+    {
+        await cacheGate.WaitAsync();
+        try { await ChangePasswordCoreAsync(userId, currentPassword, newPassword); }
+        catch { cache = null; throw; }
+        finally { cacheGate.Release(); }
+    }
+
+    public async Task<int> UpgradeLegacyPasswordsAsync()
+    {
+        await cacheGate.WaitAsync();
+        try { return await UpgradeLegacyPasswordsCoreAsync(); }
+        catch { cache = null; throw; }
+        finally { cacheGate.Release(); }
+    }
+
+    public async Task<User?> GetActiveUserByUsernameAsync(string username)
+    {
+        await cacheGate.WaitAsync();
+        try { return await GetActiveUserByUsernameCoreAsync(username); }
+        catch { cache = null; throw; }
+        finally { cacheGate.Release(); }
     }
 }
