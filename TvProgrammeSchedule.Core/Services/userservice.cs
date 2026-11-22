@@ -282,7 +282,10 @@ public class UserService
     // valid roles, but this stops a coding mistake reaching the database with a clear message.
     private static void ValidateRole(UserRole role)
     {
-        
+        if (!Enum.IsDefined(role))
+        {
+            throw new ArgumentException("The selected role is invalid.");
+        }
     }
 
     // Keeps the password hash from leaving the service
