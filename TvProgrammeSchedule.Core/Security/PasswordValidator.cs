@@ -44,7 +44,7 @@ namespace TvProgrammeSchedule.Core.Security
 
             if (validationErrors.Count > 0)
             {
-                throw new ArgumentException("Invalid password: \n" + validationErrors[0]);
+                throw new ArgumentException("Invalid password: \n" + string.Join(" \n", validationErrors));
             }
         }
     }
