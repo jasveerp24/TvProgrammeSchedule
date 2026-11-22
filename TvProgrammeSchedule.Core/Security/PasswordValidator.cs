@@ -14,7 +14,10 @@ namespace TvProgrammeSchedule.Core.Security
         public static void validatePassword(string password)
         {
             // Stop here: the checks below would crash on a null password
-            
+            if (string.IsNullOrWhiteSpace(password))
+            {
+                throw new ArgumentException("Password cannot be null or whitespace.");
+            }
 
             var validationErrors = new List<string>();
 
