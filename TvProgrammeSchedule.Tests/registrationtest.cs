@@ -86,7 +86,7 @@ using TvProgrammeSchedulingSystem.Services;
         Assert.ThrowsExactly<ArgumentException>(() =>
             userService.AddAsync(
                 "newuser",
-                "password456",
+                "Password#456",
                 UserRole.Viewer
             ).GetAwaiter().GetResult()
         );
