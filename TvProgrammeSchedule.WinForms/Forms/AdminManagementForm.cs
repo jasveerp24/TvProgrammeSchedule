@@ -85,6 +85,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             add.Location = new Point(700, 25);
             add.Click += delegate { AddUser(); };
             header.Controls.Add(add);
+            Button refresh = Ui.Button("Refresh", false);
+            refresh.Size = new Size(95, 42);
+            refresh.Click += async delegate { await LoadUsersAsync(true); };
+            header.Controls.Add(refresh);
+            header.Resize += delegate { refresh.Left = header.ClientSize.Width - add.Width - refresh.Width - 12; refresh.Top = 25; };
             header.Resize += delegate { add.Left = header.ClientSize.Width - add.Width - 2; };
             layout.Controls.Add(header, 0, 0);
 
@@ -186,11 +191,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
-        private async Task LoadUsersAsync()
+        private async Task LoadUsersAsync(bool refresh = false)
         {
             try
             {
                 Permissions.Require(Permissions.CanManageUsers(session));
+                if (refresh) await userService.RefreshAsync();
                 allUsers = await userService.GetAllAsync();
                 RefreshGrid();
             }

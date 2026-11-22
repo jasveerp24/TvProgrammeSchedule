@@ -42,8 +42,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             TableLayoutPanel layout = new TableLayoutPanel
             {
-                Dock = DockStyle.Top, ColumnCount = 1, RowCount = 3,
-                Padding = new Padding(26, 12, 26, 12), AutoSize = true,
+                Dock = DockStyle.Top,
+                ColumnCount = 1,
+                RowCount = 3,
+                Padding = new Padding(26, 12, 26, 12),
+                AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink
             };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -55,6 +58,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
             layout.Width = Math.Max(790, ClientSize.Width - 18);
 
             Panel heading = new Panel { Dock = DockStyle.Fill };
+            Button refresh = Ui.Button("Refresh", false);
+            refresh.Size = new Size(95, 36);
+            refresh.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            heading.Controls.Add(refresh);
+            heading.Resize += delegate { refresh.Location = new Point(heading.ClientSize.Width - 105, 25); };
+            refresh.Click += async delegate
+            {
+                try { await userService.RefreshAsync(); await LoadMyProfileAsync(); }
+                catch (Exception error) { Feedback.Error(error); }
+            };
             Label crumb = Ui.Label("ACCOUNT  /  MY PROFILE", 8, true);
             crumb.ForeColor = Ui.Muted;
             crumb.Location = new Point(0, 0);
@@ -144,8 +157,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             passwordCard.Dock = DockStyle.Fill;
             passwordCard.Margin = new Padding(0, 17, 0, 0);
             layout.Controls.Add(passwordCard, 0, 2);
-            PictureBox shield = new PictureBox { Image = Ui.SmallIcon("shield-check", "blue", 23),
-                Location = new Point(19, 19), Size = new Size(26, 26), SizeMode = PictureBoxSizeMode.CenterImage };
+            PictureBox shield = new PictureBox
+            {
+                Image = Ui.SmallIcon("shield-check", "blue", 23),
+                Location = new Point(19, 19),
+                Size = new Size(26, 26),
+                SizeMode = PictureBoxSizeMode.CenterImage
+            };
             passwordCard.Controls.Add(shield);
             Label securityTitle = Ui.Label("Change password", 11, true);
             securityTitle.Location = new Point(52, 17);
@@ -203,7 +221,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (password)
             {
                 // Editable fields get the same rounded frame and focus ring as the editor panels.
-                InputShell shell = new InputShell(box) { Location = new Point(0, 22) };
+                box.AccessibleName = label;
+                InputShell shell = new InputShell(box, showPasswordToggle: true)
+                {
+                    Location = new Point(0, 22)
+                };
                 cell.Controls.Add(shell);
                 cell.Resize += delegate { shell.Width = Math.Max(70, cell.ClientSize.Width - 2); };
                 parent.Controls.Add(cell, column, row);
@@ -269,6 +291,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
             currentPasswordBox.Clear();
             newPasswordBox.Clear();
             confirmPasswordBox.Clear();
+            foreach (TextBox box in new[] { currentPasswordBox, newPasswordBox, confirmPasswordBox })
+            {
+                if (box.Parent is InputShell shell) shell.HidePassword();
+            }
         }
     }
 }

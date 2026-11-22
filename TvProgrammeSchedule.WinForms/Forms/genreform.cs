@@ -46,7 +46,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             emptyList.BringToFront();
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Genres", "Categories used to group programmes",
-                BuildFilterBar(), Ui.TwoColumnContent(left, right), "filter"));
+                BuildFilterBar(), Ui.TwoColumnContent(left, right), "filter", () => LoadGenresAsync(true)));
 
             Ui.AddTextColumn(grid, "Name", "Genre", 35);
             Ui.AddTextColumn(grid, "Description", "Description", 60);
@@ -113,10 +113,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return card;
         }
 
-        private async Task LoadGenresAsync()
+        // refresh = true rebuilds the genre hash table from SQL, picking up changes made elsewhere
+        private async Task LoadGenresAsync(bool refresh = false)
         {
             try
             {
+                if (refresh) await genreService.RefreshAsync();
                 allGenres = await genreService.GetAllAsync();
                 RefreshGrid();
             }
