@@ -138,7 +138,7 @@ public class UserService
         await db.SaveChangesAsync();
 
         HidePassword(user);
-       
+        userTable?.Put(user.UserId, user); // replaces the old copy of this user
 
         return true;
     }
