@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -126,6 +126,20 @@ namespace TvProgrammeSchedule.WinForms.Forms
             button.FlatAppearance.MouseOverBackColor = primary ? hoverColour : RowHover;
             button.FlatAppearance.MouseDownBackColor = primary ? ColorTranslator.FromHtml("#1E40AF") : PaleBlue;
             return button;
+        }
+
+        // Refresh button for a page header. Disabled while reloading, so repeated clicks cannot stack up reloads.
+        public static Button RefreshButton(Func<Task> reload)
+        {
+            Button refresh = Button("Refresh", false);
+            refresh.Width = 95;
+            refresh.Click += async delegate
+            {
+                refresh.Enabled = false;
+                try { await reload(); }
+                finally { refresh.Enabled = true; }
+            };
+            return refresh;
         }
 
         public static Button IconButton(string label, string icon, bool primary, string colour = "white")
@@ -391,7 +405,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         }
 
         public static TableLayoutPanel PageLayout(string title, string subtitle, Control filterBar, Control mainContent,
-            string icon = "")
+            string icon = "", Func<Task>? refresh = null)
         {
             TableLayoutPanel page = new TableLayoutPanel
             {
@@ -425,6 +439,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             sub.Location = new Point(textLeft, 40);
             heading.Controls.Add(h);
             heading.Controls.Add(sub);
+            if (refresh != null)
+            {
+                // Top right of the header, like the Users and My Profile pages, so it never meets the filter bar
+                Button refreshButton = RefreshButton(refresh);
+                heading.Controls.Add(refreshButton);
+                heading.Resize += delegate { refreshButton.Location = new Point(heading.ClientSize.Width - refreshButton.Width, 14); };
+            }
             page.Controls.Add(heading, 0, 0);
             page.Controls.Add(filterBar, 0, 1);
             page.Controls.Add(mainContent, 0, 2);
@@ -555,9 +576,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private const int Ring = 2;
         private readonly Control input;
         private readonly Panel? clip;
+        private readonly Button? passwordToggle;
         private bool hovered;
 
-        public InputShell(Control field)
+        public InputShell(Control field, bool showPasswordToggle = false)
         {
             input = field;
             DoubleBuffered = true;
@@ -592,6 +614,53 @@ namespace TvProgrammeSchedule.WinForms.Forms
             input.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             Height = multiline ? input.Height + 16 + Ring * 2 : 34;
 
+            if (showPasswordToggle && input is TextBox passwordBox && !passwordBox.Multiline)
+            {
+                var toggle = new Button
+                {
+                    Text = "", Width = 30, Height = 26,
+                    FlatStyle = FlatStyle.Flat, BackColor = Color.White,
+                    UseVisualStyleBackColor = false,
+                    Cursor = Cursors.Hand, TabStop = true, TabIndex = 1,
+                    ImageAlign = ContentAlignment.MiddleCenter,
+                    AccessibleDescription = "Show or hide this password only."
+                };
+                passwordToggle = toggle;
+                toggle.FlatAppearance.BorderSize = 0;
+                passwordBox.TabIndex = 0;
+                Controls.Add(toggle);
+
+                toggle.Click += delegate
+                {
+                    int start = passwordBox.SelectionStart;
+                    int length = passwordBox.SelectionLength;
+                    passwordBox.UseSystemPasswordChar = !passwordBox.UseSystemPasswordChar;
+                    UpdatePasswordEye();
+                    passwordBox.Focus();
+                    passwordBox.Select(start, length);
+                    Invalidate();
+                };
+                passwordBox.TextChanged += delegate
+                {
+                    // Clearing after success or pressing Clear always restores masking.
+                    if (passwordBox.TextLength == 0 && !passwordBox.UseSystemPasswordChar)
+                    {
+                        passwordBox.UseSystemPasswordChar = true;
+                        UpdatePasswordEye();
+                    }
+                };
+                passwordBox.EnabledChanged += delegate
+                {
+                    toggle.Enabled = passwordBox.Enabled;
+                };
+                toggle.Enter += delegate { Invalidate(); };
+                toggle.Leave += delegate { Invalidate(); };
+                passwordBox.UseSystemPasswordChar = true;
+                toggle.Enabled = passwordBox.Enabled;
+                UpdatePasswordEye();
+                PerformLayout();
+            }
+
             input.Enter += delegate { Invalidate(); };
             input.Leave += delegate { Invalidate(); };
             input.EnabledChanged += delegate { if (clip != null) clip.BackColor = Fill; Invalidate(); };
@@ -602,6 +671,24 @@ namespace TvProgrammeSchedule.WinForms.Forms
             input.MouseEnter += hoverOn;
             input.MouseLeave += hoverOff;
             Click += delegate { input.Focus(); };
+        }
+
+        public void HidePassword()
+        {
+            if (passwordToggle == null || input is not TextBox passwordBox) return;
+            passwordBox.UseSystemPasswordChar = true;
+            UpdatePasswordEye();
+        }
+
+        private void UpdatePasswordEye()
+        {
+            if (passwordToggle == null || input is not TextBox passwordBox) return;
+            bool hidden = passwordBox.UseSystemPasswordChar;
+            string fieldName = passwordBox.AccessibleName ?? "password";
+            passwordToggle.AccessibleName = (hidden ? "Show " : "Hide ") + fieldName;
+            passwordToggle.Image = hidden
+                ? Ui.SmallIcon("eye", "muted", 20)
+                : Ui.SmallIcon("eye-off", "blue", 20);
         }
 
         private Color Fill => input.Enabled ? Color.White : Ui.Background;
@@ -623,7 +710,17 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 input.SetBounds(-1, -1, clip.Width + 2, input.Height);
             }
             else if (input is TextBox box && !box.Multiline)
-                input.SetBounds(Ring + 10, (Height - input.Height) / 2, Math.Max(20, inner - 20), input.Height);
+            {
+                int reservedWidth = passwordToggle == null ? 0 : 34;
+                input.SetBounds(Ring + 10, (Height - input.Height) / 2,
+                    Math.Max(20, inner - 20 - reservedWidth), input.Height);
+                if (passwordToggle != null)
+                {
+                    passwordToggle.SetBounds(Width - Ring - 36, Ring + 3, 30,
+                        Math.Max(18, Height - Ring * 2 - 6));
+                    passwordToggle.BringToFront();
+                }
+            }
             else if (input is NumericUpDown)
                 input.SetBounds(Ring + 8, (Height - input.Height) / 2, Math.Max(20, inner - 12), input.Height);
             else
@@ -634,7 +731,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             base.OnPaint(e);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            bool focused = input.ContainsFocus;
+            bool focused = input.ContainsFocus || passwordToggle?.Focused == true;
             if (focused)
             {
                 using (SolidBrush halo = new SolidBrush(Ui.PaleBlue))
