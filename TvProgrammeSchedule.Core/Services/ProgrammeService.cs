@@ -158,7 +158,15 @@ public class ProgrammeService
         await CheckParentsExistAsync(db, changes);
         await CheckEpisodeIsFreeAsync(db, changes, id);
 
+        bool durationChanged = programme.DurationMinutes != changes.DurationMinutes;
         ApplyChanges(programme, changes);
+
+        if (durationChanged)
+        {
+            await RecalculateBroadcastEndTimesAsync(db, programme);
+        }
+
+        // One SaveChanges, so the programme and its broadcasts are updated together or not at all
         await db.SaveChangesAsync();
 
         await ApplySavedProgrammeAsync(db, id, false);
@@ -258,6 +266,58 @@ public class ProgrammeService
             // SQL has already committed, so discard the stale catalogue.
             programmeTree = null;
             Debug.WriteLine(exception);
+        }
+    }
+
+    // Broadcasts store their end time, so a new duration moves every end time.
+    // The change is refused if any broadcast would then overlap another on its channel.
+    private static async Task RecalculateBroadcastEndTimesAsync(TvScheduleContext db, Programme programme)
+    {
+        List<Schedule> broadcasts = await db.Schedules
+            .Where(s => s.ProgrammeId == programme.ProgrammeId)
+            .ToListAsync();
+
+        if (broadcasts.Count == 0)
+        {
+            return;
+        }
+
+        foreach (Schedule broadcast in broadcasts)
+        {
+            broadcast.EndTime = ScheduleService.EndTimeFor(programme, broadcast.StartTime);
+        }
+
+        // A broadcast can run past midnight, so include the day before and after
+        List<int> channelIds = broadcasts.Select(b => b.ChannelId).Distinct().ToList();
+        DateTime from = broadcasts.Min(b => b.BroadcastDate).Date.AddDays(-1);
+        DateTime to = broadcasts.Max(b => b.BroadcastDate).Date.AddDays(1);
+
+        List<Schedule> others = await db.Schedules
+            .AsNoTracking()
+            .Where(s => s.ProgrammeId != programme.ProgrammeId &&
+                        channelIds.Contains(s.ChannelId) &&
+                        s.BroadcastDate >= from &&
+                        s.BroadcastDate <= to)
+            .ToListAsync();
+
+        // Check against other programmes and against this programme's own repeats
+        List<Schedule> everything = others.Concat(broadcasts).ToList();
+
+        foreach (Schedule broadcast in broadcasts)
+        {
+            Schedule? clash = everything.FirstOrDefault(s =>
+                s != broadcast &&
+                s.ChannelId == broadcast.ChannelId &&
+                s.StartsAt < broadcast.EndsAt &&
+                s.EndsAt > broadcast.StartsAt);
+
+            if (clash != null)
+            {
+                throw new ArgumentException(
+                    $"The new duration would make the {broadcast.StartsAt:dd MMM yyyy HH:mm} broadcast " +
+                    $"overlap another broadcast on that channel at {clash.StartsAt:HH:mm}. " +
+                    "Move or remove that broadcast first.");
+            }
         }
     }
 

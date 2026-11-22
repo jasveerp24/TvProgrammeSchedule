@@ -250,7 +250,7 @@ public class ScheduleService
     }
 
     // Start time plus the programme's duration. It can pass midnight: 23:00 + 2h50 ends at 01:50 the next day.
-    private static TimeSpan EndTimeFor(Programme programme, TimeSpan startTime)
+    internal static TimeSpan EndTimeFor(Programme programme, TimeSpan startTime)
     {
         if (programme.DurationMinutes < 1 || programme.DurationMinutes > 1439)
         {
