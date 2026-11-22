@@ -168,7 +168,7 @@ namespace TvProgrammeSchedule.Tests
             }
         }
 
-        // Test 6: A programme must have a title.
+               // Test 6: A programme must have a title.
         [TestMethod]
         public async Task EmptyProgrammeTitleIsRejected()
         {
@@ -182,13 +182,14 @@ namespace TvProgrammeSchedule.Tests
                     GenreId = 1
                 };
 
-                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(
                     () => programmeService.AddAsync(programme));
+
+                Assert.AreEqual("Title cannot be empty.", error.Message);
             }
         }
 
-       
-        // a programme must use a genre that exists.
+        // A programme must use a genre that exists.
         [TestMethod]
         public async Task UnknownGenreIsRejected()
         {
@@ -199,11 +200,14 @@ namespace TvProgrammeSchedule.Tests
                 Programme programme = new Programme
                 {
                     Title = "Star Trek Show",
-                    GenreId = 1234
+                    GenreId = 1234,
+                    DurationMinutes = 60
                 };
 
-                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(
                     () => programmeService.AddAsync(programme));
+
+                Assert.AreEqual("Genre not found.", error.Message);
             }
         }
 
@@ -222,11 +226,12 @@ namespace TvProgrammeSchedule.Tests
                     EpisodeNumber = 0
                 };
 
-                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(
                     () => programmeService.AddAsync(programme));
+
+                Assert.AreEqual("Episode number must be 1 or more.", error.Message);
             }
         }
-
         
 
         // Test 9: A valid broadcast should be saved successfully.
@@ -436,7 +441,8 @@ namespace TvProgrammeSchedule.Tests
             }
         }
 
-        // Test 17: A film (no series) cannot have a season or episode number.
+        
+                // Test 17: A film (no series) cannot have a season or episode number.
         [TestMethod]
         public async Task FilmWithEpisodeNumberIsRejected()
         {
@@ -448,11 +454,14 @@ namespace TvProgrammeSchedule.Tests
                 {
                     Title = "The Film",
                     GenreId = 1,
+                    DurationMinutes = 120,
                     EpisodeNumber = 1
                 };
 
-                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(
                     () => programmeService.AddAsync(film));
+
+                Assert.AreEqual("Only a series episode can have a season or episode number.", error.Message);
             }
         }
 
@@ -469,17 +478,20 @@ namespace TvProgrammeSchedule.Tests
                 Genre genre = await database.Genres.FirstAsync();
 
                 // The test programme is already season 1, episode 1 of this series.
-                Programme sameEpisode = new Programme
+                               Programme sameEpisode = new Programme
                 {
                     Title = "Copy",
                     GenreId = genre.GenreId,
                     SeriesId = series.SeriesId,
                     SeasonNumber = 1,
-                    EpisodeNumber = 1
+                    EpisodeNumber = 1,
+                    DurationMinutes = 60
                 };
 
-                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(
                     () => programmeService.AddAsync(sameEpisode));
+
+                Assert.AreEqual("This series already has that season and episode.", error.Message);
             }
         }
 
@@ -671,17 +683,19 @@ namespace TvProgrammeSchedule.Tests
 
         // Test 28: A programme must have a duration.
         [TestMethod]
-        public async Task ProgrammeWithoutDurationIsRejected()
-        {
-            using (TvScheduleContext database = CreateTestDatabase())
-            {
-                ProgrammeService programmeService = new ProgrammeService(databaseOptions);
+public async Task ProgrammeWithoutDurationIsRejected()
+{
+    using (TvScheduleContext database = CreateTestDatabase())
+    {
+        ProgrammeService programmeService = new ProgrammeService(databaseOptions);
 
-                Programme film = new Programme { Title = "No Length", GenreId = 1 };
+        Programme film = new Programme { Title = "No Length", GenreId = 1 };
 
-                await Assert.ThrowsExactlyAsync<ArgumentException>(
-                    () => programmeService.AddAsync(film));
-            }
-        }
+        ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(
+            () => programmeService.AddAsync(film));
+
+        Assert.AreEqual("Duration must be between 1 minute and 23 hours 59 minutes.", error.Message);
+    }
+}
     }
 }

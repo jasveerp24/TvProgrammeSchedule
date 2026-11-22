@@ -121,6 +121,9 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return false;
         }
 
+        // dev1's name for Delete, kept so its tests and callers still compile
+        public bool Remove(int key) => Delete(key);
+
         public UserRecord[] ToArray()
         {
             var result = new UserRecord[size];

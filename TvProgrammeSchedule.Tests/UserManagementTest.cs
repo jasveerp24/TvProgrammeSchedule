@@ -142,5 +142,50 @@ namespace TvProgrammeSchedule.Tests
             // Assert
             Assert.AreEqual("Username cannot be longer than 50 characters.", error.Message);
         }
+
+        [TestMethod]
+        [Description("A role outside Viewer, Scheduler and Admin is rejected before saving")]
+        public async Task invalidRoleIsRejected()
+        {
+            ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
+                userService.AddAsync("ghost", testPassword, (UserRole)99));
+
+            Assert.AreEqual("The selected role is invalid.", error.Message);
+        }
+
+        [TestMethod]
+        [Description("A null password gives a clear message instead of crashing")]
+        public async Task nullPasswordIsRejected()
+        {
+            ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
+                userService.AddAsync("ghost", null!, UserRole.Viewer));
+
+            Assert.AreEqual("Password cannot be null or whitespace.", error.Message);
+        }
+
+        [TestMethod]
+        [Description("The user hash table is kept up to date after add, edit, disable and delete")]
+        public async Task userTableFollowsChanges()
+        {
+            // Loads the table
+            Assert.AreEqual(1, (await userService.GetAllAsync()).Count);
+
+            UserRecord tommy = await userService.AddAsync("tommy", testPassword, UserRole.Scheduler);
+            Assert.AreEqual(2, (await userService.GetAllAsync()).Count);
+            Assert.AreEqual(string.Empty, (await userService.GetByIdAsync(tommy.UserId))!.Password);
+
+            await userService.UpdateAsync(admin.UserId, tommy.UserId, "thomas", UserRole.Viewer);
+            UserRecord edited = (await userService.GetByIdAsync(tommy.UserId))!;
+            Assert.AreEqual("thomas", edited.Username);
+            Assert.AreEqual("Viewer", edited.Role);
+            Assert.AreEqual(string.Empty, edited.Password);
+
+            await userService.SetActiveAsync(admin.UserId, tommy.UserId, false);
+            Assert.IsFalse((await userService.GetByIdAsync(tommy.UserId))!.Active);
+
+            await userService.DeleteAsync(admin.UserId, tommy.UserId);
+            Assert.IsNull(await userService.GetByIdAsync(tommy.UserId));
+            Assert.AreEqual(1, (await userService.GetAllAsync()).Count);
+        }
     }
 }
