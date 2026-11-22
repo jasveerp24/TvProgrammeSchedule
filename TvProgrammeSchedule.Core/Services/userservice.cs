@@ -105,7 +105,7 @@ public class UserService
     public async Task<bool> UpdateAsync(int actingUserId, int id, string username, UserRole role)
     {
         username = UserValidator.validateUsername(username);
-        ValidateRole(role);
+        
 
         await using var db = new TvScheduleContext(_options);
 
