@@ -311,13 +311,7 @@ public class ProgrammeService
                 s.StartsAt < broadcast.EndsAt &&
                 s.EndsAt > broadcast.StartsAt);
 
-            if (clash != null)
-            {
-                throw new ArgumentException(
-                    $"The new duration would make the {broadcast.StartsAt:dd MMM yyyy HH:mm} broadcast " +
-                    $"overlap another broadcast on that channel at {clash.StartsAt:HH:mm}. " +
-                    "Move or remove that broadcast first.");
-            }
+            
         }
     }
 
