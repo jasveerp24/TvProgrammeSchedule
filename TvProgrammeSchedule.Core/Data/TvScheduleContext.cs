@@ -10,6 +10,7 @@ public class TvScheduleContext : DbContext
     {
     }
 
+    public DbSet<ChannelGenre> ChannelGenres => Set<ChannelGenre>();
     public DbSet<Genre> Genres => Set<Genre>();
     public DbSet<Channel> Channels => Set<Channel>();
     public DbSet<Series> SeriesList => Set<Series>();
@@ -19,6 +20,19 @@ public class TvScheduleContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<ChannelGenre>(entity =>
+        {
+            entity.ToTable("channel_genres", "dbo");
+            entity.HasKey(link => new { link.ChannelId, link.GenreId });
+            entity.Property(link => link.ChannelId).HasColumnName("channel_id");
+            entity.Property(link => link.GenreId).HasColumnName("genre_id");
+            // Removing a catalogue record removes its assignments, never the other catalogue.
+            entity.HasOne(link => link.Channel).WithMany()
+                .HasForeignKey(link => link.ChannelId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(link => link.Genre).WithMany()
+                .HasForeignKey(link => link.GenreId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<Genre>(entity =>
         {
             entity.ToTable("genres", "dbo");

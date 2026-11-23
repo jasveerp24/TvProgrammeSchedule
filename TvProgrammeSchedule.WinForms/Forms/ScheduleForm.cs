@@ -58,7 +58,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             left.Controls.Add(timeline);
             Panel right = BuildDetails();
             Controls.Add(Ui.PageLayout("Schedule", "Broadcasts for the selected day",
-                BuildFilters(), Ui.TwoColumnContent(left, right), "calendar"));
+                BuildFilters(), Ui.TwoColumnContent(left, right), "calendar", () => FillChannelsAsync(true)));
 
             date.Value = DateTime.Today;
             date.ValueChanged += async delegate { await RefreshTimelineAsync(); };
@@ -175,23 +175,28 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     new Point(w * 3 / 5, h - 17), new Point(w, h - 35), new Point(w, h) });
         }
 
-        private async Task FillChannelsAsync()
+        // refresh = true rebuilds the channel hash table from SQL first.
+        // Re-selecting the channel fires SelectedIndexChanged, which reloads the timeline.
+        private async Task FillChannelsAsync(bool refresh = false)
         {
             try
             {
+                if (refresh) await channelService.RefreshAsync();
                 allChannels = await channelService.GetAllAsync();
             }
             catch (Exception error)
             {
                 Feedback.Error(error);
-                allChannels = new List<Channel>();
+                if (!refresh) allChannels = new List<Channel>(); // a failed refresh keeps the last list
             }
 
+            string? chosen = channelFilter.SelectedItem as string;
             channelFilter.Items.Clear();
             channelFilter.Items.Add("All Channels");
             foreach (Channel c in allChannels)
                 channelFilter.Items.Add(c.Name);
-            channelFilter.SelectedIndex = 0;
+            int keep = chosen == null ? -1 : channelFilter.Items.IndexOf(chosen);
+            channelFilter.SelectedIndex = keep > 0 ? keep : 0;
         }
 
         private static DateTime StartOf(Schedule entry)
