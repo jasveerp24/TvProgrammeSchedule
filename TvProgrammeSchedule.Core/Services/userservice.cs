@@ -316,7 +316,7 @@ public class UserService
         return new UserRecord
         {
             UserId = record.UserId, Username = record.Username,
-            Password = record.Password, Role = record.Role,
+            Password = string.Empty, Role = record.Role,
             Active = record.Active, CreationDate = record.CreationDate
         };
     }
