@@ -57,7 +57,7 @@ public class ChannelService
 
         db.Channels.Add(channel);
         await db.SaveChangesAsync();
-        UpdateCache(channel);
+        
 
         return channel;
     }
