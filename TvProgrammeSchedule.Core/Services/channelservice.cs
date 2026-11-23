@@ -308,7 +308,9 @@ public class ChannelService
             await CheckNumberIsFreeAsync(db, channelNum, id);
             await CheckNameIsFreeAsync(db, name, id);
             // SQL queries here verify current references, not the custom-search requirement.
-            
+            foreach (int genreId in selectedIds)
+                if (!await db.Genres.AnyAsync(genre => genre.GenreId == genreId))
+                    throw new ArgumentException("A selected genre no longer exists. Refresh and try again.");
 
             Channel channel;
             if (id == 0)
