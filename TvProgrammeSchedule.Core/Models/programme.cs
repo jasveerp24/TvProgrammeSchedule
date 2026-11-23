@@ -12,6 +12,11 @@ public class Programme
     public int? SeasonNumber { get; set; }
     // Running time in minutes; a broadcast ends this long after it starts
     public int DurationMinutes { get; set; }
+
+    // Source metadata, independent of local programme and schedule identifiers.
+    public string? ExternalSource { get; set; }
+    public int? ExternalId { get; set; }
+    public DateTime? OriginalReleaseDate { get; set; }
     public Genre? Genre { get; set; }
     public Series? Series { get; set; }
 }

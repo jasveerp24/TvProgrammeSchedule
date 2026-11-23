@@ -13,6 +13,11 @@ public class Series
 
     public DateTime? EndDate { get; set; }
 
+    // The premiere date is metadata, not the supplier's permitted scheduling window.
+    public string? ExternalSource { get; set; }
+    public int? ExternalId { get; set; }
+    public DateTime? OriginalFirstAirDate { get; set; }
+
     // Active = today is inside the supplier's start/end dates (not stored, so it can't go stale)
     public bool IsActive => CoversDate(DateTime.Today);
 
