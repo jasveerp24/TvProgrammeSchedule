@@ -82,9 +82,9 @@ public class ChannelService
         channel.Name = name.Trim();
         channel.ChannelNum = channelNum;
         channel.Timezone = NormaliseTimezone(timezone);
-         UpdateCache(channel);
+
         await db.SaveChangesAsync();
-       
+        UpdateCache(channel);
 
         return true;
     }
@@ -260,7 +260,7 @@ public class ChannelService
     {
         await cacheGate.WaitAsync();
         try { return await UpdateCoreAsync(id, name, channelNum, timezone); }
-        catch {  throw; }
+        catch { cache = null; throw; }
         finally { cacheGate.Release(); }
     }
 
