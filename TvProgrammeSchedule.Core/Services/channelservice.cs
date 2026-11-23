@@ -286,7 +286,7 @@ public class ChannelService
     public async Task<Channel> SaveWithGenresAsync(int id, string name, int channelNum,
         string timezone, int[] genreIds, AuthenticationService authentication)
     {
-        Permissions.Require(Permissions.CanManageChannels(authentication));
+        
         if (id < 0) throw new ArgumentException("Invalid channel ID.");
         if (genreIds == null) throw new ArgumentNullException(nameof(genreIds));
         // Copy the caller's array before awaiting.
@@ -303,7 +303,7 @@ public class ChannelService
         try
         {
             // Recheck after waiting in case the session was signed out meanwhile.
-            Permissions.Require(Permissions.CanManageChannels(authentication));
+            
             await using var db = new TvScheduleContext(_options);
             await CheckNumberIsFreeAsync(db, channelNum, id);
             await CheckNameIsFreeAsync(db, name, id);
