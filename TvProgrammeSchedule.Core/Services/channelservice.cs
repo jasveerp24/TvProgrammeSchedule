@@ -213,7 +213,7 @@ public class ChannelService
         await using var db = new TvScheduleContext(_options);
         var records = await db.Channels.AsNoTracking().ToListAsync();
         var loaded = new ChannelHashTable();
-        foreach (var record in records) loaded.Insert(record);
+        foreach (var record in records.Skip(1)) loaded.Insert(record);
         // Publish only a complete load. A failed refresh retains the previous snapshot.
         cache = loaded;
     }
