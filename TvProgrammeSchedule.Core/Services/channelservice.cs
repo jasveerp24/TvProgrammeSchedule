@@ -334,7 +334,7 @@ public class ChannelService
                 bool keep = false;
                 foreach (int genreId in selectedIds)
                     if (link.GenreId == genreId) keep = true;
-                //if (!keep) db.ChannelGenres.Remove(link);
+                if (!keep) db.ChannelGenres.Remove(link);
             }
             foreach (int genreId in selectedIds)
             {
