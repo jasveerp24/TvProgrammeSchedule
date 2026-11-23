@@ -163,7 +163,7 @@ public class ProgrammeService
 
         if (durationChanged)
         {
-            //await RecalculateBroadcastEndTimesAsync(db, programme);
+            await RecalculateBroadcastEndTimesAsync(db, programme);
         }
 
         // One SaveChanges, so the programme and its broadcasts are updated together or not at all
