@@ -205,7 +205,7 @@ public class ChannelService
 
     private async Task EnsureLoadedAsync()
     {
-        await LoadSnapshotAsync();
+        if (cache == null) await LoadSnapshotAsync();
     }
 
     private async Task LoadSnapshotAsync()
