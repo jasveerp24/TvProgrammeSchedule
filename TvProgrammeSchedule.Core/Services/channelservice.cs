@@ -345,12 +345,13 @@ public class ChannelService
                     { Channel = channel, GenreId = genreId });
             }
             // SQL Server makes this SaveChanges atomic, including a new generated ID.
-            await db.SaveChangesAsync();
             UpdateCache(channel);
+            await db.SaveChangesAsync();
+            
             return new Channel { ChannelId = channel.ChannelId, Name = channel.Name,
                 ChannelNum = channel.ChannelNum, Timezone = channel.Timezone };
         }
-        catch { cache = null; throw; }
+        catch { throw; }
         finally { cacheGate.Release(); }
     }
 }
