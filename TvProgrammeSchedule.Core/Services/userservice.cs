@@ -284,7 +284,7 @@ public class UserService
     public async Task RefreshAsync()
     {
         await cacheGate.WaitAsync();
-        try {  }
+        try { await LoadSnapshotAsync(); }
         finally { cacheGate.Release(); }
     }
 
