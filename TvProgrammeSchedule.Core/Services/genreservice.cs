@@ -41,7 +41,7 @@ public class GenreService
 
         var genre = new Genre
         {
-            Name = name.Trim(),
+            Name = name,
             Description = description?.Trim()
         };
 
