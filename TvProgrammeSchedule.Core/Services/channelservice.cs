@@ -109,8 +109,7 @@ public class ChannelService
                 "This channel has scheduled broadcasts. Remove them before deleting the channel.");
         }
 
-        var assignments = await db.ChannelGenres.Where(link => link.ChannelId == id).ToListAsync();
-        db.ChannelGenres.RemoveRange(assignments);
+        
         db.Channels.Remove(channel);
         await db.SaveChangesAsync();
         cache?.Delete(id);
