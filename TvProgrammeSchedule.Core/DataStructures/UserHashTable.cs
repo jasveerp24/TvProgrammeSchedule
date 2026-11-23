@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 using TvProgrammeSchedulingSystem.Models;
@@ -112,7 +112,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 {
                     if (previous == null) buckets[index] = node.Next;
                     else previous.Next = node.Next;
-                    size--;
+                    
                     return true;
                 }
                 previous = node;
