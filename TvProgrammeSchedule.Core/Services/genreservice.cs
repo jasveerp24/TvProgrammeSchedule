@@ -72,7 +72,7 @@ public class GenreService
         genre.Description = description?.Trim();
 
         await db.SaveChangesAsync();
-        UpdateCache(genre);
+        
 
         return true;
     }
