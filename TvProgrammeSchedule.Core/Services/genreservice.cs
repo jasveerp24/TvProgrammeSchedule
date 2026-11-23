@@ -47,7 +47,7 @@ public class GenreService
 
         db.Genres.Add(genre);
         await db.SaveChangesAsync();
-        
+        UpdateCache(genre);
 
         return genre;
     }
