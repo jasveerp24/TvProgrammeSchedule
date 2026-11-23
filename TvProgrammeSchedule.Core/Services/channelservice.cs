@@ -199,7 +199,7 @@ public class ChannelService
     public async Task RefreshAsync()
     {
         await cacheGate.WaitAsync();
-        try { await LoadSnapshotAsync(); }
+        try { cache = null; await LoadSnapshotAsync(); }
         finally { cacheGate.Release(); }
     }
 
