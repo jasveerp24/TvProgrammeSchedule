@@ -22,11 +22,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label nowEmpty = Ui.Label("Loading today's schedule...", 10, false);
         private readonly Label onAirSummary = Ui.Label("", 9, false);
         private readonly DayStrip dayStrip = new DayStrip();
+        private readonly ToolTip hints = new ToolTip();
+        private readonly DbContextOptions<TvScheduleContext> options;
+        private bool loadingOnAir;
 
         public WelcomePage(AuthenticationService authentication, Action openSchedule, string displayName,
             DbContextOptions<TvScheduleContext> options)
         {
             Permissions.Require(Permissions.CanView(authentication));
+            this.options = options;
+            Disposed += delegate { hints.Dispose(); };
             var user = authentication.CurrentUser!;
             BackColor = Ui.Background;
             AutoScroll = true;
@@ -62,7 +67,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             layout.Controls.Add(heading, 0, 0);
 
             layout.Controls.Add(BuildOnAir(openSchedule), 0, 1);
-            Load += async delegate { await LoadOnAirAsync(options); };
+            Load += async delegate { await LoadOnAirAsync(); };
 
             Label section = Ui.Label("Your access", 12, true);
             section.Dock = DockStyle.Fill;
@@ -159,7 +164,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return "Good evening";
         }
 
-        private static Control PermissionChip(string text, bool allowed)
+        private Control PermissionChip(string text, bool allowed)
         {
             Panel chip = new Panel { Dock = DockStyle.Fill, Margin = new Padding(3), BackColor = allowed ? Ui.LightGreen : Ui.Background };
             Ui.RoundCorners(chip, 8);
@@ -179,7 +184,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 mark.Location = new Point(10, (chip.Height - mark.Height) / 2);
                 caption.Location = new Point(36, (chip.Height - caption.Height) / 2);
             };
-            new ToolTip().SetToolTip(caption, allowed ? "Your role allows this." : "Your role does not allow this.");
+            hints.SetToolTip(caption, allowed ? "Your role allows this." : "Your role does not allow this.");
             return chip;
         }
 
@@ -199,7 +204,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             heading.ForeColor = Color.White;
             heading.Location = new Point(40, 13);
             onAir.Controls.Add(heading);
-            onAirTime.Font = new Font("Segoe UI", 10, FontStyle.Bold);
+            onAirTime.Font = Ui.SharedFont("Segoe UI", 10, FontStyle.Bold);
             onAirTime.ForeColor = Color.White;
             onAirTime.Location = new Point(160, 18);
             onAir.Controls.Add(onAirTime);
@@ -241,20 +246,26 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 dayStrip.Width = Math.Max(300, onAir.ClientSize.Width - 40);
             };
             System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 30000 };
-            clock.Tick += delegate { onAirTime.Text = DateTime.Now.ToString("HH:mm"); dayStrip.Invalidate(); };
+            // Reload the tiles too, so "min left" and Live/Next stay in step with the clock
+            clock.Tick += async delegate { onAirTime.Text = DateTime.Now.ToString("HH:mm"); dayStrip.Invalidate(); await LoadOnAirAsync(); };
             onAirTime.Text = DateTime.Now.ToString("HH:mm");
             clock.Start();
             Disposed += delegate { clock.Dispose(); };
             return onAir;
         }
 
-        private async System.Threading.Tasks.Task LoadOnAirAsync(DbContextOptions<TvScheduleContext> options)
+        private async System.Threading.Tasks.Task LoadOnAirAsync()
         {
+            if (loadingOnAir) return;
+            loadingOnAir = true;
             try
             {
                 // Includes broadcasts that started yesterday and run past midnight into today
                 List<Schedule> todays = await new ScheduleService(options).GetByDateAsync(DateTime.Today);
                 if (IsDisposed) return;
+                while (nowTiles.Controls.Count > 0) nowTiles.Controls[0].Dispose();
+                nowTiles.Visible = true;
+                nowEmpty.Visible = true;
                 DateTime now = DateTime.Now;
                 int channels = todays.Select(s => s.ChannelId).Distinct().Count();
                 onAirSummary.Text = todays.Count == 0 ? "No broadcasts today"
@@ -283,6 +294,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 nowTiles.Visible = false;
                 nowEmpty.Text = "Today's schedule couldn't be loaded. Open the TV Schedule page to try again.";
             }
+            finally { loadingOnAir = false; }
         }
 
         private static Control NowTile(Schedule s, DateTime now, bool live)
@@ -297,7 +309,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Label badge = new Label
             {
                 Text = live ? "Live" : "Next", AutoSize = false, Size = new Size(42, 18),
-                TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 7, FontStyle.Bold),
+                TextAlign = ContentAlignment.MiddleCenter, Font = Ui.SharedFont("Segoe UI", 7, FontStyle.Bold),
                 ForeColor = Color.White, BackColor = live ? Ui.Red : Color.FromArgb(52, 84, 125),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right
             };

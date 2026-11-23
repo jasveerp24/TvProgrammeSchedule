@@ -241,8 +241,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             try
             {
                 // Today's broadcasts, including one carried over from last night that runs past midnight
-                List<Schedule> entries = (await scheduleService.GetByDateAsync(DateTime.Today))
-                    .Where(s => s.ChannelId == channelId).ToList();
+                List<Schedule> entries = await scheduleService.GetByDateAsync(DateTime.Today, channelId);
 
                 // The user may have selected another channel while this was loading
                 if (editingId != channelId) return;
