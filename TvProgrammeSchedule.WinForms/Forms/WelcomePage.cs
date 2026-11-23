@@ -306,14 +306,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             channel.Location = new Point(14, 10);
             tile.Controls.Add(channel);
 
-            Label badge = new Label
+            Badge badge = new Badge(live ? "Live" : "Next", live ? Ui.Red : Color.FromArgb(52, 84, 125))
             {
-                Text = live ? "Live" : "Next", AutoSize = false, Size = new Size(42, 18),
-                TextAlign = ContentAlignment.MiddleCenter, Font = Ui.SharedFont("Segoe UI", 7, FontStyle.Bold),
-                ForeColor = Color.White, BackColor = live ? Ui.Red : Color.FromArgb(52, 84, 125),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right
+                Size = new Size(42, 18), Font = Ui.SharedFont("Segoe UI", 7, FontStyle.Bold),
+                ForeColor = Color.White, Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
-            Ui.RoundCorners(badge, 9);
             tile.Controls.Add(badge);
 
             Label programme = Ui.Label(s.Programme?.Title ?? "Untitled programme", 12, true);
@@ -411,13 +408,40 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
             for (int hour = 0; hour <= 24; hour += 3)
             {
-                string label = hour.ToString("00") + ":00";
+                // The strip ends at the last minute of the day, not the next day's 00:00
+                string label = hour == 24 ? "23:59" : hour.ToString("00") + ":00";
                 int x = bar.X + bar.Width * hour / 24;
                 TextFormatFlags align = hour == 0 ? TextFormatFlags.Left : hour == 24 ? TextFormatFlags.Right : TextFormatFlags.HorizontalCenter;
                 Rectangle area = hour == 0 ? new Rectangle(x, 15, 60, 14)
                     : hour == 24 ? new Rectangle(x - 60, 15, 60, 14) : new Rectangle(x - 30, 15, 60, 14);
                 TextRenderer.DrawText(e.Graphics, label, HourFont, area, HourText, align | TextFormatFlags.NoPrefix);
             }
+        }
+    }
+
+    // Small rounded "Live"/"Next" pill, drawn with anti-aliasing; clipping a Label with a Region leaves jagged corners
+    internal class Badge : Control
+    {
+        private readonly Color fill;
+
+        public Badge(string text, Color fillColour)
+        {
+            Text = text;
+            fill = fillColour;
+            DoubleBuffered = true;
+            ResizeRedraw = true;
+            SetStyle(ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (SolidBrush brush = new SolidBrush(fill))
+            using (GraphicsPath path = Ui.RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), Height / 2))
+                e.Graphics.FillPath(brush, path);
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
     }
 

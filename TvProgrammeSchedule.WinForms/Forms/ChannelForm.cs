@@ -57,7 +57,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             emptyList.BringToFront();
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Channels", "Browse and manage your channels",
-                BuildFilterBar(), Ui.TwoColumnContent(left, right), "radio"));
+                BuildFilterBar(), Ui.TwoColumnContent(left, right), "radio",
+                async () => { if (!saving) await LoadChannelsAsync(true); }));
 
             Ui.AddTextColumn(grid, "Number", "#", 12);
             Ui.AddTextColumn(grid, "Name", "Channel", 50);
@@ -84,14 +85,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
             timezoneFilter.Location = new Point(261, 4);
             timezoneFilter.Width = 180;
             filter.Controls.Add(timezoneFilter);
-            Button refresh = Ui.Button("Refresh", false);
-            refresh.Location = new Point(450, 4);
-            refresh.Width = 90;
-            refresh.Click += async delegate
-            {
-                if (!saving) await LoadChannelsAsync(true);
-            };
-            filter.Controls.Add(refresh);
             if (canEdit)
             {
                 Button add = Ui.IconButton("Add Channel", "plus", true, "white");
