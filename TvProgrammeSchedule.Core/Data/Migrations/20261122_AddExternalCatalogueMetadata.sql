@@ -62,39 +62,55 @@ BEGIN TRY
     IF COL_LENGTH('dbo.series', 'original_first_air_date') IS NULL
         ALTER TABLE dbo.series ADD original_first_air_date date NULL;
 
+    -- Run constraints in a separate compilation scope after adding their columns.
     IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
                    WHERE name = 'CK_programs_external_identity' AND parent_object_id = OBJECT_ID('dbo.programs'))
-        ALTER TABLE dbo.programs ADD CONSTRAINT CK_programs_external_identity CHECK (
-            (external_source IS NULL AND external_id IS NULL) OR
-            (external_source IS NOT NULL AND external_id IS NOT NULL AND
-             LEN(LTRIM(RTRIM(external_source))) > 0 AND external_id > 0)
-        );
+    BEGIN
+        EXEC sys.sp_executesql N'
+            ALTER TABLE dbo.programs ADD CONSTRAINT CK_programs_external_identity CHECK (
+                (external_source IS NULL AND external_id IS NULL) OR
+                (external_source IS NOT NULL AND external_id IS NOT NULL AND
+                 LEN(LTRIM(RTRIM(external_source))) > 0 AND external_id > 0)
+            );';
+    END;
 
     IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
                    WHERE name = 'CK_series_external_identity' AND parent_object_id = OBJECT_ID('dbo.series'))
-        ALTER TABLE dbo.series ADD CONSTRAINT CK_series_external_identity CHECK (
-            (external_source IS NULL AND external_id IS NULL) OR
-            (external_source IS NOT NULL AND external_id IS NOT NULL AND
-             LEN(LTRIM(RTRIM(external_source))) > 0 AND external_id > 0)
-        );
+    BEGIN
+        EXEC sys.sp_executesql N'
+            ALTER TABLE dbo.series ADD CONSTRAINT CK_series_external_identity CHECK (
+                (external_source IS NULL AND external_id IS NULL) OR
+                (external_source IS NOT NULL AND external_id IS NOT NULL AND
+                 LEN(LTRIM(RTRIM(external_source))) > 0 AND external_id > 0)
+            );';
+    END;
 
     IF NOT EXISTS (SELECT 1 FROM sys.indexes
                    WHERE name = 'UQ_series_external_identity' AND object_id = OBJECT_ID('dbo.series'))
-        CREATE UNIQUE INDEX UQ_series_external_identity
-            ON dbo.series(external_source, external_id)
-            WHERE external_source IS NOT NULL;
+    BEGIN
+        EXEC sys.sp_executesql N'
+            CREATE UNIQUE INDEX UQ_series_external_identity
+                ON dbo.series(external_source, external_id)
+                WHERE external_source IS NOT NULL;';
+    END;
 
     IF NOT EXISTS (SELECT 1 FROM sys.indexes
                    WHERE name = 'UQ_programs_external_movies' AND object_id = OBJECT_ID('dbo.programs'))
-        CREATE UNIQUE INDEX UQ_programs_external_movies
-            ON dbo.programs(external_source, external_id)
-            WHERE external_source IS NOT NULL AND series_id IS NULL;
+    BEGIN
+        EXEC sys.sp_executesql N'
+            CREATE UNIQUE INDEX UQ_programs_external_movies
+                ON dbo.programs(external_source, external_id)
+                WHERE external_source IS NOT NULL AND series_id IS NULL;';
+    END;
 
     IF NOT EXISTS (SELECT 1 FROM sys.indexes
                    WHERE name = 'UQ_programs_external_episodes' AND object_id = OBJECT_ID('dbo.programs'))
-        CREATE UNIQUE INDEX UQ_programs_external_episodes
-            ON dbo.programs(external_source, external_id)
-            WHERE external_source IS NOT NULL AND series_id IS NOT NULL;
+    BEGIN
+        EXEC sys.sp_executesql N'
+            CREATE UNIQUE INDEX UQ_programs_external_episodes
+                ON dbo.programs(external_source, external_id)
+                WHERE external_source IS NOT NULL AND series_id IS NOT NULL;';
+    END;
 
     COMMIT TRANSACTION;
     PRINT 'ChannelGuru Phase 4 metadata migration completed.';
