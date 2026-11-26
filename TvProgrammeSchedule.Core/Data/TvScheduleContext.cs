@@ -60,10 +60,13 @@ public class TvScheduleContext : DbContext
             entity.HasKey(s => s.SeriesId);
 
             entity.Property(s => s.SeriesId).HasColumnName("series_id");
-            entity.Property(s => s.SeriesName).HasColumnName("series_name").IsRequired();
-            entity.Property(s => s.Description).HasColumnName("description");
-            entity.Property(s => s.StartDate).HasColumnName("start_date");
-            entity.Property(s => s.EndDate).HasColumnName("end_date");
+            entity.Property(s => s.SeriesName).HasColumnName("series_name").HasMaxLength(150).IsUnicode().IsRequired();
+            entity.Property(s => s.Description).HasColumnName("description").HasMaxLength(500).IsUnicode();
+            entity.Property(s => s.StartDate).HasColumnName("start_date").HasColumnType("date");
+            entity.Property(s => s.EndDate).HasColumnName("end_date").HasColumnType("date");
+            entity.Property(s => s.ExternalSource).HasColumnName("external_source").HasMaxLength(20).IsUnicode(false);
+            entity.Property(s => s.ExternalId).HasColumnName("external_id");
+            entity.Property(s => s.OriginalFirstAirDate).HasColumnName("original_first_air_date").HasColumnType("date");
         });
 
         modelBuilder.Entity<Programme>(entity =>
@@ -72,14 +75,17 @@ public class TvScheduleContext : DbContext
             entity.HasKey(p => p.ProgrammeId);
 
             entity.Property(p => p.ProgrammeId).HasColumnName("program_id");
-            entity.Property(p => p.Title).HasColumnName("title").IsRequired();
-            entity.Property(p => p.Description).HasColumnName("description");
+            entity.Property(p => p.Title).HasColumnName("title").HasMaxLength(150).IsUnicode().IsRequired();
+            entity.Property(p => p.Description).HasColumnName("description").HasMaxLength(500).IsUnicode();
             entity.Property(p => p.AgeRating).HasColumnName("age_rating");
             entity.Property(p => p.GenreId).HasColumnName("genre_id");
             entity.Property(p => p.SeriesId).HasColumnName("series_id");
             entity.Property(p => p.EpisodeNumber).HasColumnName("episode_number");
             entity.Property(p => p.SeasonNumber).HasColumnName("season_number");
             entity.Property(p => p.DurationMinutes).HasColumnName("duration_minutes");
+            entity.Property(p => p.ExternalSource).HasColumnName("external_source").HasMaxLength(20).IsUnicode(false);
+            entity.Property(p => p.ExternalId).HasColumnName("external_id");
+            entity.Property(p => p.OriginalReleaseDate).HasColumnName("original_release_date").HasColumnType("date");
 
             // Many programmes belong to one genre. Restrict mirrors the SQL foreign key.
             entity.HasOne(p => p.Genre)

@@ -24,12 +24,25 @@ CREATE TABLE dbo.genres (
 -- start_date/end_date = the supplier's licence window; "active" is calculated from it, not stored
 CREATE TABLE dbo.series (
     series_id   int IDENTITY PRIMARY KEY,
-    series_name varchar(150) NOT NULL,
-    description varchar(500) NULL,
+    series_name nvarchar(150) NOT NULL,
+    description nvarchar(500) NULL,
     start_date  date NULL,
     end_date    date NULL,
+    external_source varchar(20) NULL,
+    external_id int NULL,
+    original_first_air_date date NULL,
+    CONSTRAINT CK_series_external_identity CHECK (
+        (external_source IS NULL AND external_id IS NULL) OR
+        (external_source IS NOT NULL AND external_id IS NOT NULL AND
+         LEN(LTRIM(RTRIM(external_source))) > 0 AND external_id > 0)
+    ),
     CONSTRAINT CK_series_dates CHECK (start_date IS NULL OR end_date IS NULL OR end_date >= start_date)
 );
+
+-- Prevent a provider's series being imported twice.
+CREATE UNIQUE INDEX UQ_series_external_identity
+    ON dbo.series(external_source, external_id)
+    WHERE external_source IS NOT NULL;
 
 -- Passwords are PBKDF2-SHA256 hashes in the format PBKDF2-SHA256-v1$600000$salt$hash
 CREATE TABLE dbo.users (
@@ -44,8 +57,8 @@ CREATE TABLE dbo.users (
 -- A film has series_id NULL; an episode points to its series. Air dates live only in dbo.schedule.
 CREATE TABLE dbo.programs (
     program_id     int IDENTITY PRIMARY KEY,
-    title          varchar(150) NOT NULL,
-    description    varchar(500) NULL,
+    title          nvarchar(150) NOT NULL,
+    description    nvarchar(500) NULL,
     age_rating     varchar(10)  NULL,
     genre_id       int NOT NULL CONSTRAINT FK_programs_genres REFERENCES dbo.genres(genre_id),
     series_id      int NULL     CONSTRAINT FK_programs_series REFERENCES dbo.series(series_id),
@@ -53,10 +66,26 @@ CREATE TABLE dbo.programs (
     season_number  int NULL,
     -- Running time of the film or episode; a broadcast's end time is its start time plus this
     duration_minutes int NOT NULL,
+    external_source varchar(20) NULL,
+    external_id int NULL,
+    original_release_date date NULL,
+    CONSTRAINT CK_programs_external_identity CHECK (
+        (external_source IS NULL AND external_id IS NULL) OR
+        (external_source IS NOT NULL AND external_id IS NOT NULL AND
+         LEN(LTRIM(RTRIM(external_source))) > 0 AND external_id > 0)
+    ),
     CONSTRAINT CK_programs_duration        CHECK (duration_minutes BETWEEN 1 AND 1439),
     CONSTRAINT CK_programs_numbers         CHECK (episode_number >= 1 AND season_number >= 1),
     CONSTRAINT CK_programs_film_no_episode CHECK (series_id IS NOT NULL OR (episode_number IS NULL AND season_number IS NULL))
 );
+-- Movie IDs and episode IDs belong to different TMDB namespaces.
+-- A programme with no series is a film; otherwise it is an episode.
+CREATE UNIQUE INDEX UQ_programs_external_movies
+    ON dbo.programs(external_source, external_id)
+    WHERE external_source IS NOT NULL AND series_id IS NULL;
+CREATE UNIQUE INDEX UQ_programs_external_episodes
+    ON dbo.programs(external_source, external_id)
+    WHERE external_source IS NOT NULL AND series_id IS NOT NULL;
 CREATE INDEX IX_programs_genre_id  ON dbo.programs(genre_id);
 CREATE INDEX IX_programs_series_id ON dbo.programs(series_id);
 -- Same episode can't be added twice to a series. Filtered, because films (all NULLs) would otherwise clash.
