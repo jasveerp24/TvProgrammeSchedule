@@ -187,5 +187,30 @@ namespace TvProgrammeSchedule.Tests
             Assert.IsNull(await userService.GetByIdAsync(tommy.UserId));
             Assert.AreEqual(1, (await userService.GetAllAsync()).Count);
         }
+                [TestMethod]
+        [Description("A weak password lists every rule it breaks in one message")]
+        public async Task passwordListsEveryFailedRule()
+        {
+            ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
+                userService.AddAsync("ghost", "abc", UserRole.Viewer));
+
+            Assert.IsTrue(error.Message.StartsWith("Invalid password:"));
+            Assert.IsTrue(error.Message.Contains("Password must be at least 8 characters long."));
+            Assert.IsTrue(error.Message.Contains("Password must contain at least one uppercase letter."));
+            Assert.IsTrue(error.Message.Contains("Password must contain at least one digit."));
+            Assert.IsTrue(error.Message.Contains("Password must contain at least one special character."));
+        }
+
+        [TestMethod]
+        [Description("Editing a user to a role outside Viewer, Scheduler and Admin is rejected")]
+        public async Task invalidRoleIsRejectedOnUpdate()
+        {
+            UserRecord tommy = await userService.AddAsync("tommy", testPassword, UserRole.Viewer);
+
+            ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
+                userService.UpdateAsync(admin.UserId, tommy.UserId, "tommy", (UserRole)99));
+
+            Assert.AreEqual("The selected role is invalid.", error.Message);
+        }
     }
 }

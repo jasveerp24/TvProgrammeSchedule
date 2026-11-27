@@ -112,5 +112,20 @@ namespace TvProgrammeSchedule.Tests
                 Assert.AreEqual("user" + id, users.Get(id).Username);
             }
         }
+        [TestMethod]
+        public void PuttingAnExistingIdDoesNotAddACopy()
+        {
+            UserHashTable users = new UserHashTable(4);
+            users.Put(1, MakeUser(1, "tommy", "Admin"));
+            users.Put(5, MakeUser(5, "sara", "Viewer"));
+
+            Assert.AreEqual(2, users.ToArray().Length);
+
+            users.Put(5, MakeUser(5, "sara", "Scheduler"));
+
+            Assert.AreEqual(2, users.ToArray().Length);
+            Assert.AreEqual("Scheduler", users.Get(5).Role);
+            Assert.AreEqual("tommy", users.Get(1).Username);
+        }
     }
 }
