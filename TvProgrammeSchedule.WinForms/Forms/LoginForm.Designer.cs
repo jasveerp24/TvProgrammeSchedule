@@ -34,7 +34,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             // 
             AutoScaleDimensions = new SizeF(8F, 20F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(800, 450);
+            ClientSize = new Size(980, 600);
             Name = "LoginForm";
             Text = "ChannelGuru - Sign in";
             Load += LoginForm_Load;
