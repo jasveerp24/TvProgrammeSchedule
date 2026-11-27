@@ -10,7 +10,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
     public static class Ui
     {
         public static readonly Color Navy = ColorTranslator.FromHtml("#0F2342");
-        public static readonly Color SidebarNavy = Navy;
         public static readonly Color Background = ColorTranslator.FromHtml("#F1F5F9");
         public static readonly Color Blue = ColorTranslator.FromHtml("#2563EB");
         public static readonly Color HoverBlue = ColorTranslator.FromHtml("#1D4ED8");
@@ -46,6 +45,19 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return minutes % 60 == 0 ? minutes / 60 + "h" : minutes / 60 + "h " + minutes % 60 + "m";
         }
 
+        // Controls never dispose their Font, so one shared instance per family/size/style avoids piling up GDI handles
+        private static readonly Dictionary<(string, float, FontStyle), Font> fonts = new();
+
+        public static Font SharedFont(string family, float size, FontStyle style = FontStyle.Regular)
+        {
+            if (!fonts.TryGetValue((family, size, style), out Font? font))
+            {
+                font = new Font(family, size, style);
+                fonts[(family, size, style)] = font;
+            }
+            return font;
+        }
+
         public static Label Label(string text, int size, bool bold)
         {
             FontStyle fontStyle;
@@ -62,7 +74,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 Text = text,
                 AutoSize = true,
-                Font = new Font("Segoe UI", size, fontStyle),
+                Font = SharedFont("Segoe UI", size, fontStyle),
                 ForeColor = Ink,
                 BackColor = Color.Transparent,
                 // Show "&" literally instead of treating it as a keyboard-shortcut marker
@@ -76,12 +88,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         public static Font DisplayFont(float size)
         {
-            return new Font(displayFamily, size, FontStyle.Bold);
+            return SharedFont(displayFamily, size, FontStyle.Bold);
         }
 
         public static Panel Card()
         {
-            return new roundedCard { BackColor = Color.White, Padding = new Padding(14) };
+            return new RoundedCard { BackColor = Color.White, Padding = new Padding(14) };
         }
 
         public static Button Button(string text, bool primary)
@@ -114,7 +126,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 Text = text,
                 Height = 34,
-                Font = new Font("Segoe UI", 9, fontStyle),
+                Font = SharedFont("Segoe UI", 9, fontStyle),
                 BackColor = backgroundColour,
                 ForeColor = textColour,
                 FlatStyle = FlatStyle.Flat,
@@ -207,7 +219,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 PlaceholderText = placeholder,
                 Height = 31,
-                Font = new Font("Segoe UI", 9),
+                Font = SharedFont("Segoe UI", 9),
                 BorderStyle = BorderStyle.FixedSingle,
                 ForeColor = Ink,
                 BackColor = Color.White
@@ -248,7 +260,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             ComboBox combo = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Font = new Font("Segoe UI", 9),
+                Font = SharedFont("Segoe UI", 9),
                 Height = 30,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.White
@@ -281,12 +293,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single,
                 GridColor = Border,
                 CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
-                Font = new Font("Segoe UI", 9),
+                Font = SharedFont("Segoe UI", 9),
                 RowTemplate = { Height = 46 }
             };
             grid.ColumnHeadersDefaultCellStyle.BackColor = PaleBlue;
             grid.ColumnHeadersDefaultCellStyle.ForeColor = Ink;
-            grid.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9, FontStyle.Bold);
+            grid.ColumnHeadersDefaultCellStyle.Font = SharedFont("Segoe UI", 9, FontStyle.Bold);
             grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = PaleBlue;
             grid.DefaultCellStyle.BackColor = Color.White;
             grid.DefaultCellStyle.ForeColor = Ink;
@@ -316,10 +328,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
         }
 
         // Action buttons become rounded pills with icons and "Status" text becomes a coloured chip.
-        // Pages that paint their own cells (User Management) attach a later handler that paints over this.
-        private static readonly Font pillFont = new Font("Segoe UI", 8, FontStyle.Bold);
+        // Pages that paint their own cells (User Management) unhook this handler and attach their own.
+        private static readonly Font pillFont = SharedFont("Segoe UI", 8, FontStyle.Bold);
 
-        private static void PaintPillCell(object? sender, DataGridViewCellPaintingEventArgs e)
+        internal static void PaintPillCell(object? sender, DataGridViewCellPaintingEventArgs e)
         {
             if (sender is not DataGridView grid || e.Graphics == null || e.RowIndex < 0 || e.ColumnIndex < 0) return;
             DataGridViewColumn column = grid.Columns[e.ColumnIndex];
@@ -841,9 +853,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
     }
 
     // Native WinForms card, no UI library or NuGet package.
-    internal class roundedCard : Panel
+    internal class RoundedCard : Panel
     {
-        public roundedCard()
+        public RoundedCard()
         {
             DoubleBuffered = true;
             ResizeRedraw = true;

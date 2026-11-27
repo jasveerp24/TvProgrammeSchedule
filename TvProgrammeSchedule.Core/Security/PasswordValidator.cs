@@ -11,6 +11,10 @@ namespace TvProgrammeSchedule.Core.Security
         // Matches test case TC_APP_020 ("at least 8 characters")
         public const int MinimumPasswordLength = 8;
 
+        // Short description of the rules below, for hints next to password fields
+        public static readonly string RulesSummary =
+            MinimumPasswordLength + "+ characters with A–Z, a–z, 0–9 and a symbol";
+
         public static void validatePassword(string password)
         {
             // Stop here: the checks below would crash on a null password

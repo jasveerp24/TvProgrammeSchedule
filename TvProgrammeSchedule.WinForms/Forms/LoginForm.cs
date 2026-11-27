@@ -40,8 +40,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private void BuildLoginScreen()
         {
-            Text = "ChannelGuru - Sign in";
-            ClientSize = new Size(980, 600);
             MinimumSize = new Size(850, 560);
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 10F);
@@ -355,6 +353,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 bool success = await Task.Run(
                     () => authentication.Login(username, password));
 
+                // Clear it now, so the password does not sit in the hidden form while the dashboard is open
                 ResetPasswordField();
 
                 if (!success)
@@ -417,7 +416,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 string errorMessage = lblError.Text;
                 bool invalidCredentials = usernameBorder.Tag is true;
 
-                ResetPasswordField();
+                // Only still filled when Login threw before the reset above (inputs are disabled meanwhile)
+                if (txtPassword.TextLength > 0) ResetPasswordField();
 
                 if (!string.IsNullOrEmpty(errorMessage))
                 {
