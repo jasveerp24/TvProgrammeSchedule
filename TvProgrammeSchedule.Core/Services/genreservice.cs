@@ -46,7 +46,15 @@ public class GenreService
         };
 
         db.Genres.Add(genre);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
+        {
+            throw new ArgumentException(
+                "Another genre already uses that name. Refresh and try again.", ex);
+        }
         UpdateCache(genre);
 
         return genre;
@@ -71,7 +79,15 @@ public class GenreService
         genre.Name = name.Trim();
         genre.Description = description?.Trim();
 
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
+        {
+            throw new ArgumentException(
+                "Another genre already uses that name. Refresh and try again.", ex);
+        }
         UpdateCache(genre);
 
         return true;
@@ -100,7 +116,15 @@ public class GenreService
         var assignments = await db.ChannelGenres.Where(link => link.GenreId == id).ToListAsync();
         db.ChannelGenres.RemoveRange(assignments);
         db.Genres.Remove(genre);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsInUse(ex))
+        {
+            throw new ArgumentException(
+                "This genre is used by one or more programmes. Change or delete those programmes first. Refresh and try again.", ex);
+        }
         cache?.Delete(id);
 
         return true;

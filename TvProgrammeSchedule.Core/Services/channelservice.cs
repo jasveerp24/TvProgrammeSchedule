@@ -56,7 +56,15 @@ public class ChannelService
         };
 
         db.Channels.Add(channel);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
+        {
+            throw new ArgumentException(
+                "Another channel already uses that name or channel number. Refresh and try again.", ex);
+        }
         UpdateCache(channel);
 
         return channel;
@@ -83,7 +91,15 @@ public class ChannelService
         channel.ChannelNum = channelNum;
         channel.Timezone = NormaliseTimezone(timezone);
 
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
+        {
+            throw new ArgumentException(
+                "Another channel already uses that name or channel number. Refresh and try again.", ex);
+        }
         UpdateCache(channel);
 
         return true;
@@ -112,7 +128,15 @@ public class ChannelService
         var assignments = await db.ChannelGenres.Where(link => link.ChannelId == id).ToListAsync();
         db.ChannelGenres.RemoveRange(assignments);
         db.Channels.Remove(channel);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsInUse(ex))
+        {
+            throw new ArgumentException(
+                "This channel has scheduled broadcasts. Remove them before deleting the channel. Refresh and try again.", ex);
+        }
         cache?.Delete(id);
 
         return true;
@@ -345,7 +369,20 @@ public class ChannelService
                     { Channel = channel, GenreId = genreId });
             }
             // SQL Server makes this SaveChanges atomic, including a new generated ID.
-            await db.SaveChangesAsync();
+            try
+            {
+                await db.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
+            {
+                throw new ArgumentException(
+                    "The channel name, number or selected genres conflict with an existing record. Refresh and try again.", ex);
+            }
+            catch (DbUpdateException ex) when (DbErrors.IsInUse(ex))
+            {
+                throw new ArgumentException(
+                    "A selected genre no longer exists. Refresh and try again.", ex);
+            }
             UpdateCache(channel);
             return new Channel { ChannelId = channel.ChannelId, Name = channel.Name,
                 ChannelNum = channel.ChannelNum, Timezone = channel.Timezone };
