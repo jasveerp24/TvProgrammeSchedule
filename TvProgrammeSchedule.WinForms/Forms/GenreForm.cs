@@ -203,7 +203,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 try
                 {
                     Permissions.Require(Permissions.CanManageProgrammes(session));
-                    await genreService.DeleteAsync(genre.GenreId);
+                    if (!await genreService.DeleteAsync(genre.GenreId))
+                        throw new ArgumentException("This genre no longer exists.");
                     await LoadGenresAsync();
                     Feedback.Success("Genre deleted.");
                 }

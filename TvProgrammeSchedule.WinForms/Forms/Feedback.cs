@@ -48,22 +48,27 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             return Confirm(owner, "Log out of ChannelGuru?",
                 "You will return to the sign-in screen and must sign in again to access your dashboard.",
-                "Log Out", true);
+                "Log Out", true, "log-out");
         }
 
-        public static bool Confirm(IWin32Window owner, string heading, string message, string action, bool danger)
+        // icon: shown in the dialog and on the action button (e.g. "log-out"); null uses the default warning/check symbol
+        public static bool Confirm(IWin32Window owner, string heading, string message, string action, bool danger,
+            string? icon = null)
         {
-            using (Form dialog = createDialog(heading, message, danger))
+            using (Form dialog = createDialog(heading, message, danger, icon))
             {
                 Button confirmButton = Ui.Button(action, true);
                 if (danger)
                 {
                     confirmButton.BackColor = Ui.Red;
                     confirmButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(185, 28, 28);
-                    confirmButton.Image = Ui.SmallIcon("log-out", "white", 15);
-                    confirmButton.ImageAlign = ContentAlignment.MiddleLeft;
-                    confirmButton.TextImageRelation = TextImageRelation.ImageBeforeText;
-                    confirmButton.Padding = new Padding(5, 0, 0, 0);
+                    if (icon != null)
+                    {
+                        confirmButton.Image = Ui.SmallIcon(icon, "white", 15);
+                        confirmButton.ImageAlign = ContentAlignment.MiddleLeft;
+                        confirmButton.TextImageRelation = TextImageRelation.ImageBeforeText;
+                        confirmButton.Padding = new Padding(5, 0, 0, 0);
+                    }
                 }
                 else
                 {
@@ -105,7 +110,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private static void showNotice(string heading, string message, bool danger)
         {
-            using (Form dialog = createDialog(heading, message, danger))
+            using (Form dialog = createDialog(heading, message, danger, null))
             {
                 Button okButton = Ui.Button("OK", true);
                 okButton.Size = new Size(113, 39);
@@ -115,9 +120,20 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 dialog.AcceptButton = okButton;
 
                 closeOpenDialog(dialog);
+                // Own the notice by the app's top window so it cannot open behind the app
+                Form? owner = Form.ActiveForm ?? Application.OpenForms.Cast<Form>()
+                    .LastOrDefault(form => form != dialog && form.Visible && form.TopLevel);
                 try
                 {
-                    dialog.ShowDialog();
+                    if (owner == null)
+                    {
+                        dialog.ShowDialog();
+                    }
+                    else
+                    {
+                        dialog.StartPosition = FormStartPosition.CenterParent;
+                        dialog.ShowDialog(owner);
+                    }
                 }
                 finally
                 {
@@ -137,7 +153,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             openDialog = next;
         }
 
-        private static Form createDialog(string heading, string message, bool danger)
+        private static Form createDialog(string heading, string message, bool danger, string? icon)
         {
             Form dialog = new Form
             {
@@ -169,7 +185,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Color iconBackground;
             if (danger)
             {
-                iconName = "log-out";
+                iconName = icon ?? "info";
                 iconColour = "red";
                 iconBackground = Ui.LightRed;
             }

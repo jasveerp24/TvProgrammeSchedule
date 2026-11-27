@@ -334,7 +334,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 try
                 {
                     Permissions.Require(Permissions.CanManageProgrammes(session));
-                    await seriesService.DeleteAsync(series.SeriesId);
+                    if (!await seriesService.DeleteAsync(series.SeriesId))
+                        throw new ArgumentException("This series no longer exists.");
                     await LoadSeriesAsync();
                     Feedback.Success("Series deleted.");
                 }
