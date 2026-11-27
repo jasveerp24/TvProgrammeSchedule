@@ -32,7 +32,8 @@ public class ScheduleService
 
         // Every broadcast on air during one day, with the programme's genre and series loaded for the details panel.
     // This includes broadcasts that started the day before and run past midnight into this day.
-    public async Task<List<Schedule>> GetByDateAsync(DateTime date)
+    // channelId limits the result to one channel; null returns every channel.
+    public async Task<List<Schedule>> GetByDateAsync(DateTime date, int? channelId = null)
     {
         await using var db = new TvScheduleContext(_options);
 
@@ -46,6 +47,7 @@ public class ScheduleService
                 .ThenInclude(p => p!.Genre)
             .Include(s => s.Programme)
                 .ThenInclude(p => p!.Series)
+            .Where(s => channelId == null || s.ChannelId == channelId)
             .Where(s => s.BroadcastDate == day ||
                         (s.BroadcastDate == dayBefore && s.EndTime < s.StartTime && s.EndTime > TimeSpan.Zero))
             .OrderBy(s => s.BroadcastDate)

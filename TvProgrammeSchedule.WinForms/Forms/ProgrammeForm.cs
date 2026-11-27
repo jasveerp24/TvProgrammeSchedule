@@ -41,10 +41,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private List<Programme> allProgrammes = new List<Programme>();
         private int editingId;
         private int selectAfterLoad;
+        // True while the editor holds a new, unsaved programme: refreshing the list must not overwrite it
+        private bool adding;
+        private bool refreshing;
 
-        public ProgrammeForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
+        // selectProgrammeId: a programme to select once the list has loaded (used by the Series page)
+        public ProgrammeForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options,
+            int selectProgrammeId = 0)
         {
             InitializeComponent();
+            selectAfterLoad = selectProgrammeId;
             Permissions.Require(Permissions.CanView(currentUser));
             session = currentUser;
             programmeService = new ProgrammeService(options);
@@ -77,7 +83,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Ui.AddActionColumn(grid, "Edit", "Edit");
                 Ui.AddActionColumn(grid, "Delete", "Delete");
             }
-            grid.SelectionChanged += delegate { ShowSelected(); };
+            grid.SelectionChanged += delegate { if (!refreshing) ShowSelected(); };
             grid.CellContentClick += GridAction;
             search.TextChanged += delegate { RefreshGrid(); };
             genreFilter.SelectedIndexChanged += delegate { RefreshGrid(); };
@@ -104,7 +110,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Button add = Ui.IconButton("Add Programme", "plus", true, "white");
                 add.Size = new Size(150, 31);
                 add.Anchor = AnchorStyles.Right | AnchorStyles.Top;
-                add.Click += delegate { ClearEditor(); };
+                add.Click += delegate { StartAdding(); };
                 filter.Controls.Add(add);
                 filter.Resize += delegate { add.Left = filter.ClientSize.Width - add.Width; add.Top = 4; };
             }
@@ -154,7 +160,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Button save = Ui.IconButton("Save", "check", true, "white");
                 save.Click += Save;
                 Button clear = Ui.Button("Clear", false);
-                clear.Click += delegate { ClearEditor(); };
+                clear.Click += delegate { StartAdding(); };
                 footerTop = Ui.ButtonRow(card, y + 6, save, clear);
             }
             footer.ForeColor = Ui.Muted;
@@ -198,18 +204,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
                         {
                             grid.CurrentCell = row.Cells[0];
                             ShowSelected();
+                            break;
                         }
                     }
                     selectAfterLoad = 0;
                 }
             }
             catch (Exception error) { Feedback.Error(error); }
-        }
-
-        // Called by the dashboard when the Series page opens one of its episodes here
-        public void SelectWhenLoaded(int programmeId)
-        {
-            selectAfterLoad = programmeId;
         }
 
         private void RefreshGrid()
@@ -229,17 +230,24 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 default: list = list.OrderBy(p => p.Title).ToList(); break;
             }
 
-            grid.Rows.Clear();
-            foreach (Programme p in list)
+            refreshing = true;
+            try
             {
-                int row = grid.Rows.Add(p.Title, GenreName(p), p.Series?.SeriesName ?? "",
-                    EpisodeText(p), p.AgeRating ?? "", Ui.DurationText(p.DurationMinutes));
-                grid.Rows[row].Tag = p;
+                grid.Rows.Clear();
+                foreach (Programme p in list)
+                {
+                    int row = grid.Rows.Add(p.Title, GenreName(p), p.Series?.SeriesName ?? "",
+                        EpisodeText(p), p.AgeRating ?? "", Ui.DurationText(p.DurationMinutes));
+                    grid.Rows[row].Tag = p;
+                }
+                if (adding) grid.CurrentCell = null;
             }
+            finally { refreshing = false; }
             emptyList.Visible = list.Count == 0;
             footer.Text = list.Count == 0
                 ? "No programmes available for these filters."
                 : list.Count + " programme(s) displayed";
+            if (adding) return;
             if (grid.Rows.Count == 0) ClearEditor();
             else { grid.Rows[0].Selected = true; ShowSelected(); }
         }
@@ -266,6 +274,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             Programme? p = Selected();
             if (p == null) return;
+            adding = false;
             editingId = p.ProgrammeId;
             editorTitle.Text = canEdit ? "Edit programme" : "Programme details";
             title.Text = p.Title;
@@ -276,9 +285,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             episode.Value = Math.Min(episode.Maximum, p.EpisodeNumber ?? 0);
             durationHours.Value = Math.Min(durationHours.Maximum, p.DurationMinutes / 60);
             durationMinutes.Value = p.DurationMinutes % 60;
-            rating.SelectedItem = string.IsNullOrEmpty(p.AgeRating) || !rating.Items.Contains(p.AgeRating)
-                ? NoRating
-                : p.AgeRating;
+            // Keep a rating outside the standard list (e.g. one entered in SSMS) so saving does not erase it
+            if (!string.IsNullOrEmpty(p.AgeRating) && !rating.Items.Contains(p.AgeRating)) rating.Items.Add(p.AgeRating);
+            rating.SelectedItem = string.IsNullOrEmpty(p.AgeRating) ? NoRating : p.AgeRating;
         }
 
         // Selects the dropdown item whose id matches, or the first item if none match
@@ -293,6 +302,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
             }
             combo.SelectedIndex = combo.Items.Count > 0 ? 0 : -1;
+        }
+
+        private void StartAdding()
+        {
+            adding = true;
+            grid.CurrentCell = null;
+            ClearEditor();
         }
 
         private void ClearEditor()
@@ -345,6 +361,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     throw new ArgumentException("This programme no longer exists.");
                 }
 
+                adding = false;
                 await LoadAllAsync();
                 Feedback.Success("Programme saved.");
             }
