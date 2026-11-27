@@ -134,6 +134,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Ui.AddActionColumn(grid, "Account", "Disable");
             Ui.AddActionColumn(grid, "Delete", "Delete");
             grid.CellClick += GridAction;
+            // This page paints its own Status and action cells, so drop the shared painter instead of painting twice
+            grid.CellPainting -= Ui.PaintPillCell;
             grid.CellPainting += PaintSpecialCell;
             grid.CellToolTipTextNeeded += (sender, e) =>
             {
@@ -366,7 +368,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     password = dialog.NewPassword;
                     role = dialog.ResultRole;
                 }
-                await userService.AddAsync(username, password, role);
+                // Hashing is slow on purpose; run it off the UI thread so the window keeps responding
+                UseWaitCursor = true;
+                try { await Task.Run(() => userService.AddAsync(username, password, role)); }
+                finally { UseWaitCursor = false; }
                 await LoadUsersAsync();
                 Feedback.Success("User '" + username + "' created.");
             }
@@ -404,14 +409,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
                             throw new ArgumentException("You cannot disable your own account.");
                         if (!Feedback.Confirm(this, "Disable user?", "Disable account '" + account.Username + "'?",
                             "Disable", true)) return;
-                        await userService.SetActiveAsync(SignedInUserId, account.UserId, false);
+                        if (!await userService.SetActiveAsync(SignedInUserId, account.UserId, false))
+                            throw new ArgumentException("This account no longer exists.");
                         Feedback.Success("User disabled. They can no longer sign in.");
                     }
                     else
                     {
                         if (!Feedback.Confirm(this, "Enable user?", "Enable account '" + account.Username + "'?",
                             "Enable", false)) return;
-                        await userService.SetActiveAsync(SignedInUserId, account.UserId, true);
+                        if (!await userService.SetActiveAsync(SignedInUserId, account.UserId, true))
+                            throw new ArgumentException("This account no longer exists.");
                         Feedback.Success("User enabled.");
                     }
                     await LoadUsersAsync();
@@ -477,7 +484,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             int buttonTop;
             if (creating)
             {
-                Ui.FieldLabel(card, "Password (" + PasswordValidator.MinimumPasswordLength + " or more characters)", 165);
+                Ui.FieldLabel(card, "Password (" + PasswordValidator.RulesSummary + ")", 165);
                 Ui.Field(card, password, 184);
                 password.UseSystemPasswordChar = true;
                 Ui.FieldLabel(card, "Confirm password", 219);
