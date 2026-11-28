@@ -191,7 +191,10 @@ public class tmdbDatasetManifestTests
             }
 
             string path = request.RequestUri!.PathAndQuery;
-            requestedPaths.Add(path);
+            lock (requestedPaths)
+            {
+                requestedPaths.Add(path);
+            }
             string json;
 
             if (path.StartsWith("/3/movie/400", StringComparison.Ordinal))

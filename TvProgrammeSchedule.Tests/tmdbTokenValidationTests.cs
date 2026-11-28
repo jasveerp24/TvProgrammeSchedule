@@ -113,9 +113,11 @@ public class tmdbTokenValidationTests
     {
         using validationHandler handler = new((request, number) =>
         {
-            if (number == 1)
+            if (number <= 3)
             {
-                return Task.FromResult(response(HttpStatusCode.TooManyRequests));
+                HttpResponseMessage limited = response(HttpStatusCode.TooManyRequests);
+                limited.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.Zero);
+                return Task.FromResult(limited);
             }
             return Task.FromResult(response(HttpStatusCode.OK));
         });
@@ -123,7 +125,7 @@ public class tmdbTokenValidationTests
         TmdbApiClient client = new(httpClient, fakeToken);
         Assert.AreEqual(tmdbTokenStatus.rateLimited, (await client.ValidateTokenAsync()).status);
         Assert.IsTrue((await client.ValidateTokenAsync()).isValid);
-        Assert.AreEqual(2, handler.requestCount);
+        Assert.AreEqual(4, handler.requestCount);
     }
 
     [TestMethod]

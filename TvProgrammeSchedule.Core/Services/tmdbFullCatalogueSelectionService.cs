@@ -65,8 +65,11 @@ public class tmdbFullCatalogueSelectionService
         tmdbDatasetPreview preview = new();
         List<(DateOnly startDate, DateOnly endDate)> periods = getDatePeriods(options);
 
-        List<tmdbGenre> movieGenres = await apiClient.getMovieGenresAsync(cancellationToken);
-        List<tmdbGenre> seriesGenres = await apiClient.getSeriesGenresAsync(cancellationToken);
+        Task<List<tmdbGenre>> movieGenresTask = apiClient.getMovieGenresAsync(cancellationToken);
+        Task<List<tmdbGenre>> seriesGenresTask = apiClient.getSeriesGenresAsync(cancellationToken);
+        await Task.WhenAll(movieGenresTask, seriesGenresTask);
+        List<tmdbGenre> movieGenres = await movieGenresTask;
+        List<tmdbGenre> seriesGenres = await seriesGenresTask;
 
         await selectMoviesAsync(preview, options, periods, movieGenres, reportProgress, cancellationToken);
         await selectSeriesAsync(preview, options, periods, seriesGenres, reportProgress, cancellationToken);
@@ -189,30 +192,40 @@ public class tmdbFullCatalogueSelectionService
             cursor.nextPage++;
             cursor.lastPage = Math.Max(0, Math.Min(500, response.totalPages));
 
-            foreach (tmdbMovieSummary candidate in response.results ?? new List<tmdbMovieSummary>())
+            List<tmdbMovieSummary> candidates = response.results ?? new List<tmdbMovieSummary>();
+            int candidateIndex = 0;
+            while (candidateIndex < candidates.Count && added < requested)
             {
-                if (added >= requested)
+                List<int> candidateIds = new();
+                int batchSize = Math.Min(4, requested - added);
+                while (candidateIndex < candidates.Count && candidateIds.Count < batchSize)
                 {
-                    break;
+                    tmdbMovieSummary candidate = candidates[candidateIndex++];
+                    if (candidate.id <= 0 || candidate.genreIds == null || candidate.genreIds.Count == 0 ||
+                        candidate.genreIds[0] != cursor.genreId ||
+                        !validDate(candidate.releaseDate, period.startDate, period.endDate) ||
+                        selectedIds.Contains(candidate.id) || !inspectedIds.Add(candidate.id))
+                    {
+                        continue;
+                    }
+                    candidateIds.Add(candidate.id);
                 }
 
-                if (candidate.id <= 0 || candidate.genreIds == null || candidate.genreIds.Count == 0 ||
-                    candidate.genreIds[0] != cursor.genreId ||
-                    !validDate(candidate.releaseDate, period.startDate, period.endDate) ||
-                    selectedIds.Contains(candidate.id) || !inspectedIds.Add(candidate.id))
+                tmdbMovieDetails[] details = await tmdbRequestBatch.fetchAsync(candidateIds,
+                    id => apiClient.getMovieDetailsAsync(id, cancellationToken), true, cancellationToken);
+                // Commit selection decisions in discovery order, not completion order.
+                for (int index = 0; index < details.Length; index++)
                 {
-                    continue;
+                    tmdbMovieDetails movie = details[index];
+                    if (movie.id != candidateIds[index] ||
+                        !validMovie(movie, period.startDate, period.endDate, cursor.genreId) ||
+                        !selectedIds.Add(movie.id))
+                    {
+                        continue;
+                    }
+                    preview.movies.Add(movie);
+                    added++;
                 }
-
-                tmdbMovieDetails movie = await apiClient.getMovieDetailsAsync(candidate.id, cancellationToken);
-                if (!validMovie(movie, period.startDate, period.endDate, cursor.genreId))
-                {
-                    continue;
-                }
-
-                preview.movies.Add(movie);
-                selectedIds.Add(movie.id);
-                added++;
             }
         }
 

@@ -30,13 +30,14 @@ public class tmdbDatasetManifest
 public class tmdbDatasetManifestService
 {
     private readonly TmdbApiClient apiClient;
+    private readonly bool useConcurrency;
     private static readonly JsonSerializerOptions jsonOptions = new JsonSerializerOptions
     {
         WriteIndented = true,
         PropertyNameCaseInsensitive = false
     };
 
-    public tmdbDatasetManifestService(TmdbApiClient apiClient)
+    public tmdbDatasetManifestService(TmdbApiClient apiClient, bool useConcurrency = true)
     {
         if (apiClient == null)
         {
@@ -44,6 +45,7 @@ public class tmdbDatasetManifestService
         }
 
         this.apiClient = apiClient;
+        this.useConcurrency = useConcurrency;
     }
 
     public tmdbDatasetManifest createManifest(
@@ -151,70 +153,70 @@ public class tmdbDatasetManifestService
         DateOnly maximumDate = parseDate(manifest.maximumDate);
         tmdbDatasetPreview preview = new tmdbDatasetPreview();
 
-        foreach (int movieId in manifest.movieIds)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            tmdbMovieDetails movie = await apiClient.getMovieDetailsAsync(movieId, cancellationToken);
-            if (movie.id != movieId || movie.adult || !validTitle(movie.title) ||
-                !validRuntime(movie.runtime) || !validDate(movie.releaseDate, minimumDate, maximumDate) ||
-                movie.genres == null || !movie.genres.Any(genre =>
-                    genre.id > 0 && !string.IsNullOrWhiteSpace(genre.name)))
+        tmdbMovieDetails[] movies = await tmdbRequestBatch.fetchAsync(manifest.movieIds,
+            async movieId =>
             {
-                throw new InvalidDataException($"TMDB movie {movieId} is no longer eligible for this dataset version.");
-            }
+                tmdbMovieDetails movie = await apiClient.getMovieDetailsAsync(movieId, cancellationToken);
+                if (movie.id != movieId || movie.adult || !validTitle(movie.title) ||
+                    !validRuntime(movie.runtime) || !validDate(movie.releaseDate, minimumDate, maximumDate) ||
+                    movie.genres == null || !movie.genres.Any(genre =>
+                        genre.id > 0 && !string.IsNullOrWhiteSpace(genre.name)))
+                {
+                    throw new InvalidDataException($"TMDB movie {movieId} is no longer eligible for this dataset version.");
+                }
+                return movie;
+            }, useConcurrency, cancellationToken);
+        preview.movies.AddRange(movies);
 
-            preview.movies.Add(movie);
+        tmdbSeriesPreview[] selected = await tmdbRequestBatch.fetchAsync(manifest.series,
+            item => loadSeriesAsync(item, minimumDate, maximumDate, cancellationToken),
+            useConcurrency, cancellationToken);
+        preview.series.AddRange(selected);
+        return preview;
+    }
+
+    private async Task<tmdbSeriesPreview> loadSeriesAsync(tmdbManifestSeries selectedSeries,
+        DateOnly minimumDate, DateOnly maximumDate, CancellationToken cancellationToken)
+    {
+        tmdbSeriesDetails series = await apiClient.getSeriesDetailsAsync(selectedSeries.seriesId, cancellationToken);
+        if (series.id != selectedSeries.seriesId || series.adult || !validTitle(series.name) ||
+            !validDate(series.firstAirDate, minimumDate, maximumDate) ||
+            series.genres == null || !series.genres.Any(genre =>
+                genre.id > 0 && !string.IsNullOrWhiteSpace(genre.name)))
+        {
+            throw new InvalidDataException(
+                $"TMDB series {selectedSeries.seriesId} is no longer eligible for this dataset version.");
         }
 
-        foreach (tmdbManifestSeries selectedSeries in manifest.series)
+        tmdbSeriesPreview selected = new tmdbSeriesPreview { series = series };
+        Dictionary<int, tmdbSeasonDetails> seasonsByNumber = new();
+        foreach (tmdbManifestEpisode manifestEpisode in selectedSeries.episodes)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            tmdbSeriesDetails series = await apiClient.getSeriesDetailsAsync(selectedSeries.seriesId, cancellationToken);
-            if (series.id != selectedSeries.seriesId || series.adult || !validTitle(series.name) ||
-                !validDate(series.firstAirDate, minimumDate, maximumDate) ||
-                series.genres == null || !series.genres.Any(genre =>
-                    genre.id > 0 && !string.IsNullOrWhiteSpace(genre.name)))
+            if (!seasonsByNumber.TryGetValue(manifestEpisode.seasonNumber, out tmdbSeasonDetails? season))
+            {
+                season = await apiClient.getSeasonDetailsAsync(
+                    selectedSeries.seriesId, manifestEpisode.seasonNumber, cancellationToken);
+                seasonsByNumber.Add(manifestEpisode.seasonNumber, season);
+            }
+
+            tmdbEpisode? episode = null;
+            if (season.episodes != null)
+            {
+                episode = season.episodes.Find(item =>
+                    item.id == manifestEpisode.episodeId &&
+                    item.seasonNumber == manifestEpisode.seasonNumber &&
+                    item.episodeNumber == manifestEpisode.episodeNumber);
+            }
+            if (episode == null || !validTitle(episode.name) || !validRuntime(episode.runtime) ||
+                !validDate(episode.airDate, minimumDate, maximumDate))
             {
                 throw new InvalidDataException(
-                    $"TMDB series {selectedSeries.seriesId} is no longer eligible for this dataset version.");
+                    $"TMDB episode {manifestEpisode.episodeId} from series {selectedSeries.seriesId} " +
+                    "is missing or no longer eligible.");
             }
-
-            tmdbSeriesPreview selected = new tmdbSeriesPreview { series = series };
-            Dictionary<int, tmdbSeasonDetails> seasonsByNumber = new();
-
-            foreach (tmdbManifestEpisode manifestEpisode in selectedSeries.episodes)
-            {
-                if (!seasonsByNumber.TryGetValue(manifestEpisode.seasonNumber, out tmdbSeasonDetails? season))
-                {
-                    season = await apiClient.getSeasonDetailsAsync(
-                        selectedSeries.seriesId, manifestEpisode.seasonNumber, cancellationToken);
-                    seasonsByNumber.Add(manifestEpisode.seasonNumber, season);
-                }
-
-                tmdbEpisode? episode = null;
-                if (season.episodes != null)
-                {
-                    episode = season.episodes.Find(item =>
-                        item.id == manifestEpisode.episodeId &&
-                        item.seasonNumber == manifestEpisode.seasonNumber &&
-                        item.episodeNumber == manifestEpisode.episodeNumber);
-                }
-
-                if (episode == null || !validTitle(episode.name) || !validRuntime(episode.runtime) ||
-                    !validDate(episode.airDate, minimumDate, maximumDate))
-                {
-                    throw new InvalidDataException(
-                        $"TMDB episode {manifestEpisode.episodeId} from series {selectedSeries.seriesId} " +
-                        "is missing or no longer eligible.");
-                }
-
-                selected.episodes.Add(episode);
-            }
-
-            preview.series.Add(selected);
+            selected.episodes.Add(episode);
         }
-
-        return preview;
+        return selected;
     }
 
     public static void validateManifest(tmdbDatasetManifest manifest)

@@ -48,9 +48,11 @@ public class tmdbRatingRefreshService
         tmdbRatingRefreshResult result = new();
         progress?.Invoke("Retrieving audience ratings. No SQL writes yet.");
 
-        foreach (Programme movie in programmes.Where(item => !item.SeriesId.HasValue))
+        var movieResults = await tmdbRequestBatch.fetchAsync(programmes.Where(item => !item.SeriesId.HasValue),
+            async movie => (movie, details: await apiClient.getMovieDetailsAsync(movie.ExternalId!.Value, cancellationToken)),
+            true, cancellationToken);
+        foreach (var (movie, details) in movieResults)
         {
-            tmdbMovieDetails details = await apiClient.getMovieDetailsAsync(movie.ExternalId!.Value, cancellationToken);
             if (details.id != movie.ExternalId)
             {
                 throw new InvalidDataException("TMDB returned an unexpected movie identity.");
@@ -59,9 +61,11 @@ public class tmdbRatingRefreshService
         }
         progress?.Invoke("Movie ratings retrieved.");
 
-        foreach (Series parent in series)
+        var seriesResults = await tmdbRequestBatch.fetchAsync(series,
+            async parent => (parent, details: await apiClient.getSeriesDetailsAsync(parent.ExternalId!.Value, cancellationToken)),
+            true, cancellationToken);
+        foreach (var (parent, details) in seriesResults)
         {
-            tmdbSeriesDetails details = await apiClient.getSeriesDetailsAsync(parent.ExternalId!.Value, cancellationToken);
             if (details.id != parent.ExternalId)
             {
                 throw new InvalidDataException("TMDB returned an unexpected series identity.");
@@ -83,9 +87,11 @@ public class tmdbRatingRefreshService
         // One season request supplies every selected episode in that season.
         var groups = programmes.Where(item => item.SeriesId.HasValue)
             .GroupBy(item => (seriesId: item.Series!.ExternalId!.Value, season: item.SeasonNumber!.Value));
-        foreach (var group in groups)
+        var seasonResults = await tmdbRequestBatch.fetchAsync(groups,
+            async group => (group, season: await apiClient.getSeasonDetailsAsync(group.Key.seriesId, group.Key.season, cancellationToken)),
+            true, cancellationToken);
+        foreach (var (group, season) in seasonResults)
         {
-            tmdbSeasonDetails season = await apiClient.getSeasonDetailsAsync(group.Key.seriesId, group.Key.season, cancellationToken);
             if (season.seasonNumber != group.Key.season)
             {
                 throw new InvalidDataException("TMDB returned an unexpected season identity.");

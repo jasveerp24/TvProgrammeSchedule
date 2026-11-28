@@ -66,8 +66,11 @@ public class tmdbDatasetPreviewService
         validateOptions(options);
         tmdbDatasetPreview preview = new tmdbDatasetPreview();
 
-        List<tmdbGenre> movieGenres = await apiClient.getMovieGenresAsync(cancellationToken);
-        List<tmdbGenre> televisionGenres = await apiClient.getSeriesGenresAsync(cancellationToken);
+        Task<List<tmdbGenre>> movieGenresTask = apiClient.getMovieGenresAsync(cancellationToken);
+        Task<List<tmdbGenre>> seriesGenresTask = apiClient.getSeriesGenresAsync(cancellationToken);
+        await Task.WhenAll(movieGenresTask, seriesGenresTask);
+        List<tmdbGenre> movieGenres = await movieGenresTask;
+        List<tmdbGenre> televisionGenres = await seriesGenresTask;
 
         List<(DateOnly startDate, DateOnly endDate)> periods = getDatePeriods(options);
         await selectMoviesAsync(preview, options, periods, movieGenres, cancellationToken);

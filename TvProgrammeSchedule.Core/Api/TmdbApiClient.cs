@@ -11,6 +11,14 @@ public class TmdbApiClient
     private readonly object validationGate = new object();
     private Task<tmdbTokenValidationResult>? validationTask;
     private bool retryValidation;
+    private tmdbTokenValidationResult? lastValidationResult;
+    private readonly SemaphoreSlim requestSlots = new SemaphoreSlim(4, 4);
+    private readonly object dispatchGate = new object();
+    private readonly CancellationTokenSource invalidTokenCancellation = new();
+    private volatile bool tokenRejected;
+    private DateTimeOffset retryNotBefore = DateTimeOffset.MinValue;
+    private const int maximumRetries = 2;
+    private static readonly TimeSpan maximumRetryWait = TimeSpan.FromSeconds(30);
     private static readonly JsonSerializerOptions jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
     public TmdbApiClient(HttpClient httpClient)
@@ -45,6 +53,15 @@ public class TmdbApiClient
         Task<tmdbTokenValidationResult> sharedTask;
         lock (validationGate)
         {
+            if (tokenRejected)
+            {
+                if (validationTask != null && (!validationTask.IsCompleted ||
+                    lastValidationResult?.status == tmdbTokenStatus.invalid))
+                {
+                    return validationTask.WaitAsync(cancellationToken);
+                }
+                return Task.FromResult(rejectedTokenResult());
+            }
             // A temporary failure may be retried, but concurrent callers share one task.
             if (validationTask == null || (validationTask.IsCompleted && retryValidation))
             {
@@ -63,6 +80,7 @@ public class TmdbApiClient
         tmdbTokenValidationResult result = await requestValidationAsync().ConfigureAwait(false);
         lock (validationGate)
         {
+            lastValidationResult = result;
             retryValidation = result.status == tmdbTokenStatus.unavailable ||
                 result.status == tmdbTokenStatus.rateLimited;
         }
@@ -87,8 +105,7 @@ public class TmdbApiClient
 
         try
         {
-            using HttpRequestMessage request = createRequest("authentication");
-            using HttpResponseMessage response = await httpClient.SendAsync(request).ConfigureAwait(false);
+            using HttpResponseMessage response = await sendWithRetryAsync("authentication", CancellationToken.None).ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
             {
                 return new tmdbTokenValidationResult(tmdbTokenStatus.valid, "TMDB authentication successful.");
@@ -108,6 +125,15 @@ public class TmdbApiClient
                 return new tmdbTokenValidationResult(tmdbTokenStatus.unavailable,
                     "TMDB token validation is temporarily unavailable. Retry later.", response.StatusCode);
             }
+        }
+        catch (tmdbTokenValidationException exception)
+        {
+            return exception.validationResult;
+        }
+        catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            return new tmdbTokenValidationResult(tmdbTokenStatus.rateLimited,
+                "TMDB is temporarily limiting requests. Retry later.", exception.StatusCode);
         }
         catch (Exception)
         {
@@ -247,8 +273,7 @@ public class TmdbApiClient
         await ensureValidatedAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            using HttpRequestMessage request = createRequest(endpoint);
-            using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            using HttpResponseMessage response = await sendWithRetryAsync(endpoint, cancellationToken).ConfigureAwait(false);
             ensureSuccess(response);
             await using Stream responseStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             T? result = await JsonSerializer.DeserializeAsync<T>(responseStream, jsonOptions, cancellationToken).ConfigureAwait(false);
@@ -257,6 +282,10 @@ public class TmdbApiClient
                 throw new JsonException("TMDB returned an empty response.");
             }
             return result;
+        }
+        catch (tmdbTokenValidationException)
+        {
+            throw;
         }
         catch (HttpRequestException exception)
         {
@@ -274,6 +303,153 @@ public class TmdbApiClient
         {
             throw new HttpRequestException("Could not complete the TMDB request.");
         }
+    }
+
+    private static readonly tmdbTokenValidationResult rejectedResult = new(tmdbTokenStatus.invalid,
+        "TMDB rejected the configured access token. Further requests have been stopped. Check your API Read Access Token.",
+        HttpStatusCode.Unauthorized);
+
+    private static tmdbTokenValidationResult rejectedTokenResult()
+    {
+        return rejectedResult;
+    }
+
+    private void rejectToken()
+    {
+        lock (dispatchGate)
+        {
+            tokenRejected = true;
+        }
+        // Cancel outside the lock because cancellation can invoke callbacks.
+        invalidTokenCancellation.Cancel();
+    }
+
+    private void ensureTokenNotRejected()
+    {
+        if (tokenRejected)
+        {
+            throw new tmdbTokenValidationException(rejectedTokenResult());
+        }
+    }
+
+    private async Task<HttpResponseMessage> sendWithRetryAsync(string endpoint, CancellationToken cancellationToken)
+    {
+        ensureTokenNotRejected();
+        using CancellationTokenSource linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken, invalidTokenCancellation.Token);
+        CancellationToken requestToken = linkedCancellation.Token;
+        int retryCount = 0;
+        try
+        {
+            while (true)
+            {
+                ensureTokenNotRejected();
+                requestToken.ThrowIfCancellationRequested();
+                TimeSpan wait = remainingCooldown();
+                if (wait > maximumRetryWait)
+                {
+                    throw safeHttpError(HttpStatusCode.TooManyRequests);
+                }
+                if (wait > TimeSpan.Zero)
+                {
+                    await Task.Delay(wait, requestToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                await requestSlots.WaitAsync(requestToken).ConfigureAwait(false);
+                try
+                {
+                    using HttpRequestMessage request = createRequest(endpoint);
+                    Task<HttpResponseMessage> pendingResponse;
+                    lock (dispatchGate)
+                    {
+                        ensureTokenNotRejected();
+                        requestToken.ThrowIfCancellationRequested();
+                        if (retryNotBefore > DateTimeOffset.UtcNow)
+                        {
+                            continue;
+                        }
+                        // Dispatch and the rejected-token check form one short atomic step.
+                        pendingResponse = httpClient.SendAsync(request, HttpCompletionOption.ResponseContentRead, requestToken);
+                    }
+                    HttpResponseMessage response = await pendingResponse.ConfigureAwait(false);
+                    if (response.StatusCode == HttpStatusCode.Unauthorized)
+                    {
+                        response.Dispose();
+                        rejectToken();
+                        throw new tmdbTokenValidationException(rejectedTokenResult());
+                    }
+                    if (tokenRejected)
+                    {
+                        response.Dispose();
+                        ensureTokenNotRejected();
+                    }
+                    if (response.StatusCode != HttpStatusCode.TooManyRequests)
+                    {
+                        return response;
+                    }
+
+                    using (response)
+                    {
+                        TimeSpan delay = getRetryDelay(response, retryCount);
+                        lock (dispatchGate)
+                        {
+                            DateTimeOffset now = DateTimeOffset.UtcNow;
+                            DateTimeOffset nextAttempt = DateTimeOffset.MaxValue;
+                            if (delay < DateTimeOffset.MaxValue - now)
+                            {
+                                nextAttempt = now.Add(delay);
+                            }
+                            if (nextAttempt > retryNotBefore)
+                            {
+                                retryNotBefore = nextAttempt;
+                            }
+                        }
+                        if (retryCount >= maximumRetries || delay > maximumRetryWait)
+                        {
+                            throw safeHttpError(HttpStatusCode.TooManyRequests);
+                        }
+                    }
+                    retryCount++;
+                }
+                finally
+                {
+                    requestSlots.Release();
+                }
+                // The next iteration waits outside the semaphore using the shared cooldown.
+            }
+        }
+        catch (OperationCanceledException) when (tokenRejected)
+        {
+            throw new tmdbTokenValidationException(rejectedTokenResult());
+        }
+    }
+
+    private TimeSpan remainingCooldown()
+    {
+        lock (dispatchGate)
+        {
+            return retryNotBefore - DateTimeOffset.UtcNow;
+        }
+    }
+
+    private static TimeSpan getRetryDelay(HttpResponseMessage response, int retryCount)
+    {
+        RetryConditionHeaderValue? retryAfter = response.Headers.RetryAfter;
+        TimeSpan delay = TimeSpan.FromSeconds(retryCount + 1);
+        if (retryAfter?.Delta != null)
+        {
+            delay = retryAfter.Delta.Value;
+        }
+        else if (retryAfter?.Date != null)
+        {
+            delay = retryAfter.Date.Value - DateTimeOffset.UtcNow;
+        }
+        if (delay < TimeSpan.Zero)
+        {
+            return TimeSpan.Zero;
+        }
+        return delay;
     }
 
     private async Task<JsonDocument> getJsonDocumentAsync(string endpoint)

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Data.Common;
 using System.Net;
 using System.Text.Json;
@@ -24,6 +25,11 @@ internal static class catalogueSetupEntryPoint
                 return 0;
             }
             return 1;
+        }
+
+        if (arguments.Length == 2 && arguments[0].Equals("--compare-retrieval", StringComparison.OrdinalIgnoreCase))
+        {
+            return await compareRetrievalAsync(arguments[1]);
         }
 
         if (arguments.Length == 1 && arguments[0].Equals("--refresh-ratings", StringComparison.OrdinalIgnoreCase))
@@ -99,7 +105,7 @@ internal static class catalogueSetupEntryPoint
             Console.WriteLine("Usage: --preview | --import | --create-manifest <version> <file.json> | " +
                 "--create-full-manifest <version> <file.json> | --manifest-check <file.json> | " +
                 "--manifest-preview <file.json> | --seed-status <file.json> | --seed <file.json> | " +
-                "--manifest-import <file.json> | --refresh-ratings | --validate-token");
+                "--manifest-import <file.json> | --refresh-ratings | --validate-token | --compare-retrieval <file.json>");
             return 2;
         }
 
@@ -397,6 +403,77 @@ internal static class catalogueSetupEntryPoint
         catch (Exception)
         {
             Console.WriteLine("Rating refresh failed. Check the database schema, provider identities and API configuration. No credentials are displayed.");
+        }
+        return 1;
+    }
+
+    private static async Task<int> compareRetrievalAsync(string manifestPath)
+    {
+        try
+        {
+            tmdbDatasetManifest manifest = await tmdbDatasetManifestService.loadManifestAsync(manifestPath);
+            displayManifestSummary(manifest);
+            Console.WriteLine("Comparing sequential and concurrent retrieval. No SQL writes.");
+            using HttpClient sequentialHttp = createHttpClient();
+            using HttpClient parallelHttp = createHttpClient();
+            tmdbDatasetManifestService sequential = new(createApiClient(sequentialHttp), false);
+            tmdbDatasetManifestService concurrent = new(createApiClient(parallelHttp), true);
+
+            Stopwatch timer = Stopwatch.StartNew();
+            tmdbDatasetPreview sequentialResult = await sequential.buildPreviewAsync(manifest);
+            timer.Stop();
+            Console.WriteLine($"Sequential: {timer.Elapsed.TotalSeconds:F2} seconds.");
+            timer.Restart();
+            tmdbDatasetPreview parallelResult = await concurrent.buildPreviewAsync(manifest);
+            timer.Stop();
+            Console.WriteLine($"Concurrent (up to 4): {timer.Elapsed.TotalSeconds:F2} seconds.");
+
+            tmdbRetrievalComparisonResult comparison = tmdbRetrievalComparison.compare(sequentialResult, parallelResult);
+            Console.WriteLine($"Same IDs, episode positions and order: {comparison.identitiesAndOrderMatch}");
+            Console.WriteLine($"Equivalent metadata and order: {comparison.exactMatch}");
+            Console.WriteLine($"Audience vote field differences: {comparison.voteDifferences.Count}");
+            Console.WriteLine($"Other differences: {comparison.otherDifferences.Count}");
+            foreach (string difference in comparison.voteDifferences.Take(20))
+            {
+                Console.WriteLine($"  Vote difference: {difference}");
+            }
+            foreach (string difference in comparison.otherDifferences.Take(20))
+            {
+                Console.WriteLine($"  Other difference: {difference}");
+            }
+            if (comparison.voteDifferences.Count > 20 || comparison.otherDifferences.Count > 20)
+            {
+                Console.WriteLine("Only the first 20 differences in each category are displayed.");
+            }
+            if (comparison.onlyVotesDiffer)
+            {
+                Console.WriteLine("Only audience vote fields differ. The catalogue identities and all other compared fields match.");
+            }
+            Console.WriteLine("Live TMDB metadata can change between requests. Offline tests establish deterministic equivalence.");
+            if (comparison.exactMatch)
+            {
+                return 0;
+            }
+            return 1;
+        }
+        catch (tmdbTokenValidationException exception)
+        {
+            Console.WriteLine(exception.Message);
+        }
+        catch (HttpRequestException exception)
+        {
+            if (exception.StatusCode.HasValue)
+            {
+                Console.WriteLine($"TMDB returned HTTP {(int)exception.StatusCode.Value}. Comparison stopped.");
+            }
+            else
+            {
+                Console.WriteLine("Could not contact TMDB. Comparison stopped.");
+            }
+        }
+        catch (Exception)
+        {
+            Console.WriteLine("Comparison failed or was cancelled. Check the manifest and network configuration.");
         }
         return 1;
     }
