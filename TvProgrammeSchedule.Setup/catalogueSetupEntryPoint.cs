@@ -567,7 +567,7 @@ THEN 1 ELSE 0 END;";
         if (schemaResult == null || Convert.ToInt32(schemaResult) != 1)
         {
             throw new InvalidOperationException(
-                "The catalogue schema is incomplete. Apply the channel-genre, external metadata and audience rating upgrades before importing.");
+                "The catalogue schema is incomplete. Run TvProgrammeSchedulingSystem.sql on a new database before importing.");
         }
 
         if (requireSeedHistory)
@@ -576,7 +576,7 @@ THEN 1 ELSE 0 END;";
             object? historyTable = await command.ExecuteScalarAsync();
             if (historyTable == null || historyTable == DBNull.Value)
             {
-                throw new InvalidOperationException("The seed_history table is missing. Apply 20261126_AddSeedHistory.sql first.");
+                throw new InvalidOperationException("The seed_history table is missing. Run TvProgrammeSchedulingSystem.sql on a new database first.");
             }
         }
 

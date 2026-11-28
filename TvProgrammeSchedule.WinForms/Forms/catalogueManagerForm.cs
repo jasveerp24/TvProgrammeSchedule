@@ -464,7 +464,7 @@ public sealed class catalogueManagerForm : Form
         }
         else if (error is tmdbCatalogueSchemaException)
         {
-            return "Catalogue schema is incomplete. Apply the database upgrades and retry.";
+            return "Catalogue schema is incomplete. Run TvProgrammeSchedulingSystem.sql on a new database and retry.";
         }
         else if (error is UnauthorizedAccessException)
         {

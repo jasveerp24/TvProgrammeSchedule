@@ -138,7 +138,7 @@ THEN 1 ELSE 0 END;";
 
 public sealed class tmdbCatalogueSchemaException : InvalidOperationException
 {
-    public tmdbCatalogueSchemaException() : base("Catalogue schema is incomplete. Apply the database upgrades before using the Catalogue Manager.")
+    public tmdbCatalogueSchemaException() : base("Catalogue schema is incomplete. Run TvProgrammeSchedulingSystem.sql on a new database before using the Catalogue Manager.")
     {
     }
 }

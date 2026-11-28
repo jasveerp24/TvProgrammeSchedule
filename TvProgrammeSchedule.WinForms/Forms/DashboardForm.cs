@@ -22,6 +22,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly ToolStripStatusLabel statusText = new ToolStripStatusLabel("Ready");
         private readonly ToolStripStatusLabel clockText = new ToolStripStatusLabel();
         private readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 1000 };
+        private readonly ToolTip hints = new ToolTip();
         private Panel brandPanel = null!;
 
         public DashboardForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> databaseOptions)
@@ -40,16 +41,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
             WindowState = FormWindowState.Maximized;
             BackColor = Ui.Background;
             Font = new Font("Segoe UI", 10);
-            AutoScaleMode = AutoScaleMode.Dpi;
             BuildLayout();
             ShowPage("welcome");
             clock.Tick += delegate { clockText.Text = DateTime.Now.ToString("ddd d MMM yyyy   HH:mm"); };
             clockText.Text = DateTime.Now.ToString("ddd d MMM yyyy   HH:mm");
             clock.Start();
+            // LoginForm signs the session out when this dialog closes, however it was closed
             FormClosed += delegate
             {
                 clock.Dispose();
-                session.Logout();
+                hints.Dispose();
             };
         }
 
@@ -144,9 +145,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 };
                 navArea.Controls.Add(locked);
                 locked.BringToFront();
-                ToolTip hint = new ToolTip();
-                hint.SetToolTip(locked, "Admin access required");
-                hint.SetToolTip(menuButtons[menuButtons.Count - 1], "Admin access required");
+                hints.SetToolTip(locked, "Admin access required");
+                hints.SetToolTip(menuButtons[menuButtons.Count - 1], "Admin access required");
             }
 
             if (Permissions.CanManageUsers(session))
@@ -279,7 +279,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             y += 46;
         }
 
-        private void ShowPage(string page)
+        // programmeId: for "programmes", a programme to select once the page has loaded
+        private void ShowPage(string page, int programmeId = 0)
         {
             Permissions.Require(Permissions.CanView(session));
             // The page remains protected even if a caller bypasses the sidebar.
@@ -310,7 +311,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 case "welcome": control = new WelcomePage(session, delegate { ShowPage("schedule"); }, displayName, options); break;
                 case "schedule": control = new ScheduleForm(session, options); break;
-                case "programmes": control = new ProgrammeForm(session, options); break;
+                case "programmes": control = new ProgrammeForm(session, options, programmeId); break;
                 case "genres": control = new GenreForm(session, options); break;
                 case "series": control = new SeriesForm(session, options, OpenProgramme); break;
                 case "channels": control = new ChannelForm(session, options); break;
@@ -356,11 +357,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         // Used by the Series page: opens Programmes with one of the series' episodes already selected
         private void OpenProgramme(int programmeId)
         {
-            ShowPage("programmes");
-            if (pageHost.Controls.Count > 0 && pageHost.Controls[0] is ProgrammeForm programmes)
-            {
-                programmes.SelectWhenLoaded(programmeId);
-            }
+            ShowPage("programmes", programmeId);
         }
 
         private static string FormatRole(UserRole role)
@@ -378,7 +375,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private void Logout()
         {
             if (!Feedback.ConfirmLogout(this)) return;
-            session.Logout();
             Close();
             // The login form becomes visible when this dialog closes.
         }

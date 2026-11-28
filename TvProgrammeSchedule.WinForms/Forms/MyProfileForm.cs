@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.EntityFrameworkCore;
+using TvProgrammeSchedule.Core.Security;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
 using TvProgrammeSchedulingSystem.Services;
@@ -168,7 +169,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Label securityTitle = Ui.Label("Change password", 11, true);
             securityTitle.Location = new Point(52, 17);
             passwordCard.Controls.Add(securityTitle);
-            Label securityText = Ui.Label("Enter your current password, then your new password twice (8 or more characters).", 9, false);
+            Label securityText = Ui.Label("Enter your current password, then your new password twice (" +
+                PasswordValidator.RulesSummary + ").", 9, false);
             securityText.ForeColor = Ui.Muted;
             securityText.Location = new Point(19, 50);
             securityText.MaximumSize = new Size(1050, 0);
@@ -248,7 +250,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     throw new ArgumentException("Your account could not be found.");
                 }
 
-                string roleText = signedIn.Role == UserRole.Admin ? "Administrator" : signedIn.Role.ToString();
+                // From the database, not the session, so a role changed by an admin shows straight away
+                string roleText = !Enum.TryParse(record.Role, true, out UserRole role) ? record.Role
+                    : role == UserRole.Admin ? "Administrator" : role.ToString();
                 usernameBox.Text = record.Username;
                 roleBox.Text = roleText;
                 createdBox.Text = record.CreationDate.ToString("dd MMM yyyy");
@@ -261,6 +265,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private async void ChangePassword(object? sender, EventArgs e)
         {
+            Control? button = sender as Control;
+            if (button != null) button.Enabled = false;
             try
             {
                 if (newPasswordBox.Text != confirmPasswordBox.Text)
@@ -268,10 +274,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     throw new ArgumentException("The new passwords do not match.");
                 }
 
-                await userService.ChangePasswordAsync(
-                    session.CurrentUser!.UserId,
-                    currentPasswordBox.Text,
-                    newPasswordBox.Text);
+                int userId = session.CurrentUser!.UserId;
+                string currentPassword = currentPasswordBox.Text;
+                string newPassword = newPasswordBox.Text;
+                // Hashing is slow on purpose; run it off the UI thread so the window keeps responding
+                await Task.Run(() => userService.ChangePasswordAsync(userId, currentPassword, newPassword));
 
                 ClearPasswords();
                 message.Text = "Password changed.";
@@ -283,6 +290,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 message.Text = "Password not changed.";
                 message.ForeColor = Ui.Red;
                 Feedback.Error(error);
+            }
+            finally
+            {
+                if (button != null) button.Enabled = true;
             }
         }
 
