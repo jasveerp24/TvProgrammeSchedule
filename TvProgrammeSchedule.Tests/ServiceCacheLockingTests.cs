@@ -216,6 +216,158 @@ public class ServiceCacheLockingTests
         Assert.AreEqual(string.Empty, cached.Password);
     }
 
+    [TestMethod]
+    public async Task NamesAndDescriptionsRespectDatabaseLengths()
+    {
+        var options = CreateOptions(new PausingSaveInterceptor());
+        var genres = new GenreService(options);
+        var channels = new ChannelService(options);
+
+        // Exactly at the column limits is allowed
+        Genre genre = await genres.AddAsync(new string('G', 100), new string('D', 255));
+        Channel channel = await channels.AddAsync(new string('C', 100), 1, "UTC+4");
+
+        await Assert.ThrowsExactlyAsync<ArgumentException>(
+            () => genres.AddAsync(new string('G', 101), null));
+        await Assert.ThrowsExactlyAsync<ArgumentException>(
+            () => genres.UpdateAsync(genre.GenreId, "Valid", new string('D', 256)));
+        await Assert.ThrowsExactlyAsync<ArgumentException>(
+            () => channels.AddAsync(new string('C', 101), 2, "UTC+4"));
+        await Assert.ThrowsExactlyAsync<ArgumentException>(
+            () => channels.UpdateAsync(channel.ChannelId, new string('C', 101), 2, "UTC+4"));
+
+        await using (var db = new TvScheduleContext(options))
+        {
+            db.Users.Add(new UserRecord
+            {
+                UserId = 1,
+                Username = "Admin",
+                Password = PasswordHasher.HashPassword("CacheTest!234"),
+                Role = UserRole.Admin.ToString(),
+                Active = true,
+                CreationDate = DateTime.Now
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var admin = new AuthenticationService(new UserRepository(options));
+        Assert.IsTrue(admin.Login("Admin", "CacheTest!234"));
+
+        await Assert.ThrowsExactlyAsync<ArgumentException>(
+            () => channels.SaveWithGenresAsync(
+                0, new string('C', 101), 3, "UTC+4", Array.Empty<int>(), admin));
+    }
+
+    [TestMethod]
+    public void PasswordIsConfiguredAsAConcurrencyToken()
+    {
+        using var db = new TvScheduleContext(CreateOptions(new PausingSaveInterceptor()));
+
+        var property = db.Model
+            .FindEntityType(typeof(UserRecord))!
+            .FindProperty(nameof(UserRecord.Password))!;
+
+        Assert.IsTrue(property.IsConcurrencyToken);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ConcurrentDeletionProducesARefreshMessage(bool channelCase)
+    {
+        var pause = new PausingSaveInterceptor();
+        var options = CreateOptions(pause);
+        var channels = new ChannelService(options);
+        var genres = new GenreService(options);
+
+        int id = channelCase
+            ? (await channels.AddAsync("Before", 1, "UTC+4")).ChannelId
+            : (await genres.AddAsync("Before", null)).GenreId;
+
+        pause.PauseNextSave = true;
+
+        Task pending = Task.Run(async () =>
+        {
+            if (channelCase) await channels.UpdateAsync(id, "After", 2, "UTC+4");
+            else await genres.UpdateAsync(id, "After", null);
+        });
+
+        try
+        {
+            await pause.SaveStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            // Another app deletes the row while the update is mid-save
+            await using var db = new TvScheduleContext(options);
+
+            if (channelCase) db.Channels.Remove((await db.Channels.FindAsync(id))!);
+            else db.Genres.Remove((await db.Genres.FindAsync(id))!);
+
+            await db.SaveChangesAsync();
+        }
+        finally
+        {
+            pause.ContinueSave.TrySetResult(true);
+        }
+
+        ArgumentException error =
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() => pending);
+
+        Assert.IsInstanceOfType<DbUpdateConcurrencyException>(error.InnerException);
+        Assert.IsTrue(error.Message.Contains("Refresh"));
+    }
+
+    [TestMethod]
+    public async Task TwoPasswordChangesCannotOverwriteEachOther()
+    {
+        const string original = "CacheTest!234";
+        var pause = new PausingSaveInterceptor();
+        var options = CreateOptions(pause);
+
+        await using (var db = new TvScheduleContext(options))
+        {
+            db.Users.Add(new UserRecord
+            {
+                UserId = 2,
+                Username = "Viewer",
+                Password = PasswordHasher.HashPassword(original),
+                Role = UserRole.Viewer.ToString(),
+                Active = true,
+                CreationDate = DateTime.Now
+            });
+            await db.SaveChangesAsync();
+        }
+
+        // Two instances = two app windows, so their cache gates do not block each other
+        var first = new UserService(options);
+        var second = new UserService(options);
+
+        pause.PauseNextSave = true;
+
+        Task pending = Task.Run(
+            () => first.ChangePasswordAsync(2, original, "FirstTest!234"));
+
+        try
+        {
+            await pause.SaveStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await second.ChangePasswordAsync(2, original, "SecondTest!234");
+        }
+        finally
+        {
+            pause.ContinueSave.TrySetResult(true);
+        }
+
+        ArgumentException error =
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() => pending);
+
+        Assert.IsInstanceOfType<DbUpdateConcurrencyException>(error.InnerException);
+
+        await using var verify = new TvScheduleContext(options);
+        UserRecord user = (await verify.Users.FindAsync(2))!;
+
+        Assert.IsTrue(PasswordHasher.VerifyPassword("SecondTest!234", user.Password));
+        Assert.IsFalse(PasswordHasher.VerifyPassword("FirstTest!234", user.Password));
+    }
+
     private static DbContextOptions<TvScheduleContext> CreateOptions(
         PausingSaveInterceptor pause)
     {

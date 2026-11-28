@@ -57,8 +57,8 @@ public class TvScheduleContext : DbContext
             entity.HasKey(g => g.GenreId);
 
             entity.Property(g => g.GenreId).HasColumnName("genre_id");
-            entity.Property(g => g.Name).HasColumnName("name").IsRequired();
-            entity.Property(g => g.Description).HasColumnName("description");
+            entity.Property(g => g.Name).HasColumnName("name").HasMaxLength(100).IsUnicode(false).IsRequired();
+            entity.Property(g => g.Description).HasColumnName("description").HasMaxLength(255).IsUnicode(false);
         });
 
         modelBuilder.Entity<Channel>(entity =>
@@ -67,9 +67,9 @@ public class TvScheduleContext : DbContext
             entity.HasKey(c => c.ChannelId);
 
             entity.Property(c => c.ChannelId).HasColumnName("channel_id");
-            entity.Property(c => c.Name).HasColumnName("name").IsRequired();
+            entity.Property(c => c.Name).HasColumnName("name").HasMaxLength(100).IsUnicode(false).IsRequired();
             entity.Property(c => c.ChannelNum).HasColumnName("channel_num");
-            entity.Property(c => c.Timezone).HasColumnName("timezone").IsRequired();
+            entity.Property(c => c.Timezone).HasColumnName("timezone").HasMaxLength(50).IsUnicode(false).IsRequired();
         });
 
         modelBuilder.Entity<Series>(entity =>
@@ -127,9 +127,10 @@ public class TvScheduleContext : DbContext
             entity.HasKey(u => u.UserId);
 
             entity.Property(u => u.UserId).HasColumnName("userid");
-            entity.Property(u => u.Username).HasColumnName("username").IsRequired();
-            entity.Property(u => u.Password).HasColumnName("password").IsRequired();
-            entity.Property(u => u.Role).HasColumnName("role").IsRequired();
+            entity.Property(u => u.Username).HasColumnName("username").HasMaxLength(100).IsUnicode(false).IsRequired();
+            // Concurrency token: a save fails if another app changed the password after it was read.
+            entity.Property(u => u.Password).HasColumnName("password").HasMaxLength(255).IsUnicode(false).IsRequired().IsConcurrencyToken();
+            entity.Property(u => u.Role).HasColumnName("role").HasMaxLength(50).IsUnicode(false).IsRequired();
             entity.Property(u => u.Active).HasColumnName("active");
             entity.Property(u => u.CreationDate).HasColumnName("creation_date");
         });
