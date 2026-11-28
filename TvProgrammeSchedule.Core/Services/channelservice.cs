@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.DataStructures;
@@ -23,37 +23,32 @@ public class ChannelService
     private readonly SemaphoreSlim cacheGate = new(1, 1);
     private readonly WriteLock cacheLock = new WriteLock();
 
+    private readonly DbContextOptions<TvScheduleContext> options;
+    private readonly AuthenticationService? authentication;
+
     private ChannelHashTable? cache;
 
-    private readonly DbContextOptions<TvScheduleContext> _options;
-
-    public ChannelService(DbContextOptions<TvScheduleContext> options)
+    public ChannelService(
+        DbContextOptions<TvScheduleContext> options,
+        AuthenticationService? authentication = null)
     {
-        _options = options;
+        this.options = options
+            ?? throw new ArgumentNullException(nameof(options));
+
+        this.authentication = authentication;
     }
 
-    private async Task<List<Channel>> GetAllCoreAsync()
+    public async Task<List<Channel>> GetAllAsync()
     {
         while (true)
         {
-            Channel[]? channels = cacheLock.Read<Channel[]?>(() =>
+            // ChannelHashTable already returns copies.
+            Channel[]? records =
+                cacheLock.Read(() => cache?.ToArray());
+
+            if (records != null)
             {
-                if (cache == null) return null;
-
-                Channel[] records = cache.ToArray();
-                var copies = new Channel[records.Length];
-
-                for (int i = 0; i < records.Length; i++)
-                {
-                    copies[i] = CopyChannel(records[i])!;
-                }
-
-                return copies;
-            });
-
-            if (channels != null)
-            {
-                return channels
+                return records
                     .OrderBy(channel => channel.ChannelNum)
                     .ToList();
             }
@@ -62,156 +57,373 @@ public class ChannelService
         }
     }
 
-    private async Task<Channel?> GetByIdCoreAsync(int id)
+    public async Task<Channel?> GetByIdAsync(int id)
     {
         if (id <= 0) return null;
 
         while (true)
         {
-            bool cacheLoaded = false;
+            bool loaded = false;
 
-            Channel? channel = cacheLock.Read<Channel?>(() =>
+            Channel? record = cacheLock.Read(() =>
             {
                 if (cache == null) return null;
 
-                cacheLoaded = true;
-                return CopyChannel(cache.FindById(id));
+                loaded = true;
+                return cache.FindById(id);
             });
 
-            if (cacheLoaded) return channel;
+            if (loaded) return record;
 
             await EnsureLoadedAsync();
         }
     }
 
-    private async Task<Channel> AddCoreAsync(
-        string name, int channelNum, string timezone)
+    public async Task<Channel> AddAsync(
+        string name,
+        int channelNum,
+        string timezone)
     {
-        await using var db = new TvScheduleContext(_options);
+        int actorId =
+            ServiceAuthorization.RequireWriter(authentication);
 
-        await CheckNumberIsFreeAsync(db, channelNum, 0);
-        await CheckNameIsFreeAsync(db, name, 0);
+        timezone = ValidateChannel(name, channelNum, timezone);
 
-        var channel = new Channel
-        {
-            Name = name.Trim(),
-            ChannelNum = channelNum,
-            Timezone = timezone
-        };
-
-        db.Channels.Add(channel);
+        await cacheGate.WaitAsync();
 
         try
         {
-            Debug.Assert(!cacheLock.IsHeldByCurrentThread);
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
-        {
-            throw new ArgumentException(
-                "Another channel already uses that name or channel number. " +
-                "Refresh and try again.", ex);
-        }
+            await using var db = new TvScheduleContext(options);
 
-        UpdateCache(channel);
-        return CopyChannel(channel)!;
+            AssertUnlocked();
+            await ServiceAuthorization.CheckWriterAsync(
+                db, authentication, actorId);
+
+            await CheckNumberIsFreeAsync(db, channelNum, 0);
+            await CheckNameIsFreeAsync(db, name, 0);
+
+            var channel = new Channel
+            {
+                Name = name.Trim(),
+                ChannelNum = channelNum,
+                Timezone = timezone
+            };
+
+            db.Channels.Add(channel);
+
+            await SaveAsync(db, authentication, actorId);
+            UpdateCache(channel);
+
+            return channel;
+        }
+        finally
+        {
+            cacheGate.Release();
+        }
     }
 
-    private async Task<bool> UpdateCoreAsync(
-        int id, string name, int channelNum, string timezone)
+    public async Task<bool> UpdateAsync(
+        int id,
+        string name,
+        int channelNum,
+        string timezone)
     {
-        await using var db = new TvScheduleContext(_options);
+        int actorId =
+            ServiceAuthorization.RequireWriter(authentication);
 
-        Debug.Assert(!cacheLock.IsHeldByCurrentThread);
-        Channel? channel = await db.Channels.FindAsync(id);
+        timezone = ValidateChannel(name, channelNum, timezone);
 
-        if (channel == null)
-        {
-            RemoveCachedChannel(id);
-            return false;
-        }
-
-        await CheckNumberIsFreeAsync(db, channelNum, id);
-        await CheckNameIsFreeAsync(db, name, id);
-
-        channel.Name = name.Trim();
-        channel.ChannelNum = channelNum;
-        channel.Timezone = timezone;
+        await cacheGate.WaitAsync();
 
         try
         {
-            Debug.Assert(!cacheLock.IsHeldByCurrentThread);
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
-        {
-            throw new ArgumentException(
-                "Another channel already uses that name or channel number. " +
-                "Refresh and try again.", ex);
-        }
+            await using var db = new TvScheduleContext(options);
 
-        UpdateCache(channel);
-        return true;
+            AssertUnlocked();
+            await ServiceAuthorization.CheckWriterAsync(
+                db, authentication, actorId);
+
+            AssertUnlocked();
+            Channel? channel = await db.Channels.FindAsync(id);
+
+            if (channel == null)
+            {
+                RemoveCachedChannel(id);
+                return false;
+            }
+
+            await CheckNumberIsFreeAsync(db, channelNum, id);
+            await CheckNameIsFreeAsync(db, name, id);
+
+            channel.Name = name.Trim();
+            channel.ChannelNum = channelNum;
+            channel.Timezone = timezone;
+
+            await SaveAsync(db, authentication, actorId);
+            UpdateCache(channel);
+
+            return true;
+        }
+        finally
+        {
+            cacheGate.Release();
+        }
     }
 
-    private async Task<bool> DeleteCoreAsync(int id)
+    public async Task<bool> DeleteAsync(int id)
     {
-        await using var db = new TvScheduleContext(_options);
+        int actorId =
+            ServiceAuthorization.RequireWriter(authentication);
 
-        Debug.Assert(!cacheLock.IsHeldByCurrentThread);
-        Channel? channel = await db.Channels.FindAsync(id);
-
-        if (channel == null)
-        {
-            RemoveCachedChannel(id);
-            return false;
-        }
-
-        Debug.Assert(!cacheLock.IsHeldByCurrentThread);
-        bool scheduled = await db.Schedules.AnyAsync(
-            schedule => schedule.ChannelId == id);
-
-        if (scheduled)
-        {
-            throw new ArgumentException(
-                "This channel has scheduled broadcasts. " +
-                "Remove them before deleting the channel.");
-        }
-
-        Debug.Assert(!cacheLock.IsHeldByCurrentThread);
-        var assignments = await db.ChannelGenres
-            .Where(link => link.ChannelId == id)
-            .ToListAsync();
-
-        db.ChannelGenres.RemoveRange(assignments);
-        db.Channels.Remove(channel);
+        await cacheGate.WaitAsync();
 
         try
         {
-            Debug.Assert(!cacheLock.IsHeldByCurrentThread);
-            await db.SaveChangesAsync();
+            await using var db = new TvScheduleContext(options);
+
+            AssertUnlocked();
+            await ServiceAuthorization.CheckWriterAsync(
+                db, authentication, actorId);
+
+            AssertUnlocked();
+            Channel? channel = await db.Channels.FindAsync(id);
+
+            if (channel == null)
+            {
+                RemoveCachedChannel(id);
+                return false;
+            }
+
+            AssertUnlocked();
+
+            if (await db.Schedules.AnyAsync(
+                schedule => schedule.ChannelId == id))
+            {
+                throw new ArgumentException(
+                    "This channel has scheduled broadcasts. " +
+                    "Remove them before deleting the channel.");
+            }
+
+            AssertUnlocked();
+
+            var links = await db.ChannelGenres
+                .Where(link => link.ChannelId == id)
+                .ToListAsync();
+
+            db.ChannelGenres.RemoveRange(links);
+            db.Channels.Remove(channel);
+
+            await SaveAsync(
+                db, authentication, actorId, deleting: true);
+
+            RemoveCachedChannel(id);
+            return true;
         }
-        catch (DbUpdateException ex) when (DbErrors.IsInUse(ex))
+        finally
         {
-            throw new ArgumentException(
-                "This channel has scheduled broadcasts. " +
-                "Remove them before deleting the channel. " +
-                "Refresh and try again.", ex);
+            cacheGate.Release();
+        }
+    }
+
+    public async Task<Channel> SaveWithGenresAsync(
+        int id,
+        string name,
+        int channelNum,
+        string timezone,
+        int[] genreIds,
+        AuthenticationService authentication)
+    {
+        int actorId =
+            ServiceAuthorization.RequireWriter(authentication);
+
+        if (id < 0)
+            throw new ArgumentException("Invalid channel ID.");
+
+        if (genreIds == null)
+            throw new ArgumentNullException(nameof(genreIds));
+
+        var selectedIds = (int[])genreIds.Clone();
+
+        for (int i = 0; i < selectedIds.Length; i++)
+        {
+            if (selectedIds[i] <= 0)
+                throw new ArgumentException("Invalid genre ID.");
+
+            for (int j = 0; j < i; j++)
+            {
+                if (selectedIds[j] == selectedIds[i])
+                {
+                    throw new ArgumentException(
+                        "A genre can only be assigned once.");
+                }
+            }
         }
 
-        RemoveCachedChannel(id);
-        return true;
+        timezone = ValidateChannel(name, channelNum, timezone);
+
+        await cacheGate.WaitAsync();
+
+        try
+        {
+            await using var db = new TvScheduleContext(options);
+
+            AssertUnlocked();
+            await ServiceAuthorization.CheckWriterAsync(
+                db, authentication, actorId);
+
+            await CheckNumberIsFreeAsync(db, channelNum, id);
+            await CheckNameIsFreeAsync(db, name, id);
+
+            foreach (int genreId in selectedIds)
+            {
+                AssertUnlocked();
+
+                if (!await db.Genres.AnyAsync(
+                    genre => genre.GenreId == genreId))
+                {
+                    throw new ArgumentException(
+                        "A selected genre no longer exists. " +
+                        "Refresh and try again.");
+                }
+            }
+
+            Channel channel;
+
+            if (id == 0)
+            {
+                channel = new Channel();
+                db.Channels.Add(channel);
+            }
+            else
+            {
+                AssertUnlocked();
+                Channel? found = await db.Channels.FindAsync(id);
+
+                if (found == null)
+                {
+                    RemoveCachedChannel(id);
+
+                    throw new ArgumentException(
+                        "This channel no longer exists.");
+                }
+
+                channel = found;
+            }
+
+            channel.Name = name.Trim();
+            channel.ChannelNum = channelNum;
+            channel.Timezone = timezone;
+
+            AssertUnlocked();
+
+            var existing = id == 0
+                ? new List<ChannelGenre>()
+                : await db.ChannelGenres
+                    .Where(link => link.ChannelId == id)
+                    .ToListAsync();
+
+            foreach (ChannelGenre link in existing)
+            {
+                bool keep = false;
+
+                foreach (int genreId in selectedIds)
+                {
+                    if (link.GenreId == genreId)
+                        keep = true;
+                }
+
+                if (!keep)
+                    db.ChannelGenres.Remove(link);
+            }
+
+            foreach (int genreId in selectedIds)
+            {
+                bool exists = false;
+
+                foreach (ChannelGenre link in existing)
+                {
+                    if (link.GenreId == genreId)
+                        exists = true;
+                }
+
+                if (!exists)
+                {
+                    db.ChannelGenres.Add(new ChannelGenre
+                    {
+                        Channel = channel,
+                        GenreId = genreId
+                    });
+                }
+            }
+
+            // The channel and its assignments are saved together.
+            await SaveAsync(
+                db, authentication, actorId, withGenres: true);
+
+            UpdateCache(channel);
+            return channel;
+        }
+        finally
+        {
+            cacheGate.Release();
+        }
+    }
+
+    private async Task SaveAsync(
+        TvScheduleContext db,
+        AuthenticationService? session,
+        int actorId,
+        bool deleting = false,
+        bool withGenres = false)
+    {
+        ServiceAuthorization.RequireSameWriter(session, actorId);
+
+        AssertUnlocked();
+
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException error)
+        {
+            throw new ArgumentException(
+                "This channel or its assignments changed or were " +
+                "removed while saving. Refresh and try again.", error);
+        }
+        catch (DbUpdateException error)
+            when (DbErrors.IsDuplicate(error))
+        {
+            string message = withGenres
+                ? "The channel name, number or selected genres " +
+                  "conflict with an existing record."
+                : "Another channel already uses that name or channel number.";
+
+            throw new ArgumentException(
+                message + " Refresh and try again.", error);
+        }
+        catch (DbUpdateException error)
+            when ((deleting || withGenres) && DbErrors.IsInUse(error))
+        {
+            string message = deleting
+                ? "This channel has scheduled broadcasts. " +
+                  "Remove them before deleting the channel."
+                : "A selected genre no longer exists.";
+
+            throw new ArgumentException(
+                message + " Refresh and try again.", error);
+        }
     }
 
     private async Task CheckNumberIsFreeAsync(
-        TvScheduleContext db, int channelNum, int ignoreId)
+        TvScheduleContext db,
+        int channelNum,
+        int ignoreId)
     {
-        Debug.Assert(!cacheLock.IsHeldByCurrentThread);
-        bool taken = await db.Channels.AnyAsync(
-            channel => channel.ChannelNum == channelNum &&
-                       channel.ChannelId != ignoreId);
+        AssertUnlocked();
 
-        if (taken)
+        if (await db.Channels.AnyAsync(
+            channel => channel.ChannelNum == channelNum &&
+                       channel.ChannelId != ignoreId))
         {
             throw new ArgumentException(
                 "Another channel already uses that channel number.");
@@ -219,29 +431,36 @@ public class ChannelService
     }
 
     private async Task CheckNameIsFreeAsync(
-        TvScheduleContext db, string name, int ignoreId)
+        TvScheduleContext db,
+        string name,
+        int ignoreId)
     {
         string lowerName = name.Trim().ToLower();
 
-        Debug.Assert(!cacheLock.IsHeldByCurrentThread);
-        bool taken = await db.Channels.AnyAsync(
-            channel => channel.Name.ToLower() == lowerName &&
-                       channel.ChannelId != ignoreId);
+        AssertUnlocked();
 
-        if (taken)
+        if (await db.Channels.AnyAsync(
+            channel => channel.Name.ToLower() == lowerName &&
+                       channel.ChannelId != ignoreId))
         {
             throw new ArgumentException(
                 "Another channel already uses that name.");
         }
     }
 
-    private static void ValidateChannel(
-        string name, int channelNum, string timezone)
+    // Returns the normalized timezone so it is calculated only once.
+    private static string ValidateChannel(
+        string name,
+        int channelNum,
+        string timezone)
     {
         if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Channel name cannot be empty.");
+
+        if (name.Trim().Length > 100)
         {
             throw new ArgumentException(
-                "Channel name cannot be empty.");
+                "Channel name cannot be longer than 100 characters.");
         }
 
         if (channelNum <= 0)
@@ -251,12 +470,9 @@ public class ChannelService
         }
 
         if (string.IsNullOrWhiteSpace(timezone))
-        {
-            throw new ArgumentException(
-                "Timezone cannot be empty.");
-        }
+            throw new ArgumentException("Timezone cannot be empty.");
 
-        NormaliseTimezone(timezone);
+        return NormaliseTimezone(timezone);
     }
 
     private static string NormaliseTimezone(string timezone)
@@ -266,22 +482,17 @@ public class ChannelService
             .Replace("GMT", "UTC");
 
         if (text == "UTC" || text == "Z")
-        {
             text = "UTC+0";
-        }
 
         if (!text.StartsWith("UTC"))
-        {
             text = "UTC" + text;
-        }
 
         Match match = Regex.Match(
             text, @"^UTC([+-])(\d{1,2})(?::?(\d{2}))?$");
 
-        if (match.Success)
+        if (match.Success &&
+            int.TryParse(match.Groups[2].Value, out int hours))
         {
-            int hours = int.Parse(match.Groups[2].Value);
-
             string minutes =
                 match.Groups[3].Success &&
                 match.Groups[3].Value != "00"
@@ -304,6 +515,23 @@ public class ChannelService
         }
 
         return text;
+    }
+
+    public async Task<List<Genre>> GetGenresAsync(int channelId)
+    {
+        if (channelId <= 0)
+            throw new ArgumentException("Select a saved channel.");
+
+        await using var db = new TvScheduleContext(options);
+
+        AssertUnlocked();
+
+        return await db.ChannelGenres
+            .AsNoTracking()
+            .Where(link => link.ChannelId == channelId)
+            .Select(link => link.Genre)
+            .OrderBy(genre => genre.Name)
+            .ToListAsync();
     }
 
     public async Task RefreshAsync()
@@ -329,9 +557,7 @@ public class ChannelService
         try
         {
             if (cacheLock.Read(() => cache == null))
-            {
                 await LoadSnapshotAsync();
-            }
         }
         finally
         {
@@ -339,12 +565,12 @@ public class ChannelService
         }
     }
 
-    // Called only while cacheGate is held.
     private async Task LoadSnapshotAsync()
     {
-        await using var db = new TvScheduleContext(_options);
+        await using var db = new TvScheduleContext(options);
 
-        Debug.Assert(!cacheLock.IsHeldByCurrentThread);
+        AssertUnlocked();
+
         var records = await db.Channels
             .AsNoTracking()
             .ToListAsync();
@@ -352,9 +578,7 @@ public class ChannelService
         var loaded = new ChannelHashTable();
 
         foreach (Channel record in records)
-        {
-            loaded.Insert(CopyChannel(record)!);
-        }
+            loaded.Insert(record);
 
         cacheLock.Write(() =>
         {
@@ -370,16 +594,12 @@ public class ChannelService
 
             try
             {
-                Channel stored = CopyChannel(record)!;
-
-                if (!cache.Update(stored))
-                {
-                    cache.Insert(stored);
-                }
+                if (!cache.Update(record))
+                    cache.Insert(record);
             }
-            catch
+            catch (Exception error)
             {
-                // SQL already saved. The next read reloads from SQL.
+                Debug.WriteLine(error);
                 cache = null;
             }
         });
@@ -397,280 +617,16 @@ public class ChannelService
             {
                 cache.Delete(id);
             }
-            catch
+            catch (Exception error)
             {
+                Debug.WriteLine(error);
                 cache = null;
             }
         });
     }
 
-    private static Channel? CopyChannel(Channel? record)
+    private void AssertUnlocked()
     {
-        if (record == null) return null;
-
-        return new Channel
-        {
-            ChannelId = record.ChannelId,
-            Name = record.Name,
-            ChannelNum = record.ChannelNum,
-            Timezone = record.Timezone
-        };
-    }
-
-    public Task<List<Channel>> GetAllAsync()
-    {
-        return GetAllCoreAsync();
-    }
-
-    public Task<Channel?> GetByIdAsync(int id)
-    {
-        return GetByIdCoreAsync(id);
-    }
-
-    public async Task<Channel> AddAsync(
-        string name, int channelNum, string timezone)
-    {
-        ValidateChannel(name, channelNum, timezone);
-        timezone = NormaliseTimezone(timezone);
-
-        await cacheGate.WaitAsync();
-
-        try
-        {
-            return await AddCoreAsync(name, channelNum, timezone);
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
-    }
-
-    public async Task<bool> UpdateAsync(
-        int id, string name, int channelNum, string timezone)
-    {
-        ValidateChannel(name, channelNum, timezone);
-        timezone = NormaliseTimezone(timezone);
-
-        await cacheGate.WaitAsync();
-
-        try
-        {
-            return await UpdateCoreAsync(id, name, channelNum, timezone);
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
-    }
-
-    public async Task<bool> DeleteAsync(int id)
-    {
-        await cacheGate.WaitAsync();
-
-        try
-        {
-            return await DeleteCoreAsync(id);
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
-    }
-
-    public async Task<List<Genre>> GetGenresAsync(int channelId)
-    {
-        if (channelId <= 0)
-        {
-            throw new ArgumentException("Select a saved channel.");
-        }
-
-        await using var db = new TvScheduleContext(_options);
-
         Debug.Assert(!cacheLock.IsHeldByCurrentThread);
-        return await db.ChannelGenres
-            .AsNoTracking()
-            .Where(link => link.ChannelId == channelId)
-            .Select(link => link.Genre)
-            .OrderBy(genre => genre.Name)
-            .ToListAsync();
-    }
-
-    // Assignments describe the channel; they do not restrict broadcasts.
-    // Empty selections are valid. AddAsync/UpdateAsync preserve assignments.
-    public async Task<Channel> SaveWithGenresAsync(
-        int id,
-        string name,
-        int channelNum,
-        string timezone,
-        int[] genreIds,
-        AuthenticationService authentication)
-    {
-        Permissions.Require(
-            Permissions.CanManageChannels(authentication));
-
-        if (id < 0)
-        {
-            throw new ArgumentException("Invalid channel ID.");
-        }
-
-        if (genreIds == null)
-        {
-            throw new ArgumentNullException(nameof(genreIds));
-        }
-
-        // Keep a private copy before awaiting.
-        var selectedIds = (int[])genreIds.Clone();
-
-        for (int i = 0; i < selectedIds.Length; i++)
-        {
-            if (selectedIds[i] <= 0)
-            {
-                throw new ArgumentException("Invalid genre ID.");
-            }
-
-            for (int j = 0; j < i; j++)
-            {
-                if (selectedIds[j] == selectedIds[i])
-                {
-                    throw new ArgumentException(
-                        "A genre can only be assigned once.");
-                }
-            }
-        }
-
-        ValidateChannel(name, channelNum, timezone);
-        timezone = NormaliseTimezone(timezone);
-
-        await cacheGate.WaitAsync();
-
-        try
-        {
-            // The session may have changed while waiting.
-            Permissions.Require(
-                Permissions.CanManageChannels(authentication));
-
-            await using var db = new TvScheduleContext(_options);
-
-            await CheckNumberIsFreeAsync(db, channelNum, id);
-            await CheckNameIsFreeAsync(db, name, id);
-
-            foreach (int genreId in selectedIds)
-            {
-                Debug.Assert(!cacheLock.IsHeldByCurrentThread);
-                bool exists = await db.Genres.AnyAsync(
-                    genre => genre.GenreId == genreId);
-
-                if (!exists)
-                {
-                    throw new ArgumentException(
-                        "A selected genre no longer exists. " +
-                        "Refresh and try again.");
-                }
-            }
-
-            Channel channel;
-
-            if (id == 0)
-            {
-                channel = new Channel();
-                db.Channels.Add(channel);
-            }
-            else
-            {
-                Debug.Assert(!cacheLock.IsHeldByCurrentThread);
-                Channel? existingChannel =
-                    await db.Channels.FindAsync(id);
-
-                if (existingChannel == null)
-                {
-                    RemoveCachedChannel(id);
-
-                    throw new ArgumentException(
-                        "This channel no longer exists.");
-                }
-
-                channel = existingChannel;
-            }
-
-            channel.Name = name.Trim();
-            channel.ChannelNum = channelNum;
-            channel.Timezone = timezone;
-
-            Debug.Assert(!cacheLock.IsHeldByCurrentThread);
-            var existing = id == 0
-                ? new List<ChannelGenre>()
-                : await db.ChannelGenres
-                    .Where(link => link.ChannelId == id)
-                    .ToListAsync();
-
-            foreach (ChannelGenre link in existing)
-            {
-                bool keep = false;
-
-                foreach (int genreId in selectedIds)
-                {
-                    if (link.GenreId == genreId)
-                    {
-                        keep = true;
-                    }
-                }
-
-                if (!keep)
-                {
-                    db.ChannelGenres.Remove(link);
-                }
-            }
-
-            foreach (int genreId in selectedIds)
-            {
-                bool exists = false;
-
-                foreach (ChannelGenre link in existing)
-                {
-                    if (link.GenreId == genreId)
-                    {
-                        exists = true;
-                    }
-                }
-
-                if (!exists)
-                {
-                    db.ChannelGenres.Add(new ChannelGenre
-                    {
-                        Channel = channel,
-                        GenreId = genreId
-                    });
-                }
-            }
-
-            // One save keeps the channel and its assignments atomic.
-            try
-            {
-                Debug.Assert(!cacheLock.IsHeldByCurrentThread);
-                await db.SaveChangesAsync();
-            }
-            catch (DbUpdateException ex)
-                when (DbErrors.IsDuplicate(ex))
-            {
-                throw new ArgumentException(
-                    "The channel name, number or selected genres " +
-                    "conflict with an existing record. " +
-                    "Refresh and try again.", ex);
-            }
-            catch (DbUpdateException ex)
-                when (DbErrors.IsInUse(ex))
-            {
-                throw new ArgumentException(
-                    "A selected genre no longer exists. " +
-                    "Refresh and try again.", ex);
-            }
-
-            UpdateCache(channel);
-            return CopyChannel(channel)!;
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
     }
 }
