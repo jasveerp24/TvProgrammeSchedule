@@ -1,9 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedulingSystem.Data;
@@ -20,68 +14,19 @@ public class ChannelService
         "UTC+4", "UTC+5:30", "UTC+6", "UTC+8", "UTC+9", "UTC+10"
     };
 
-    private readonly SemaphoreSlim cacheGate = new(1, 1);
-    private readonly WriteLock cacheLock = new WriteLock();
-
-    private ChannelHashTable? cache;
-
     private readonly DbContextOptions<TvScheduleContext> _options;
+
+    // Holds the ChannelHashTable and both locks (see SnapshotCache for the locking rules)
+    private readonly SnapshotCache<Channel> cache;
 
     public ChannelService(DbContextOptions<TvScheduleContext> options)
     {
         _options = options;
-    }
 
-    private async Task<List<Channel>> GetAllCoreAsync()
-    {
-        while (true)
-        {
-            Channel[]? channels = cacheLock.Read<Channel[]?>(() =>
-            {
-                if (cache == null) return null;
-
-                Channel[] records = cache.ToArray();
-                var copies = new Channel[records.Length];
-
-                for (int i = 0; i < records.Length; i++)
-                {
-                    copies[i] = CopyChannel(records[i])!;
-                }
-
-                return copies;
-            });
-
-            if (channels != null)
-            {
-                return channels
-                    .OrderBy(channel => channel.ChannelNum)
-                    .ToList();
-            }
-
-            await EnsureLoadedAsync();
-        }
-    }
-
-    private async Task<Channel?> GetByIdCoreAsync(int id)
-    {
-        if (id <= 0) return null;
-
-        while (true)
-        {
-            bool cacheLoaded = false;
-
-            Channel? channel = cacheLock.Read<Channel?>(() =>
-            {
-                if (cache == null) return null;
-
-                cacheLoaded = true;
-                return CopyChannel(cache.FindById(id));
-            });
-
-            if (cacheLoaded) return channel;
-
-            await EnsureLoadedAsync();
-        }
+        cache = new SnapshotCache<Channel>(
+            () => new ChannelHashTable(),
+            LoadAllAsync,
+            channel => CopyChannel(channel)!);
     }
 
     private async Task<Channel> AddCoreAsync(
@@ -103,7 +48,6 @@ public class ChannelService
 
         try
         {
-            Debug.Assert(!cacheLock.IsHeldByCurrentThread);
             await db.SaveChangesAsync();
         }
         catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
@@ -113,7 +57,7 @@ public class ChannelService
                 "Refresh and try again.", ex);
         }
 
-        UpdateCache(channel);
+        cache.Put(channel);
         return CopyChannel(channel)!;
     }
 
@@ -122,12 +66,11 @@ public class ChannelService
     {
         await using var db = new TvScheduleContext(_options);
 
-        Debug.Assert(!cacheLock.IsHeldByCurrentThread);
         Channel? channel = await db.Channels.FindAsync(id);
 
         if (channel == null)
         {
-            RemoveCachedChannel(id);
+            cache.Remove(id);
             return false;
         }
 
@@ -140,7 +83,6 @@ public class ChannelService
 
         try
         {
-            Debug.Assert(!cacheLock.IsHeldByCurrentThread);
             await db.SaveChangesAsync();
         }
         catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
@@ -150,7 +92,7 @@ public class ChannelService
                 "Refresh and try again.", ex);
         }
 
-        UpdateCache(channel);
+        cache.Put(channel);
         return true;
     }
 
@@ -158,16 +100,14 @@ public class ChannelService
     {
         await using var db = new TvScheduleContext(_options);
 
-        Debug.Assert(!cacheLock.IsHeldByCurrentThread);
         Channel? channel = await db.Channels.FindAsync(id);
 
         if (channel == null)
         {
-            RemoveCachedChannel(id);
+            cache.Remove(id);
             return false;
         }
 
-        Debug.Assert(!cacheLock.IsHeldByCurrentThread);
         bool scheduled = await db.Schedules.AnyAsync(
             schedule => schedule.ChannelId == id);
 
@@ -178,7 +118,6 @@ public class ChannelService
                 "Remove them before deleting the channel.");
         }
 
-        Debug.Assert(!cacheLock.IsHeldByCurrentThread);
         var assignments = await db.ChannelGenres
             .Where(link => link.ChannelId == id)
             .ToListAsync();
@@ -188,7 +127,6 @@ public class ChannelService
 
         try
         {
-            Debug.Assert(!cacheLock.IsHeldByCurrentThread);
             await db.SaveChangesAsync();
         }
         catch (DbUpdateException ex) when (DbErrors.IsInUse(ex))
@@ -199,14 +137,13 @@ public class ChannelService
                 "Refresh and try again.", ex);
         }
 
-        RemoveCachedChannel(id);
+        cache.Remove(id);
         return true;
     }
 
     private async Task CheckNumberIsFreeAsync(
         TvScheduleContext db, int channelNum, int ignoreId)
     {
-        Debug.Assert(!cacheLock.IsHeldByCurrentThread);
         bool taken = await db.Channels.AnyAsync(
             channel => channel.ChannelNum == channelNum &&
                        channel.ChannelId != ignoreId);
@@ -223,7 +160,6 @@ public class ChannelService
     {
         string lowerName = name.Trim().ToLower();
 
-        Debug.Assert(!cacheLock.IsHeldByCurrentThread);
         bool taken = await db.Channels.AnyAsync(
             channel => channel.Name.ToLower() == lowerName &&
                        channel.ChannelId != ignoreId);
@@ -306,102 +242,10 @@ public class ChannelService
         return text;
     }
 
-    public async Task RefreshAsync()
-    {
-        await cacheGate.WaitAsync();
-
-        try
-        {
-            await LoadSnapshotAsync();
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
-    }
-
-    private async Task EnsureLoadedAsync()
-    {
-        if (cacheLock.Read(() => cache != null)) return;
-
-        await cacheGate.WaitAsync();
-
-        try
-        {
-            if (cacheLock.Read(() => cache == null))
-            {
-                await LoadSnapshotAsync();
-            }
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
-    }
-
-    // Called only while cacheGate is held.
-    private async Task LoadSnapshotAsync()
+    private async Task<List<Channel>> LoadAllAsync()
     {
         await using var db = new TvScheduleContext(_options);
-
-        Debug.Assert(!cacheLock.IsHeldByCurrentThread);
-        var records = await db.Channels
-            .AsNoTracking()
-            .ToListAsync();
-
-        var loaded = new ChannelHashTable();
-
-        foreach (Channel record in records)
-        {
-            loaded.Insert(CopyChannel(record)!);
-        }
-
-        cacheLock.Write(() =>
-        {
-            cache = loaded;
-        });
-    }
-
-    private void UpdateCache(Channel record)
-    {
-        cacheLock.Write(() =>
-        {
-            if (cache == null) return;
-
-            try
-            {
-                Channel stored = CopyChannel(record)!;
-
-                if (!cache.Update(stored))
-                {
-                    cache.Insert(stored);
-                }
-            }
-            catch
-            {
-                // SQL already saved. The next read reloads from SQL.
-                cache = null;
-            }
-        });
-    }
-
-    private void RemoveCachedChannel(int id)
-    {
-        if (id <= 0) return;
-
-        cacheLock.Write(() =>
-        {
-            if (cache == null) return;
-
-            try
-            {
-                cache.Delete(id);
-            }
-            catch
-            {
-                cache = null;
-            }
-        });
+        return await db.Channels.AsNoTracking().ToListAsync();
     }
 
     private static Channel? CopyChannel(Channel? record)
@@ -417,32 +261,23 @@ public class ChannelService
         };
     }
 
-    public Task<List<Channel>> GetAllAsync()
+    public async Task<List<Channel>> GetAllAsync()
     {
-        return GetAllCoreAsync();
+        Channel[] channels = await cache.GetAllAsync();
+        return channels.OrderBy(channel => channel.ChannelNum).ToList();
     }
 
-    public Task<Channel?> GetByIdAsync(int id)
-    {
-        return GetByIdCoreAsync(id);
-    }
+    public Task<Channel?> GetByIdAsync(int id) => cache.GetByIdAsync(id);
+
+    // Picks up changes made by another service instance or app
+    public Task RefreshAsync() => cache.RefreshAsync();
 
     public async Task<Channel> AddAsync(
         string name, int channelNum, string timezone)
     {
         ValidateChannel(name, channelNum, timezone);
         timezone = NormaliseTimezone(timezone);
-
-        await cacheGate.WaitAsync();
-
-        try
-        {
-            return await AddCoreAsync(name, channelNum, timezone);
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
+        return await cache.WriteAsync(() => AddCoreAsync(name, channelNum, timezone));
     }
 
     public async Task<bool> UpdateAsync(
@@ -450,32 +285,11 @@ public class ChannelService
     {
         ValidateChannel(name, channelNum, timezone);
         timezone = NormaliseTimezone(timezone);
-
-        await cacheGate.WaitAsync();
-
-        try
-        {
-            return await UpdateCoreAsync(id, name, channelNum, timezone);
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
+        return await cache.WriteAsync(() => UpdateCoreAsync(id, name, channelNum, timezone));
     }
 
-    public async Task<bool> DeleteAsync(int id)
-    {
-        await cacheGate.WaitAsync();
-
-        try
-        {
-            return await DeleteCoreAsync(id);
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
-    }
+    public Task<bool> DeleteAsync(int id) =>
+        cache.WriteAsync(() => DeleteCoreAsync(id));
 
     public async Task<List<Genre>> GetGenresAsync(int channelId)
     {
@@ -486,7 +300,6 @@ public class ChannelService
 
         await using var db = new TvScheduleContext(_options);
 
-        Debug.Assert(!cacheLock.IsHeldByCurrentThread);
         return await db.ChannelGenres
             .AsNoTracking()
             .Where(link => link.ChannelId == channelId)
@@ -541,9 +354,7 @@ public class ChannelService
         ValidateChannel(name, channelNum, timezone);
         timezone = NormaliseTimezone(timezone);
 
-        await cacheGate.WaitAsync();
-
-        try
+        return await cache.WriteAsync(async () =>
         {
             // The session may have changed while waiting.
             Permissions.Require(
@@ -556,7 +367,6 @@ public class ChannelService
 
             foreach (int genreId in selectedIds)
             {
-                Debug.Assert(!cacheLock.IsHeldByCurrentThread);
                 bool exists = await db.Genres.AnyAsync(
                     genre => genre.GenreId == genreId);
 
@@ -577,13 +387,12 @@ public class ChannelService
             }
             else
             {
-                Debug.Assert(!cacheLock.IsHeldByCurrentThread);
                 Channel? existingChannel =
                     await db.Channels.FindAsync(id);
 
                 if (existingChannel == null)
                 {
-                    RemoveCachedChannel(id);
+                    cache.Remove(id);
 
                     throw new ArgumentException(
                         "This channel no longer exists.");
@@ -596,7 +405,6 @@ public class ChannelService
             channel.ChannelNum = channelNum;
             channel.Timezone = timezone;
 
-            Debug.Assert(!cacheLock.IsHeldByCurrentThread);
             var existing = id == 0
                 ? new List<ChannelGenre>()
                 : await db.ChannelGenres
@@ -646,7 +454,6 @@ public class ChannelService
             // One save keeps the channel and its assignments atomic.
             try
             {
-                Debug.Assert(!cacheLock.IsHeldByCurrentThread);
                 await db.SaveChangesAsync();
             }
             catch (DbUpdateException ex)
@@ -665,12 +472,8 @@ public class ChannelService
                     "Refresh and try again.", ex);
             }
 
-            UpdateCache(channel);
+            cache.Put(channel);
             return CopyChannel(channel)!;
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
+        });
     }
 }

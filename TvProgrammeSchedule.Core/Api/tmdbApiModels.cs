@@ -1,0 +1,129 @@
+using System.Text.Json.Serialization;
+
+namespace TvProgrammeSchedule.Core.Api;
+
+// These models describe only the TMDB fields needed for catalogue preparation.
+public class tmdbDiscoveryPage<T>
+{
+    public int page { get; set; }
+
+    [JsonPropertyName("total_pages")]
+    public int totalPages { get; set; }
+
+    public List<T> results { get; set; } = new();
+}
+
+public class tmdbMovieSummary
+{
+    public int id { get; set; }
+    public string? title { get; set; }
+
+    [JsonPropertyName("release_date")]
+    public string? releaseDate { get; set; }
+
+    [JsonPropertyName("genre_ids")]
+    public List<int> genreIds { get; set; } = new();
+}
+
+public class tmdbSeriesSummary
+{
+    public int id { get; set; }
+    public string? name { get; set; }
+
+    [JsonPropertyName("first_air_date")]
+    public string? firstAirDate { get; set; }
+
+    [JsonPropertyName("genre_ids")]
+    public List<int> genreIds { get; set; } = new();
+}
+
+public class tmdbGenre
+{
+    public int id { get; set; }
+    public string? name { get; set; }
+}
+
+public class tmdbGenreResponse
+{
+    public List<tmdbGenre> genres { get; set; } = new();
+}
+
+public class tmdbMovieDetails
+{
+    [JsonPropertyName("vote_average")]
+    public decimal? voteAverage { get; set; }
+
+    [JsonPropertyName("vote_count")]
+    public int? voteCount { get; set; }
+
+    public int id { get; set; }
+    public string? title { get; set; }
+    public string? overview { get; set; }
+    public bool adult { get; set; }
+    public int? runtime { get; set; }
+
+    [JsonPropertyName("release_date")]
+    public string? releaseDate { get; set; }
+
+    public List<tmdbGenre> genres { get; set; } = new();
+}
+
+public class tmdbSeriesDetails
+{
+    [JsonPropertyName("vote_average")]
+    public decimal? voteAverage { get; set; }
+
+    [JsonPropertyName("vote_count")]
+    public int? voteCount { get; set; }
+
+    public int id { get; set; }
+    public string? name { get; set; }
+    public string? overview { get; set; }
+    public bool adult { get; set; }
+
+    [JsonPropertyName("first_air_date")]
+    public string? firstAirDate { get; set; }
+
+    public List<tmdbGenre> genres { get; set; } = new();
+    public List<tmdbSeasonSummary> seasons { get; set; } = new();
+}
+
+public class tmdbSeasonSummary
+{
+    [JsonPropertyName("season_number")]
+    public int seasonNumber { get; set; }
+
+    [JsonPropertyName("episode_count")]
+    public int episodeCount { get; set; }
+}
+
+public class tmdbSeasonDetails
+{
+    [JsonPropertyName("season_number")]
+    public int seasonNumber { get; set; }
+
+    public List<tmdbEpisode> episodes { get; set; } = new();
+}
+
+public class tmdbEpisode
+{
+    [JsonPropertyName("vote_average")]
+    public decimal? voteAverage { get; set; }
+
+    [JsonPropertyName("vote_count")]
+    public int? voteCount { get; set; }
+
+    public int id { get; set; }
+    public string? name { get; set; }
+    public string? overview { get; set; }
+    public int? runtime { get; set; }
+
+    [JsonPropertyName("air_date")]
+    public string? airDate { get; set; }
+
+    [JsonPropertyName("season_number")]
+    public int seasonNumber { get; set; }
+
+    [JsonPropertyName("episode_number")]
+    public int episodeNumber { get; set; }
+}

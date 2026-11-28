@@ -3,7 +3,7 @@ using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedulingSystem.DataStructures
 {
-    public class ChannelHashTable
+    public class ChannelHashTable : IIdTable<Channel>
     {
         private readonly IntHashTable<Channel> table;
 
@@ -36,6 +36,15 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             Channel? channel = table.FindById(channelId);
 
             return channel == null ? null : Copy(channel);
+        }
+
+        // Used by SnapshotCache: replace if the ID exists, otherwise add
+        public void Put(Channel channel)
+        {
+            if (!Update(channel))
+            {
+                Insert(channel);
+            }
         }
 
         public bool Update(Channel changes)
