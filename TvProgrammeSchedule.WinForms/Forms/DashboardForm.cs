@@ -149,6 +149,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 hint.SetToolTip(menuButtons[menuButtons.Count - 1], "Admin access required");
             }
 
+            if (Permissions.CanManageUsers(session))
+            {
+                AddNav(navArea, "Catalogue Manager", "clapperboard", "catalogue", ref y);
+            }
+            AddNav(navArea, "About / Credits", "info", "credits", ref y);
+
             Panel footer = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Navy, Padding = new Padding(15, 0, 15, 12) };
             sidebarRows.Controls.Add(footer, 0, 2);
             Panel separator = new Panel { BackColor = Color.FromArgb(58, 79, 108), Height = 1, Left = 18, Top = 3, Width = 210 };
@@ -278,6 +284,26 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Permissions.Require(Permissions.CanView(session));
             // The page remains protected even if a caller bypasses the sidebar.
             if (page == "users" && !Permissions.CanManageUsers(session)) return;
+
+            if (page == "catalogue")
+            {
+                if (!Permissions.CanManageUsers(session)) return;
+                using catalogueManagerForm manager = new catalogueManagerForm(session, options);
+                manager.ShowDialog(this);
+                if (manager.catalogueChanged)
+                {
+                    // Recreate the active page so its services read the committed catalogue.
+                    ShowPage("programmes");
+                }
+                return;
+            }
+            if (page == "credits")
+            {
+                MessageBox.Show(this,
+                    "ChannelGuru - TV Programme Scheduling System\n\nCatalogue data and audience ratings provided by The Movie Database (TMDB).\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB.\n\nhttps://www.themoviedb.org",
+                    "About / Credits", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
 
             Form control;
             switch (page)

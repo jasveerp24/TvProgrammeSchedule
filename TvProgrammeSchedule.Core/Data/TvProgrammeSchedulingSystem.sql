@@ -1,12 +1,33 @@
--- Builds the TvProgrammeSchedulingSystem database from scratch (tables, rules and sample data).
--- Run it on an empty database: it fails if the tables already exist.
-USE TvProgrammeSchedulingSystem;
+-- ChannelGuru Phase 7: fresh installation only.
+-- Creates the database if missing, then creates the complete current schema.
+-- This script never drops existing tables. Do not use on an existing installation.
+-- Original coursework demo account and broadcasts are retained.
+-- Tommy is a shared demo Admin; use only for coursework testing.
+USE [master];
 GO
-
--- Needed for the filtered index UQ_programs_episode. SSMS turns these on by default; sqlcmd does not.
+IF DB_ID(N'TvProgrammeSchedulingSystem') IS NULL
+BEGIN
+    CREATE DATABASE [TvProgrammeSchedulingSystem];
+END;
+GO
+USE [TvProgrammeSchedulingSystem];
+GO
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
-GO
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET ARITHABORT ON;
+SET NUMERIC_ROUNDABORT OFF;
+SET XACT_ABORT ON;
+
+IF DB_NAME() <> N'TvProgrammeSchedulingSystem'
+    THROW 50001, 'Wrong database. Stop and select the intended fresh database.', 1;
+IF EXISTS (SELECT 1 FROM sys.tables WHERE is_ms_shipped = 0)
+    THROW 50002, 'Database is not empty. Use the incremental migration scripts instead.', 1;
+
+BEGIN TRY
+    BEGIN TRANSACTION;
 
 CREATE TABLE dbo.channels (
     channel_id  int IDENTITY PRIMARY KEY,
@@ -116,7 +137,36 @@ CREATE TABLE dbo.schedule (
     -- end_time before start_time = the broadcast runs past midnight and ends the next day (24/7 scheduling)
     CONSTRAINT CK_schedule_times CHECK (end_time <> start_time)
 );
-GO
+
+CREATE TABLE dbo.channel_genres (
+    channel_id int NOT NULL,
+    genre_id int NOT NULL,
+    CONSTRAINT PK_channel_genres PRIMARY KEY (channel_id, genre_id),
+    CONSTRAINT FK_channel_genres_channels FOREIGN KEY (channel_id)
+        REFERENCES dbo.channels(channel_id) ON DELETE CASCADE,
+    CONSTRAINT FK_channel_genres_genres FOREIGN KEY (genre_id)
+        REFERENCES dbo.genres(genre_id) ON DELETE CASCADE
+);
+CREATE INDEX IX_channel_genres_genre_id ON dbo.channel_genres(genre_id);
+
+CREATE TABLE dbo.seed_history (
+    dataset_version nvarchar(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
+    manifest_hash varchar(64) NOT NULL,
+    completed_at_utc datetime2(7) NOT NULL,
+    movie_count int NOT NULL,
+    series_count int NOT NULL,
+    episode_count int NOT NULL,
+    added_movies int NOT NULL,
+    added_series int NOT NULL,
+    added_episodes int NOT NULL,
+    CONSTRAINT PK_seed_history PRIMARY KEY (dataset_version),
+    CONSTRAINT CK_seed_history_counts CHECK (
+        movie_count >= 0 AND series_count >= 0 AND episode_count >= 0 AND
+        added_movies BETWEEN 0 AND movie_count AND
+        added_series BETWEEN 0 AND series_count AND
+        added_episodes BETWEEN 0 AND episode_count
+    )
+);
 
 -- Sample data, parents first
 SET IDENTITY_INSERT dbo.channels ON;
@@ -153,55 +203,9 @@ INSERT dbo.schedule (schedule_id, channel_id, program_id, broadcast_date, start_
     (2, 3, 4, '2026-11-27', '20:00', '20:48', 6),
     (3, 3, 5, '2026-11-20', '23:00', '01:50', 6);  -- 2h50, runs past midnight into 21 Nov
 SET IDENTITY_INSERT dbo.schedule OFF;
-GO
 
--- Direct many-to-many channel/genre assignments.
--- Run against the same instance/database as appsettings.json. Safe to run again.
-SET XACT_ABORT ON;
-GO
-IF OBJECT_ID(N'dbo.channel_genres', N'U') IS NULL
-BEGIN
-    BEGIN TRANSACTION;
-    CREATE TABLE dbo.channel_genres (
-        channel_id int NOT NULL,
-        genre_id int NOT NULL,
-        CONSTRAINT PK_channel_genres PRIMARY KEY (channel_id, genre_id),
-        CONSTRAINT FK_channel_genres_channels FOREIGN KEY (channel_id)
-            REFERENCES dbo.channels(channel_id) ON DELETE CASCADE,
-        CONSTRAINT FK_channel_genres_genres FOREIGN KEY (genre_id)
-            REFERENCES dbo.genres(genre_id) ON DELETE CASCADE
-    );
-    CREATE INDEX IX_channel_genres_genre_id ON dbo.channel_genres(genre_id);
     COMMIT TRANSACTION;
-END;
-GO
-
-SET XACT_ABORT ON;
-BEGIN TRY
-    BEGIN TRANSACTION;
-    IF OBJECT_ID(N'dbo.seed_history', N'U') IS NULL
-    BEGIN
-        CREATE TABLE dbo.seed_history (
-            dataset_version nvarchar(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
-            manifest_hash varchar(64) NOT NULL,
-            completed_at_utc datetime2(7) NOT NULL,
-            movie_count int NOT NULL,
-            series_count int NOT NULL,
-            episode_count int NOT NULL,
-            added_movies int NOT NULL,
-            added_series int NOT NULL,
-            added_episodes int NOT NULL,
-            CONSTRAINT PK_seed_history PRIMARY KEY (dataset_version),
-            CONSTRAINT CK_seed_history_counts CHECK (
-                movie_count >= 0 AND series_count >= 0 AND episode_count >= 0 AND
-                added_movies BETWEEN 0 AND movie_count AND
-                added_series BETWEEN 0 AND series_count AND
-                added_episodes BETWEEN 0 AND episode_count
-            )
-        );
-    END;
-    COMMIT TRANSACTION;
-    PRINT 'ChannelGuru seed history migration completed.';
+    PRINT 'ChannelGuru fresh schema created. Sign in using the existing Tommy demo Admin account.';
 END TRY
 BEGIN CATCH
     IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
