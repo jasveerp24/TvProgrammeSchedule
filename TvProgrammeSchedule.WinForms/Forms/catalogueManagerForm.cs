@@ -11,8 +11,13 @@ namespace TvProgrammeSchedule.WinForms.Forms;
 
 public sealed class catalogueManagerForm : Form
 {
-    private readonly HttpClient httpClient;
-    private readonly tmdbAdminCatalogueService service;
+    private const string tokenVariable = "TMDB_READ_ACCESS_TOKEN";
+    private readonly AuthenticationService session;
+    private readonly DbContextOptions<TvScheduleContext> options;
+    private HttpClient httpClient;
+    private tmdbAdminCatalogueService service;
+    private bool tokenConfigured;
+    private bool tokenRejected;
     private readonly ComboBox versionList = Ui.Combo();
     private readonly Label databaseLabel = Ui.Label("Database: checking...", 9, false);
     private readonly Label installedLabel = Ui.Label("Installed versions: checking...", 9, false);
@@ -25,7 +30,7 @@ public sealed class catalogueManagerForm : Form
     private readonly Button checkButton = Ui.Button("Validate token", false);
     private readonly Button statusButton = Ui.Button("Check status", false);
     private readonly Button importButton = Ui.Button("Import dataset", true);
-    private readonly Button ratingsButton = Ui.Button("Refresh ratings", false);
+    private readonly Button changeTokenButton = Ui.Button("Change token", false);
     private readonly Button cancelButton = Ui.Button("Cancel operation", false);
     private readonly Button closeButton = Ui.Button("Close", false);
     private CancellationTokenSource? operationCancellation;
@@ -38,14 +43,19 @@ public sealed class catalogueManagerForm : Form
     public catalogueManagerForm(AuthenticationService session, DbContextOptions<TvScheduleContext> options)
     {
         Permissions.Require(Permissions.CanManageUsers(session));
-        httpClient = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
-        httpClient.BaseAddress = new Uri("https://api.themoviedb.org/3/");
-        httpClient.Timeout = TimeSpan.FromSeconds(30);
-        string? token = Environment.GetEnvironmentVariable("TMDB_READ_ACCESS_TOKEN");
+        this.session = session;
+        this.options = options;
+        httpClient = createHttpClient();
+        string? token = Environment.GetEnvironmentVariable(tokenVariable);
         service = new tmdbAdminCatalogueService(session, options, new TmdbApiClient(httpClient, token));
-        if (string.IsNullOrWhiteSpace(token))
+        tokenConfigured = !string.IsNullOrWhiteSpace(token);
+        if (!tokenConfigured)
         {
-            tokenLabel.Text = "TMDB token: not configured (Windows environment variable)";
+            tokenLabel.Text = "TMDB token: not configured. Select Validate token.";
+        }
+        else
+        {
+            tokenLabel.Text = "TMDB token: configured, not checked";
         }
         Text = "ChannelGuru - Catalogue Manager";
         StartPosition = FormStartPosition.CenterParent;
@@ -68,7 +78,7 @@ public sealed class catalogueManagerForm : Form
         statusButton.Click += async delegate { await checkStatusAsync(); };
         checkButton.Click += async delegate { await validateTokenAsync(); };
         importButton.Click += async delegate { await importAsync(); };
-        ratingsButton.Click += async delegate { await refreshRatingsAsync(); };
+        changeTokenButton.Click += async delegate { await configureTokenAsync(); };
         cancelButton.Click += delegate { requestCancellation(); };
         closeButton.Click += delegate { Close(); };
         FormClosing += (sender, args) =>
@@ -109,13 +119,13 @@ public sealed class catalogueManagerForm : Form
         layout.Controls.Add(versions, 0, 4);
         layout.Controls.Add(manifestLabel, 0, 5);
         layout.Controls.Add(missingLabel, 0, 6);
-        layout.Controls.Add(buttonRow(statusButton, checkButton, importButton, ratingsButton), 0, 7);
+        layout.Controls.Add(buttonRow(statusButton, checkButton, changeTokenButton, importButton), 0, 7);
         layout.Controls.Add(progressLabel, 0, 8);
         layout.Controls.Add(progressBar, 0, 9);
         layout.Controls.Add(resultBox, 0, 10);
         layout.Controls.Add(buttonRow(cancelButton, closeButton), 0, 11);
         Controls.Add(layout);
-        resultBox.Text = "Approved manifests are packaged with the application. No API requests are made until you validate a token, import missing records, or refresh ratings.";
+        resultBox.Text = "Approved manifests are packaged with the application. No API requests are made until you validate a token or import missing records. Token entry is session-only.";
     }
 
     private static FlowLayoutPanel buttonRow(params Button[] buttons)
@@ -228,14 +238,108 @@ public sealed class catalogueManagerForm : Form
         }
     }
 
+    private static HttpClient createHttpClient()
+    {
+        return new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        {
+            BaseAddress = new Uri("https://api.themoviedb.org/3/"),
+            Timeout = TimeSpan.FromSeconds(30)
+        };
+    }
+
     private async Task validateTokenAsync()
     {
+        if (operationCancellation != null)
+        {
+            return;
+        }
+
+        if (!tokenConfigured || tokenRejected)
+        {
+            await configureTokenAsync();
+            return;
+        }
+
+        tmdbTokenValidationResult? validation = null;
         await runOperationAsync("Validating TMDB token...", async (token, progress) =>
         {
-            tmdbTokenValidationResult result = await service.validateTokenAsync(token);
-            tokenLabel.Text = result.message;
-            resultBox.Text = result.message;
+            validation = await service.validateTokenAsync(token);
+            tokenRejected = validation.status == tmdbTokenStatus.invalid ||
+                validation.status == tmdbTokenStatus.missing;
+            tokenLabel.Text = validation.message;
+            resultBox.Text = validation.message;
         });
+        showValidationFailure(validation);
+    }
+
+    private async Task<bool> configureTokenAsync()
+    {
+        if (operationCancellation != null || !Permissions.CanManageUsers(session))
+        {
+            return false;
+        }
+
+        string proposedToken;
+        using (tmdbTokenEntryForm dialog = new tmdbTokenEntryForm())
+        {
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+            {
+                return false;
+            }
+            proposedToken = dialog.takeToken();
+        }
+
+        bool accepted = false;
+        tmdbTokenValidationResult? validation = null;
+        await runOperationAsync("Validating new TMDB token...", async (token, progress) =>
+        {
+            HttpClient candidateClient = createHttpClient();
+            try
+            {
+                tmdbAdminCatalogueService candidateService = new tmdbAdminCatalogueService(
+                    session, options, new TmdbApiClient(candidateClient, proposedToken));
+                validation = await candidateService.validateTokenAsync(token);
+                token.ThrowIfCancellationRequested();
+                if (!validation.isValid)
+                {
+                    resultBox.Text = validation.message + "\r\nExisting token configuration was not changed.";
+                    return;
+                }
+
+                Permissions.Require(Permissions.CanManageUsers(session));
+                // Adopt the replacement only after validation succeeds.
+                Environment.SetEnvironmentVariable(tokenVariable, proposedToken, EnvironmentVariableTarget.Process);
+                HttpClient previousClient = httpClient;
+                httpClient = candidateClient;
+                service = candidateService;
+                accepted = true;
+                tokenConfigured = true;
+                tokenRejected = false;
+                previousClient.Dispose();
+                tokenLabel.Text = "TMDB token: validated (current application session)";
+                resultBox.Text = "TMDB authentication successful. Token configured for this application session.";
+            }
+            finally
+            {
+                if (!accepted)
+                {
+                    candidateClient.Dispose();
+                }
+            }
+        });
+        proposedToken = string.Empty;
+        showValidationFailure(validation);
+        return accepted;
+    }
+
+    private void showValidationFailure(tmdbTokenValidationResult? validation)
+    {
+        if (validation != null && !validation.isValid)
+        {
+            progressLabel.Text = "Token validation unsuccessful";
+            progressBar.Style = ProgressBarStyle.Blocks;
+            progressBar.Value = 0;
+        }
     }
 
     private async Task importAsync()
@@ -244,6 +348,16 @@ public sealed class catalogueManagerForm : Form
         {
             return;
         }
+        bool requiresRetrieval = selectedStatus.plan.missingMovies > 0 ||
+            selectedStatus.plan.missingSeries > 0 || selectedStatus.plan.missingEpisodes > 0;
+        if (requiresRetrieval && (!tokenConfigured || tokenRejected))
+        {
+            if (!await configureTokenAsync())
+            {
+                return;
+            }
+        }
+
         tmdbDatasetManifest manifest = selectedManifest;
         string confirmation = $"Install {manifest.datasetVersion} into {selectedStatus.databaseName}?\n\n{missingLabel.Text}\n\nExisting programmes and schedules will not be overwritten.";
         if (MessageBox.Show(this, confirmation, "Confirm import", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
@@ -264,27 +378,6 @@ public sealed class catalogueManagerForm : Form
             {
                 resultBox.Text = $"Import completed.\r\nAdded {result.imported.importedMovies} movies, {result.imported.importedSeries} series, {result.imported.importedEpisodes} episodes and {result.imported.createdGenres} genres.";
             }
-            await reloadAfterWriteAsync(manifest, token);
-        });
-    }
-
-    private async Task refreshRatingsAsync()
-    {
-        if (selectedManifest == null || selectedStatus == null)
-        {
-            return;
-        }
-        tmdbDatasetManifest manifest = selectedManifest;
-        if (MessageBox.Show(this, "Refresh audience ratings and vote counts for existing TMDB records?", "Confirm rating refresh", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
-        {
-            return;
-        }
-        selectedStatus = null;
-        catalogueChanged = true;
-        await runOperationAsync("Preparing rating refresh...", async (token, progress) =>
-        {
-            tmdbRatingRefreshResult result = await service.refreshRatingsAsync(progress, token);
-            resultBox.Text = $"Rating refresh completed.\r\nUpdated: {result.moviesUpdated} movies, {result.seriesUpdated} series, {result.episodesUpdated} episodes.\r\nUnavailable ratings: {result.unavailableRatings}. Changed or removed records skipped: {result.changedOrRemovedRecords}.";
             await reloadAfterWriteAsync(manifest, token);
         });
     }
@@ -346,6 +439,13 @@ public sealed class catalogueManagerForm : Form
         {
             progressLabel.Text = "Operation could not complete";
             resultBox.Text = safeMessage(error);
+            if (error is tmdbTokenValidationException validation &&
+                (validation.validationResult.status == tmdbTokenStatus.invalid ||
+                 validation.validationResult.status == tmdbTokenStatus.missing))
+            {
+                tokenRejected = true;
+                tokenLabel.Text = "TMDB token: rejected or missing. Select Validate token to replace it.";
+            }
             progressBar.Style = ProgressBarStyle.Blocks;
             progressBar.Value = 0;
         }
@@ -405,7 +505,7 @@ public sealed class catalogueManagerForm : Form
         checkButton.Enabled = idle;
         statusButton.Enabled = idle && versionList.SelectedItem != null;
         importButton.Enabled = idle && selectedStatus != null && !selectedStatus.plan.alreadyInstalled;
-        ratingsButton.Enabled = idle && selectedStatus != null;
+        changeTokenButton.Enabled = idle && tokenConfigured;
         closeButton.Enabled = idle;
         cancelButton.Enabled = !idle;
     }
