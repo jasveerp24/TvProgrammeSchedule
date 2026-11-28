@@ -1,0 +1,76 @@
+{
+  "datasetVersion": "channelguru-sample-v1",
+  "minimumDate": "2015-01-01",
+  "maximumDate": "2026-11-22",
+  "movieIds": [
+    131634,
+    372058,
+    153518,
+    354912,
+    315162,
+    299534,
+    899082,
+    414906,
+    1616687,
+    1551025,
+    1368337,
+    1813355
+  ],
+  "series": [
+    {
+      "seriesId": 76331,
+      "episodes": [
+        {
+          "episodeId": 1478215,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 1487962,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 1487963,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        }
+      ]
+    },
+    {
+      "seriesId": 95480,
+      "episodes": [
+        {
+          "episodeId": 1984483,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 3485337,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 3485338,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        }
+      ]
+    },
+    {
+      "seriesId": 335981,
+      "episodes": [
+        {
+          "episodeId": 7833438,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 7833439,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        }
+      ]
+    }
+  ]
+}

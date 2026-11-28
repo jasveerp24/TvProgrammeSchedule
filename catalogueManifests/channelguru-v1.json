@@ -1,0 +1,1859 @@
+{
+  "datasetVersion": "channelguru-v1",
+  "minimumDate": "2015-01-01",
+  "maximumDate": "2026-11-22",
+  "movieIds": [
+    131634,
+    99861,
+    315635,
+    396535,
+    76341,
+    293660,
+    315011,
+    284054,
+    284053,
+    329865,
+    216015,
+    324786,
+    337167,
+    490132,
+    296096,
+    381284,
+    281338,
+    273248,
+    313369,
+    214756,
+    527435,
+    318846,
+    308266,
+    273477,
+    257211,
+    339846,
+    290250,
+    372058,
+    153518,
+    360920,
+    150540,
+    324857,
+    269149,
+    494656,
+    378064,
+    335984,
+    283995,
+    286217,
+    102899,
+    246655,
+    87101,
+    335983,
+    315837,
+    324558,
+    794093,
+    457697,
+    515042,
+    359364,
+    416148,
+    427719,
+    469019,
+    432836,
+    207703,
+    276907,
+    198184,
+    395834,
+    291805,
+    402900,
+    302946,
+    399783,
+    150689,
+    398818,
+    258480,
+    293863,
+    434203,
+    372754,
+    454983,
+    315162,
+    508947,
+    508442,
+    615453,
+    635302,
+    568124,
+    916224,
+    438148,
+    527774,
+    438631,
+    373571,
+    524434,
+    580489,
+    520763,
+    320288,
+    290859,
+    624860,
+    536554,
+    899082,
+    1022256,
+    664280,
+    396194,
+    656690,
+    737043,
+    576712,
+    691179,
+    689249,
+    414906,
+    475557,
+    398978,
+    503736,
+    499932,
+    559969,
+    438650,
+    597208,
+    829557,
+    995615,
+    762975,
+    829560,
+    664413,
+    895954,
+    818647,
+    527641,
+    634649,
+    361743,
+    566525,
+    76600,
+    429617,
+    370172,
+    577922,
+    545611,
+    331482,
+    531428,
+    359724,
+    776503,
+    615777,
+    537915,
+    503919,
+    519465,
+    496243,
+    466272,
+    921711,
+    546554,
+    550988,
+    593643,
+    661374,
+    522627,
+    1384528,
+    1458099,
+    1381273,
+    1389172,
+    1621552,
+    1171145,
+    466420,
+    1544847,
+    1551025,
+    1596275,
+    1523145,
+    1195803,
+    1561834,
+    1302904,
+    1757174,
+    1381078,
+    1516698,
+    1616687,
+    1507696,
+    1562642,
+    1294189,
+    1228834,
+    1185344,
+    1288445,
+    1504635,
+    1813355,
+    1422041,
+    1568060,
+    1131943,
+    1286656,
+    1503762,
+    1437396,
+    872585,
+    1204680,
+    891621,
+    1570488,
+    1400336,
+    1130948,
+    1273221,
+    1248832,
+    346698,
+    1595124,
+    1084244,
+    1465063,
+    791523,
+    1117898,
+    980431,
+    1311031,
+    822653,
+    1300968,
+    969681,
+    1058424,
+    1381071,
+    755898,
+    687163,
+    1101383,
+    695721,
+    1765072,
+    1791730,
+    1823907,
+    1755291,
+    1096228,
+    1794569,
+    1516391,
+    1798383,
+    425274
+  ],
+  "series": [
+    {
+      "seriesId": 76331,
+      "episodes": [
+        {
+          "episodeId": 1478215,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 1487962,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 1487963,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 1487964,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 1494488,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 1497326,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 1500407,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 1507542,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 1507543,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 1511502,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 61933,
+      "episodes": [
+        {
+          "episodeId": 1038310,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 1038311,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 1038312,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 1038313,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 1038314,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 1038315,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 1038316,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 1038317,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 1147334,
+          "seasonNumber": 2,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 1161673,
+          "seasonNumber": 2,
+          "episodeNumber": 2
+        }
+      ]
+    },
+    {
+      "seriesId": 63770,
+      "episodes": [
+        {
+          "episodeId": 1101385,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 1101911,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 1101912,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 1101913,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 1103192,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 1103193,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 1103194,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 1103195,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 1103196,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 1105930,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 78648,
+      "episodes": [
+        {
+          "episodeId": 1466739,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 1824449,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 1824450,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 1824451,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 1824452,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 1824453,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 1824454,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 1824455,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 1824456,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 1824457,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 79744,
+      "episodes": [
+        {
+          "episodeId": 1493929,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 1595088,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 1601225,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 1602912,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 1610848,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 1617044,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 1624202,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 1624203,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 1639839,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 1648378,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 72879,
+      "episodes": [
+        {
+          "episodeId": 1338260,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 1394478,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 1394479,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 1394480,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 1394481,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 1394482,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 1394483,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 1394484,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 1394485,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 1394486,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 65942,
+      "episodes": [
+        {
+          "episodeId": 1176875,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 1184099,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 1184100,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 1184101,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 1184102,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 1184103,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 1184104,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 1184105,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 1184106,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 1184107,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 116958,
+      "episodes": [
+        {
+          "episodeId": 2655106,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 2655291,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 2655299,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 2655308,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 2655316,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 2655330,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 2655336,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 2655344,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 2655350,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 2655355,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 254002,
+      "episodes": [
+        {
+          "episodeId": 5335328,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 5335344,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 5335347,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 5335348,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 5335349,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 5335350,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 5335351,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 5335352,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 5335353,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 5335354,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 70672,
+      "episodes": [
+        {
+          "episodeId": 1285858,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 1354711,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 1354712,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 1354713,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 1354714,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 1354716,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 1354717,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 1354718,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 1354719,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 1354720,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 95480,
+      "episodes": [
+        {
+          "episodeId": 1984483,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 3485337,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 3485338,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 3485339,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 3485340,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 3485342,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 3974226,
+          "seasonNumber": 2,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 3987733,
+          "seasonNumber": 2,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 3987734,
+          "seasonNumber": 2,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 3987735,
+          "seasonNumber": 2,
+          "episodeNumber": 4
+        }
+      ]
+    },
+    {
+      "seriesId": 153312,
+      "episodes": [
+        {
+          "episodeId": 3728888,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 3728890,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 3941042,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 3947224,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 3947225,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 4091915,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 4099421,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 4099422,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 4099423,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 5438003,
+          "seasonNumber": 2,
+          "episodeNumber": 1
+        }
+      ]
+    },
+    {
+      "seriesId": 95479,
+      "episodes": [
+        {
+          "episodeId": 1984409,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 2432955,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 2451209,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 2451210,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 2451211,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 2451212,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 2451213,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 2451214,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 2451215,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 2451216,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 95557,
+      "episodes": [
+        {
+          "episodeId": 1987867,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 2670396,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 2670397,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 2823706,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 2832743,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 2832746,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 2832750,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 2832752,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 4590786,
+          "seasonNumber": 2,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 4590787,
+          "seasonNumber": 2,
+          "episodeNumber": 2
+        }
+      ]
+    },
+    {
+      "seriesId": 87083,
+      "episodes": [
+        {
+          "episodeId": 1714445,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 1715367,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 1715368,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 1715369,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 1715370,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 1715371,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 1715372,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 1715373,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 1719092,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 1719093,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 120218,
+      "episodes": [
+        {
+          "episodeId": 3752976,
+          "seasonNumber": 2,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 3753420,
+          "seasonNumber": 2,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 3753447,
+          "seasonNumber": 2,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 3753448,
+          "seasonNumber": 2,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 3753506,
+          "seasonNumber": 2,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 3753509,
+          "seasonNumber": 2,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 3753511,
+          "seasonNumber": 2,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 3753513,
+          "seasonNumber": 2,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 3753518,
+          "seasonNumber": 2,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 3753522,
+          "seasonNumber": 2,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 76479,
+      "episodes": [
+        {
+          "episodeId": 1705013,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 1863436,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 1863437,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 1863438,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 1863439,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 1863440,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 1863441,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 1863442,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 2324358,
+          "seasonNumber": 2,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 2324558,
+          "seasonNumber": 2,
+          "episodeNumber": 2
+        }
+      ]
+    },
+    {
+      "seriesId": 154770,
+      "episodes": [
+        {
+          "episodeId": 3429237,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 3985974,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 3985975,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 3985976,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 3985977,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 3985978,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 3985979,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 3985980,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 3985981,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 3985982,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 97546,
+      "episodes": [
+        {
+          "episodeId": 2043514,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 2350781,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 2350783,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 2350786,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 2397461,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 2405194,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 2413910,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 2423205,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 2431342,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 2440612,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 86893,
+      "episodes": [
+        {
+          "episodeId": 1709703,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 1728567,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 1733897,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 1750152,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 1757051,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 1764092,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 1771118,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 1779883,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 1788129,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 1792876,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 252257,
+      "episodes": [
+        {
+          "episodeId": 5292924,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 5426710,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 5426713,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 5426714,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 5426715,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 5426716,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 5426717,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 6240517,
+          "seasonNumber": 2,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 6248971,
+          "seasonNumber": 2,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 6248972,
+          "seasonNumber": 2,
+          "episodeNumber": 3
+        }
+      ]
+    },
+    {
+      "seriesId": 316992,
+      "episodes": [
+        {
+          "episodeId": 7060577,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 7312622,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 7312623,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 7312624,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 7312625,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 7314549,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 7314554,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 7314560,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 7314562,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 7314563,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 125988,
+      "episodes": [
+        {
+          "episodeId": 2964686,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 4281661,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 4281667,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 4281669,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 4281672,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 4281674,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 4281675,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 4281676,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 4281678,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 4281679,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 196322,
+      "episodes": [
+        {
+          "episodeId": 3627806,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 4115937,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 4115938,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 5127542,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 5127543,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 5127544,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 5127545,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 5127546,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 5127547,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 7122410,
+          "seasonNumber": 2,
+          "episodeNumber": 1
+        }
+      ]
+    },
+    {
+      "seriesId": 219934,
+      "episodes": [
+        {
+          "episodeId": 4217444,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 4217451,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 4232788,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 4232789,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 4248600,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 4253118,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 4262305,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 4262312,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 4262313,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 4262315,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 231620,
+      "episodes": [
+        {
+          "episodeId": 4668481,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 4668482,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 4609888,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 4650425,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 4668483,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 4650426,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 4650427,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 4703313,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 4704035,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 4704036,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 231100,
+      "episodes": [
+        {
+          "episodeId": 4696822,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 4708497,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 4708498,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 4772341,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 4772342,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 4772343,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 4876731,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 4876732,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 4928447,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 4938313,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 303745,
+      "episodes": [
+        {
+          "episodeId": 6624568,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 7719804,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 7719807,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 7719809,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 7719811,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 7719812,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 7719815,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 7719816,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 7719819,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 7719821,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 247718,
+      "episodes": [
+        {
+          "episodeId": 5180391,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 6009138,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 6009139,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 6009140,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 6009141,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 6009142,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 6009143,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 6009144,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 6009145,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 6009146,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    },
+    {
+      "seriesId": 220542,
+      "episodes": [
+        {
+          "episodeId": 4237712,
+          "seasonNumber": 1,
+          "episodeNumber": 1
+        },
+        {
+          "episodeId": 4680388,
+          "seasonNumber": 1,
+          "episodeNumber": 2
+        },
+        {
+          "episodeId": 4680389,
+          "seasonNumber": 1,
+          "episodeNumber": 3
+        },
+        {
+          "episodeId": 4698615,
+          "seasonNumber": 1,
+          "episodeNumber": 4
+        },
+        {
+          "episodeId": 4698617,
+          "seasonNumber": 1,
+          "episodeNumber": 5
+        },
+        {
+          "episodeId": 4698618,
+          "seasonNumber": 1,
+          "episodeNumber": 6
+        },
+        {
+          "episodeId": 4698620,
+          "seasonNumber": 1,
+          "episodeNumber": 7
+        },
+        {
+          "episodeId": 4698622,
+          "seasonNumber": 1,
+          "episodeNumber": 8
+        },
+        {
+          "episodeId": 4698624,
+          "seasonNumber": 1,
+          "episodeNumber": 9
+        },
+        {
+          "episodeId": 4698625,
+          "seasonNumber": 1,
+          "episodeNumber": 10
+        }
+      ]
+    }
+  ]
+}

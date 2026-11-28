@@ -325,7 +325,6 @@ public class ProgrammeService
     {
         programme.Title = changes.Title;
         programme.Description = changes.Description;
-        programme.AgeRating = changes.AgeRating;
         programme.GenreId = changes.GenreId;
         programme.SeriesId = changes.SeriesId;
         programme.EpisodeNumber = changes.EpisodeNumber;
@@ -394,11 +393,6 @@ public class ProgrammeService
         if (programme.Description != null && programme.Description.Length > 500)
         {
             throw new ArgumentException("Description cannot exceed 500 characters.");
-        }
-
-        if (programme.AgeRating != null && programme.AgeRating.Length > 10)
-        {
-            throw new ArgumentException("Age rating cannot exceed 10 characters.");
         }
 
         if (programme.EpisodeNumber != null && programme.EpisodeNumber < 1)

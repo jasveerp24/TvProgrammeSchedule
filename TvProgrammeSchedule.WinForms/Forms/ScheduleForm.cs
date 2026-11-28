@@ -347,7 +347,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 (EndOf(entry).Date > StartOf(entry).Date ? " (next day)" : "");
             detailChannel.Text = "Channel: " + channel.ChannelNum + " " + channel.Name;
             detailGenre.Text = "Genre: " + genreName;
-            detailRating.Text = "Age rating: " + (programme.AgeRating ?? "Not rated");
+            detailRating.Text = "Audience rating: " + audienceRatingDisplay.format(programme.AudienceRating);
             detailDescription.Text = programme.Description ?? "";
         }
 
