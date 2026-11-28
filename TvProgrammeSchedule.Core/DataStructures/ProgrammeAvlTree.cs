@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedule.Core.DataStructures
@@ -162,7 +162,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 ProgrammeId = programme.ProgrammeId,
                 Title = programme.Title,
                 Description = programme.Description,
-                AgeRating = programme.AgeRating,
+                AudienceRating = programme.AudienceRating,
+                VoteCount = programme.VoteCount,
                 GenreId = programme.GenreId,
                 SeriesId = programme.SeriesId,
                 EpisodeNumber = programme.EpisodeNumber,
@@ -197,7 +198,9 @@ namespace TvProgrammeSchedule.Core.DataStructures
                     EndDate = series.EndDate,
                     ExternalSource = series.ExternalSource,
                     ExternalId = series.ExternalId,
-                    OriginalFirstAirDate = series.OriginalFirstAirDate
+                    OriginalFirstAirDate = series.OriginalFirstAirDate,
+                    AudienceRating = series.AudienceRating,
+                    VoteCount = series.VoteCount
                 };
             }
 

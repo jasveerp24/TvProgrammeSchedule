@@ -17,6 +17,8 @@ public class Series
     public string? ExternalSource { get; set; }
     public int? ExternalId { get; set; }
     public DateTime? OriginalFirstAirDate { get; set; }
+    public decimal? AudienceRating { get; set; }
+    public int? VoteCount { get; set; }
 
     // Active = today is inside the supplier's start/end dates (not stored, so it can't go stale)
     public bool IsActive => CoversDate(DateTime.Today);

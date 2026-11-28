@@ -21,7 +21,7 @@ public class tmdbFullCatalogueSelectionTests
     {
         using selectionMessageHandler handler = new selectionMessageHandler();
         using HttpClient httpClient = createClient(handler);
-        tmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient));
+        tmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient, "test-token"));
 
         tmdbDatasetPreview preview = await service.buildFullPreviewAsync(createOptions());
 
@@ -40,7 +40,7 @@ public class tmdbFullCatalogueSelectionTests
         using selectionMessageHandler handler = new selectionMessageHandler();
         handler.useGenreFallback = true;
         using HttpClient httpClient = createClient(handler);
-        tmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient));
+        tmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient, "test-token"));
 
         tmdbDatasetPreview preview = await service.buildFullPreviewAsync(createOptions());
 
@@ -55,7 +55,7 @@ public class tmdbFullCatalogueSelectionTests
         using selectionMessageHandler handler = new selectionMessageHandler();
         handler.missingMovieRuntime = true;
         using HttpClient httpClient = createClient(handler);
-        tmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient));
+        tmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient, "test-token"));
 
         InvalidDataException exception = await Assert.ThrowsExactlyAsync<InvalidDataException>(async () =>
             await service.buildFullPreviewAsync(createOptions()));
@@ -69,7 +69,7 @@ public class tmdbFullCatalogueSelectionTests
         using selectionMessageHandler handler = new selectionMessageHandler();
         handler.missingSecondEpisode = true;
         using HttpClient httpClient = createClient(handler);
-        tmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient));
+        tmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient, "test-token"));
 
         InvalidDataException exception = await Assert.ThrowsExactlyAsync<InvalidDataException>(async () =>
             await service.buildFullPreviewAsync(createOptions()));
@@ -91,7 +91,7 @@ public class tmdbFullCatalogueSelectionTests
     public void existingManifestFormatSupportsTheFullFiveHundredProgrammeTarget()
     {
         using HttpClient httpClient = new HttpClient();
-        tmdbDatasetManifestService service = new(new TmdbApiClient(httpClient));
+        tmdbDatasetManifestService service = new(new TmdbApiClient(httpClient, "test-token"));
         tmdbDatasetPreview preview = new();
 
         for (int movieIndex = 1; movieIndex <= 200; movieIndex++)
@@ -158,6 +158,11 @@ public class tmdbFullCatalogueSelectionTests
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (request.RequestUri!.AbsolutePath == "/3/authentication")
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            }
+
             string path = request.RequestUri!.AbsolutePath;
             string query = request.RequestUri.Query;
             string json;

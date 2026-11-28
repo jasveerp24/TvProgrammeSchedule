@@ -10,6 +10,7 @@ public class TvScheduleContext : DbContext
     {
     }
 
+    public DbSet<seedHistory> seedHistoryRecords => Set<seedHistory>();
     public DbSet<ChannelGenre> ChannelGenres => Set<ChannelGenre>();
     public DbSet<Genre> Genres => Set<Genre>();
     public DbSet<Channel> Channels => Set<Channel>();
@@ -20,6 +21,23 @@ public class TvScheduleContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<seedHistory>(entity =>
+        {
+            entity.ToTable("seed_history", "dbo");
+            entity.HasKey(history => history.datasetVersion);
+            entity.Property(history => history.datasetVersion).HasColumnName("dataset_version")
+                .HasMaxLength(64).IsUnicode().UseCollation("Latin1_General_100_BIN2").ValueGeneratedNever();
+            entity.Property(history => history.manifestHash).HasColumnName("manifest_hash")
+                .HasMaxLength(64).IsUnicode(false).IsRequired();
+            entity.Property(history => history.completedAtUtc).HasColumnName("completed_at_utc").HasColumnType("datetime2(7)");
+            entity.Property(history => history.movieCount).HasColumnName("movie_count");
+            entity.Property(history => history.seriesCount).HasColumnName("series_count");
+            entity.Property(history => history.episodeCount).HasColumnName("episode_count");
+            entity.Property(history => history.addedMovies).HasColumnName("added_movies");
+            entity.Property(history => history.addedSeries).HasColumnName("added_series");
+            entity.Property(history => history.addedEpisodes).HasColumnName("added_episodes");
+        });
+
         modelBuilder.Entity<ChannelGenre>(entity =>
         {
             entity.ToTable("channel_genres", "dbo");
@@ -67,6 +85,8 @@ public class TvScheduleContext : DbContext
             entity.Property(s => s.ExternalSource).HasColumnName("external_source").HasMaxLength(20).IsUnicode(false);
             entity.Property(s => s.ExternalId).HasColumnName("external_id");
             entity.Property(s => s.OriginalFirstAirDate).HasColumnName("original_first_air_date").HasColumnType("date");
+            entity.Property(s => s.AudienceRating).HasColumnName("audience_rating").HasPrecision(4, 2);
+            entity.Property(s => s.VoteCount).HasColumnName("vote_count");
         });
 
         modelBuilder.Entity<Programme>(entity =>
@@ -77,7 +97,8 @@ public class TvScheduleContext : DbContext
             entity.Property(p => p.ProgrammeId).HasColumnName("program_id");
             entity.Property(p => p.Title).HasColumnName("title").HasMaxLength(150).IsUnicode().IsRequired();
             entity.Property(p => p.Description).HasColumnName("description").HasMaxLength(500).IsUnicode();
-            entity.Property(p => p.AgeRating).HasColumnName("age_rating");
+            entity.Property(p => p.AudienceRating).HasColumnName("audience_rating").HasPrecision(4, 2);
+            entity.Property(p => p.VoteCount).HasColumnName("vote_count");
             entity.Property(p => p.GenreId).HasColumnName("genre_id");
             entity.Property(p => p.SeriesId).HasColumnName("series_id");
             entity.Property(p => p.EpisodeNumber).HasColumnName("episode_number");

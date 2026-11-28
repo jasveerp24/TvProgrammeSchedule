@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -19,7 +19,7 @@ public class tmdbApiClientTests
             "{\"page\":2,\"total_pages\":3,\"results\":[{\"id\":10,\"title\":\"Example\",\"release_date\":\"2020-01-01\",\"genre_ids\":[28]}]}");
         using HttpClient httpClient = new HttpClient(messageHandler);
         httpClient.BaseAddress = new Uri("https://api.themoviedb.org/3/");
-        TmdbApiClient client = new TmdbApiClient(httpClient);
+        TmdbApiClient client = new TmdbApiClient(httpClient, "test-token");
 
         tmdbDiscoveryPage<tmdbMovieSummary> response = await client.discoverMoviesAsync(
             new DateOnly(2015, 1, 1), new DateOnly(2026, 11, 22), 2, 28);
@@ -39,7 +39,7 @@ public class tmdbApiClientTests
             "{\"page\":1,\"total_pages\":1,\"results\":[]}");
         using HttpClient httpClient = new HttpClient(messageHandler);
         httpClient.BaseAddress = new Uri("https://api.themoviedb.org/3/");
-        TmdbApiClient client = new TmdbApiClient(httpClient);
+        TmdbApiClient client = new TmdbApiClient(httpClient, "test-token");
 
         await client.discoverSeriesAsync(new DateOnly(2015, 1, 1), new DateOnly(2026, 11, 22), 1, 18);
 
@@ -54,7 +54,7 @@ public class tmdbApiClientTests
             "{\"season_number\":1,\"episodes\":[{\"id\":40,\"name\":\"Pilot\",\"runtime\":52,\"air_date\":\"2020-02-01\",\"season_number\":1,\"episode_number\":1}]}");
         using HttpClient httpClient = new HttpClient(messageHandler);
         httpClient.BaseAddress = new Uri("https://api.themoviedb.org/3/");
-        TmdbApiClient client = new TmdbApiClient(httpClient);
+        TmdbApiClient client = new TmdbApiClient(httpClient, "test-token");
 
         tmdbSeasonDetails result = await client.getSeasonDetailsAsync(100, 1);
 
@@ -76,6 +76,11 @@ public class tmdbApiClientTests
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (request.RequestUri!.AbsolutePath == "/3/authentication")
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            }
+
             requestedUrl = request.RequestUri?.ToString();
             HttpResponseMessage response = new HttpResponseMessage(HttpStatusCode.OK);
             response.Content = new StringContent(responseJson, Encoding.UTF8, "application/json");

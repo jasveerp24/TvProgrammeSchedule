@@ -89,7 +89,7 @@ public class tmdbCatalogueImportService
         }
     }
 
-    private static async Task<tmdbImportResult> insertPreviewAsync(
+    internal static async Task<tmdbImportResult> insertPreviewAsync(
         TvScheduleContext database, tmdbDatasetPreview preview,
         DateOnly minimumDate, DateOnly maximumDate, CancellationToken cancellationToken)
     {
@@ -154,7 +154,7 @@ public class tmdbCatalogueImportService
 
             Programme programme = createProgramme(
                 movie.title!, movie.overview, movie.runtime!.Value,
-                movie.id, movie.releaseDate!, genre);
+                movie.id, movie.releaseDate!, genre, movie.voteAverage, movie.voteCount);
 
             database.Programmes.Add(programme);
             existingMovieIds.Add(movie.id);
@@ -234,6 +234,9 @@ public class tmdbCatalogueImportService
                     EndDate = null
                 };
 
+                (parentSeries.AudienceRating, parentSeries.VoteCount) =
+                    tmdbAudienceRating.normalize(seriesDetails.voteAverage, seriesDetails.voteCount);
+
                 // TMDB premiere dates are not broadcast licence dates.
                 database.SeriesList.Add(parentSeries);
                 seriesByExternalId.Add(seriesDetails.id, parentSeries);
@@ -244,7 +247,7 @@ public class tmdbCatalogueImportService
             {
                 Programme programme = createProgramme(
                     episode.name!, episode.overview, episode.runtime!.Value,
-                    episode.id, episode.airDate!, genre);
+                    episode.id, episode.airDate!, genre, episode.voteAverage, episode.voteCount);
                 programme.SeasonNumber = episode.seasonNumber;
                 programme.EpisodeNumber = episode.episodeNumber;
 
@@ -303,18 +306,19 @@ public class tmdbCatalogueImportService
 
     private static Programme createProgramme(
         string title, string? overview, int durationMinutes,
-        int externalId, string originalDate, Genre genre)
+        int externalId, string originalDate, Genre genre, decimal? voteAverage, int? voteCount)
     {
         Programme programme = new Programme
         {
             Title = shorten(title, 150),
             Description = shortenOptional(overview, 500),
-            AgeRating = null,
             DurationMinutes = durationMinutes,
             ExternalSource = externalSource,
             ExternalId = externalId,
             OriginalReleaseDate = parseDate(originalDate)
         };
+
+        (programme.AudienceRating, programme.VoteCount) = tmdbAudienceRating.normalize(voteAverage, voteCount);
 
         // Existing genres use their SQL ID. New genres are inserted through their navigation.
         if (genre.GenreId > 0)
@@ -327,6 +331,34 @@ public class tmdbCatalogueImportService
         }
 
         return programme;
+    }
+
+    internal static void validateVersionedPreview(tmdbDatasetPreview preview,
+        DateOnly minimumDate, DateOnly maximumDate)
+    {
+        foreach (tmdbMovieDetails movie in preview.movies)
+        {
+            if (!isValidMovie(movie, minimumDate, maximumDate) || !hasValidGenre(movie.genres))
+            {
+                throw new InvalidDataException("A selected movie cannot be imported with its current metadata.");
+            }
+        }
+
+        foreach (tmdbSeriesPreview selected in preview.series)
+        {
+            if (!isValidSeries(selected.series, minimumDate, maximumDate) ||
+                !hasValidGenre(selected.series.genres) ||
+                selected.episodes.Any(episode => !isValidEpisode(episode, minimumDate, maximumDate)))
+            {
+                throw new InvalidDataException("A selected series or episode cannot be imported with its current metadata.");
+            }
+        }
+    }
+
+    private static bool hasValidGenre(List<tmdbGenre>? genres)
+    {
+        return genres != null && genres.Any(genre => genre.id > 0 &&
+            !string.IsNullOrWhiteSpace(genre.name) && genre.name.Trim().Length <= 100);
     }
 
     private static bool isValidMovie(tmdbMovieDetails movie, DateOnly minimumDate, DateOnly maximumDate)

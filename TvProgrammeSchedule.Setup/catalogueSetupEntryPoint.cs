@@ -1,6 +1,5 @@
 using System.Data.Common;
 using System.Net;
-using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -14,6 +13,33 @@ internal static class catalogueSetupEntryPoint
 {
     private static async Task<int> Main(string[] arguments)
     {
+        if (arguments.Length == 1 && arguments[0].Equals("--validate-token", StringComparison.OrdinalIgnoreCase))
+        {
+            using HttpClient httpClient = createHttpClient();
+            TmdbApiClient apiClient = createApiClient(httpClient);
+            tmdbTokenValidationResult result = await apiClient.ValidateTokenAsync();
+            Console.WriteLine(result.message);
+            if (result.isValid)
+            {
+                return 0;
+            }
+            return 1;
+        }
+
+        if (arguments.Length == 1 && arguments[0].Equals("--refresh-ratings", StringComparison.OrdinalIgnoreCase))
+        {
+            return await runRatingRefreshAsync();
+        }
+
+        if (arguments.Length == 2 &&
+            (arguments[0].Equals("--seed", StringComparison.OrdinalIgnoreCase) ||
+             arguments[0].Equals("--seed-status", StringComparison.OrdinalIgnoreCase) ||
+             arguments[0].Equals("--manifest-import", StringComparison.OrdinalIgnoreCase)))
+        {
+            return await runVersionedSetupAsync(arguments[1],
+                arguments[0].Equals("--seed-status", StringComparison.OrdinalIgnoreCase));
+        }
+
         bool importRequested = false;
         bool createManifestRequested = false;
         bool fullManifestRequested = false;
@@ -50,12 +76,6 @@ internal static class catalogueSetupEntryPoint
             manifestPath = arguments[1];
         }
         else if (arguments.Length == 2 &&
-            arguments[0].Equals("--manifest-import", StringComparison.OrdinalIgnoreCase))
-        {
-            manifestPath = arguments[1];
-            importRequested = true;
-        }
-        else if (arguments.Length == 2 &&
             arguments[0].Equals("--manifest-check", StringComparison.OrdinalIgnoreCase))
         {
             try
@@ -66,7 +86,7 @@ internal static class catalogueSetupEntryPoint
                 Console.WriteLine("Manifest is structurally valid. TMDB data has not been retrieved.");
                 return 0;
             }
-            catch (Exception exception) when (exception is IOException ||
+            catch (Exception exception) when (exception is InvalidDataException || exception is IOException ||
                                               exception is JsonException ||
                                               exception is ArgumentException)
             {
@@ -78,26 +98,17 @@ internal static class catalogueSetupEntryPoint
         {
             Console.WriteLine("Usage: --preview | --import | --create-manifest <version> <file.json> | " +
                 "--create-full-manifest <version> <file.json> | --manifest-check <file.json> | " +
-                "--manifest-preview <file.json> | --manifest-import <file.json>");
+                "--manifest-preview <file.json> | --seed-status <file.json> | --seed <file.json> | " +
+                "--manifest-import <file.json> | --refresh-ratings | --validate-token");
             return 2;
         }
 
-        string? accessToken = Environment.GetEnvironmentVariable("TMDB_READ_ACCESS_TOKEN");
-        if (string.IsNullOrWhiteSpace(accessToken))
-        {
-            Console.WriteLine("TMDB_READ_ACCESS_TOKEN is missing. Set it in this terminal session.");
-            return 1;
-        }
 
         try
         {
-            using HttpClient httpClient = new HttpClient();
-            httpClient.BaseAddress = new Uri("https://api.themoviedb.org/3/");
-            httpClient.Timeout = TimeSpan.FromSeconds(30);
-            httpClient.DefaultRequestHeaders.Authorization =
-                new AuthenticationHeaderValue("Bearer", accessToken.Trim());
+            using HttpClient httpClient = createHttpClient();
 
-            TmdbApiClient apiClient = new TmdbApiClient(httpClient);
+            TmdbApiClient apiClient = createApiClient(httpClient);
             tmdbDatasetPreviewService previewService = new tmdbDatasetPreviewService(apiClient);
             tmdbDatasetManifestService manifestService = new tmdbDatasetManifestService(apiClient);
             tmdbPreviewOptions options = new tmdbPreviewOptions();
@@ -162,7 +173,7 @@ internal static class catalogueSetupEntryPoint
             if (!importRequested)
             {
                 Console.WriteLine("Preview completed. Nothing was written to SQL.");
-                Console.WriteLine("Use --manifest-import <file.json> for a fixed-ID import, or --import for live selection.");
+                Console.WriteLine("Use --seed <file.json> for versioned setup, or --import for the Phase 5 sample.");
                 return 0;
             }
 
@@ -200,6 +211,10 @@ internal static class catalogueSetupEntryPoint
             Console.WriteLine($"Skipped movies/series/episodes: {result.skippedMovies}/{result.skippedSeries}/{result.skippedEpisodes}");
             return 0;
         }
+        catch (tmdbTokenValidationException exception)
+        {
+            Console.WriteLine(exception.Message);
+        }
         catch (HttpRequestException exception)
         {
             if (exception.StatusCode == HttpStatusCode.Unauthorized)
@@ -216,10 +231,10 @@ internal static class catalogueSetupEntryPoint
             }
             else
             {
-                Console.WriteLine($"Network error: {exception.Message}");
+                Console.WriteLine("Could not contact TMDB. Check your internet connection.");
             }
         }
-        catch (TaskCanceledException)
+        catch (OperationCanceledException)
         {
             Console.WriteLine("A TMDB request timed out. No import was committed.");
         }
@@ -233,6 +248,7 @@ internal static class catalogueSetupEntryPoint
             Console.WriteLine($"Database error: {exception.GetBaseException().Message}");
         }
         catch (Exception exception) when (exception is ArgumentException ||
+                                           exception is InvalidDataException ||
                                            exception is InvalidOperationException ||
                                            exception is System.Data.Common.DbException ||
                                            exception is IOException)
@@ -241,6 +257,161 @@ internal static class catalogueSetupEntryPoint
         }
 
         return 1;
+    }
+
+    private static async Task<int> runVersionedSetupAsync(string manifestPath, bool statusOnly)
+    {
+        try
+        {
+            tmdbDatasetManifest manifest = await tmdbDatasetManifestService.loadManifestAsync(manifestPath);
+            displayManifestSummary(manifest);
+            DbContextOptions<TvScheduleContext> databaseOptions = loadDatabaseOptions();
+            await verifyDatabaseAsync(databaseOptions, requireSeedHistory: true);
+            tmdbCatalogueSetupService setupService = new tmdbCatalogueSetupService(databaseOptions);
+            tmdbSeedPlan plan = await setupService.getPlanAsync(manifest);
+            if (plan.alreadyInstalled)
+            {
+                Console.WriteLine($"Dataset {manifest.datasetVersion} is already installed. No API calls or SQL writes were made.");
+                return 0;
+            }
+
+            Console.WriteLine("Dataset not yet recorded as installed.");
+            Console.WriteLine($"Missing movies: {plan.missingMovies}");
+            Console.WriteLine($"Missing parent series: {plan.missingSeries}");
+            Console.WriteLine($"Missing episodes: {plan.missingEpisodes}");
+            if (statusOnly)
+            {
+                Console.WriteLine("Status check completed. No API calls or SQL writes were made.");
+                return 0;
+            }
+
+            Console.WriteLine("Existing records, schedules and channel assignments will be preserved.");
+            Console.Write("Type IMPORT and press Enter to install this dataset: ");
+            if (!string.Equals(Console.ReadLine(), "IMPORT", StringComparison.Ordinal))
+            {
+                Console.WriteLine("Setup cancelled. No SQL changes were made.");
+                return 0;
+            }
+
+            tmdbSeedResult result = await setupService.installAsync(manifest, retrieveMissingAsync);
+            if (result.alreadyInstalled)
+            {
+                Console.WriteLine("The dataset was installed by another setup run. Nothing new was added.");
+            }
+            else
+            {
+                Console.WriteLine($"Dataset {manifest.datasetVersion} installed successfully.");
+                Console.WriteLine($"Added movies: {result.imported.importedMovies}");
+                Console.WriteLine($"Added series: {result.imported.importedSeries}");
+                Console.WriteLine($"Added episodes: {result.imported.importedEpisodes}");
+                Console.WriteLine($"New genres: {result.imported.createdGenres}");
+                Console.WriteLine("Catalogue and seed history committed together.");
+            }
+            return 0;
+        }
+        catch (tmdbTokenValidationException exception)
+        {
+            Console.WriteLine(exception.Message);
+        }
+        catch (HttpRequestException exception)
+        {
+            if (exception.StatusCode.HasValue)
+            {
+                Console.WriteLine($"TMDB returned HTTP {(int)exception.StatusCode.Value}. Check credentials or retry later.");
+            }
+            else
+            {
+                Console.WriteLine("Could not complete the TMDB request. Check your network connection.");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            Console.WriteLine("Setup was cancelled or timed out. Check dataset status before retrying.");
+        }
+        catch (DbUpdateException exception)
+        {
+            Console.WriteLine($"SQL rejected setup: {exception.GetBaseException().Message}");
+        }
+        catch (Exception exception) when (exception is ArgumentException || exception is IOException ||
+            exception is InvalidDataException || exception is InvalidOperationException ||
+            exception is DbException || exception is JsonException)
+        {
+            Console.WriteLine($"Setup failed: {exception.Message}");
+        }
+        return 1;
+    }
+
+    private static async Task<tmdbDatasetPreview> retrieveMissingAsync(tmdbDatasetManifest missing,
+        CancellationToken cancellationToken)
+    {
+        using HttpClient httpClient = createHttpClient();
+        TmdbApiClient apiClient = createApiClient(httpClient);
+        tmdbDatasetManifestService manifestService = new tmdbDatasetManifestService(apiClient);
+        Console.WriteLine("Retrieving only the missing manifest records from TMDB. No SQL writes yet.");
+        return await manifestService.buildPreviewAsync(missing, cancellationToken);
+    }
+
+    private static async Task<int> runRatingRefreshAsync()
+    {
+        try
+        {
+            DbContextOptions<TvScheduleContext> options = loadDatabaseOptions();
+            await verifyDatabaseAsync(options);
+            Console.WriteLine("Only TMDB audience ratings and vote counts will be updated.");
+            Console.Write("Type REFRESH and press Enter to continue: ");
+            if (!string.Equals(Console.ReadLine(), "REFRESH", StringComparison.Ordinal))
+            {
+                Console.WriteLine("Refresh cancelled. No SQL changes were made.");
+                return 0;
+            }
+            using HttpClient httpClient = createHttpClient();
+            tmdbRatingRefreshService service = new tmdbRatingRefreshService(options, createApiClient(httpClient));
+            tmdbRatingRefreshResult result = await service.refreshAsync(message => Console.WriteLine(message));
+            Console.WriteLine("Audience rating refresh completed.");
+            Console.WriteLine($"Movies updated: {result.moviesUpdated}");
+            Console.WriteLine($"Series updated: {result.seriesUpdated}");
+            Console.WriteLine($"Episodes updated: {result.episodesUpdated}");
+            Console.WriteLine($"Unavailable or malformed ratings skipped: {result.unavailableRatings}");
+            Console.WriteLine($"Changed or removed identities skipped: {result.changedOrRemovedRecords}");
+            return 0;
+        }
+        catch (tmdbTokenValidationException exception)
+        {
+            Console.WriteLine(exception.Message);
+        }
+        catch (HttpRequestException exception)
+        {
+            if (exception.StatusCode.HasValue)
+            {
+                Console.WriteLine($"TMDB returned HTTP {(int)exception.StatusCode.Value}. Rating refresh did not complete.");
+            }
+            else
+            {
+                Console.WriteLine("Could not contact TMDB. Rating refresh did not complete.");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            Console.WriteLine("Rating refresh was cancelled or timed out. Check the database before retrying.");
+        }
+        catch (Exception)
+        {
+            Console.WriteLine("Rating refresh failed. Check the database schema, provider identities and API configuration. No credentials are displayed.");
+        }
+        return 1;
+    }
+
+    private static HttpClient createHttpClient()
+    {
+        HttpClient client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
+        client.BaseAddress = new Uri("https://api.themoviedb.org/3/");
+        client.Timeout = TimeSpan.FromSeconds(30);
+        return client;
+    }
+
+    private static TmdbApiClient createApiClient(HttpClient httpClient)
+    {
+        return new TmdbApiClient(httpClient, Environment.GetEnvironmentVariable("TMDB_READ_ACCESS_TOKEN"));
     }
 
     private static DbContextOptions<TvScheduleContext> loadDatabaseOptions()
@@ -283,7 +454,8 @@ internal static class catalogueSetupEntryPoint
             "Could not find TvProgrammeSchedule.WinForms/appsettings.json. Run from the solution root.");
     }
 
-    private static async Task verifyDatabaseAsync(DbContextOptions<TvScheduleContext> databaseOptions)
+    private static async Task verifyDatabaseAsync(DbContextOptions<TvScheduleContext> databaseOptions,
+        bool requireSeedHistory = false)
     {
         await using TvScheduleContext database = new TvScheduleContext(databaseOptions);
         await database.Database.OpenConnectionAsync();
@@ -302,6 +474,10 @@ SELECT CASE WHEN
     COL_LENGTH('dbo.series', 'external_id') IS NOT NULL AND
     COL_LENGTH('dbo.series', 'original_first_air_date') IS NOT NULL AND
     OBJECT_ID('dbo.channel_genres', 'U') IS NOT NULL AND
+    COL_LENGTH('dbo.programs', 'audience_rating') IS NOT NULL AND
+    COL_LENGTH('dbo.programs', 'vote_count') IS NOT NULL AND
+    COL_LENGTH('dbo.series', 'audience_rating') IS NOT NULL AND
+    COL_LENGTH('dbo.series', 'vote_count') IS NOT NULL AND
     EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.series')
         AND name = 'UQ_series_external_identity') AND
     EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.programs')
@@ -314,7 +490,17 @@ THEN 1 ELSE 0 END;";
         if (schemaResult == null || Convert.ToInt32(schemaResult) != 1)
         {
             throw new InvalidOperationException(
-                "The TMDB metadata columns/indexes or channel_genres table are missing. Apply both database upgrades before importing.");
+                "The catalogue schema is incomplete. Apply the channel-genre, external metadata and audience rating upgrades before importing.");
+        }
+
+        if (requireSeedHistory)
+        {
+            command.CommandText = "SELECT OBJECT_ID(N'dbo.seed_history', N'U');";
+            object? historyTable = await command.ExecuteScalarAsync();
+            if (historyTable == null || historyTable == DBNull.Value)
+            {
+                throw new InvalidOperationException("The seed_history table is missing. Apply 20261126_AddSeedHistory.sql first.");
+            }
         }
 
         await database.Database.CloseConnectionAsync();

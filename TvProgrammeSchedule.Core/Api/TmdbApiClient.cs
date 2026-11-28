@@ -1,13 +1,24 @@
-﻿using System.Text.Json;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
 
 namespace TvProgrammeSchedule.Core.Api;
 
 public class TmdbApiClient
 {
     private readonly HttpClient httpClient;
+    private readonly string? accessToken;
+    private readonly object validationGate = new object();
+    private Task<tmdbTokenValidationResult>? validationTask;
+    private bool retryValidation;
     private static readonly JsonSerializerOptions jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
     public TmdbApiClient(HttpClient httpClient)
+        : this(httpClient, readBearerToken(httpClient))
+    {
+    }
+
+    public TmdbApiClient(HttpClient httpClient, string? accessToken)
     {
         if (httpClient == null)
         {
@@ -15,6 +26,111 @@ public class TmdbApiClient
         }
 
         this.httpClient = httpClient;
+        this.accessToken = accessToken?.Trim();
+    }
+
+    private static string? readBearerToken(HttpClient? client)
+    {
+        AuthenticationHeaderValue? header = client?.DefaultRequestHeaders.Authorization;
+        if (header != null && header.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase))
+        {
+            return header.Parameter;
+        }
+        return null;
+    }
+
+    public Task<tmdbTokenValidationResult> ValidateTokenAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Task<tmdbTokenValidationResult> sharedTask;
+        lock (validationGate)
+        {
+            // A temporary failure may be retried, but concurrent callers share one task.
+            if (validationTask == null || (validationTask.IsCompleted && retryValidation))
+            {
+                retryValidation = false;
+                validationTask = checkTokenAsync();
+            }
+            sharedTask = validationTask;
+        }
+
+        // Cancelling one caller must not cancel validation for everyone else.
+        return sharedTask.WaitAsync(cancellationToken);
+    }
+
+    private async Task<tmdbTokenValidationResult> checkTokenAsync()
+    {
+        tmdbTokenValidationResult result = await requestValidationAsync().ConfigureAwait(false);
+        lock (validationGate)
+        {
+            retryValidation = result.status == tmdbTokenStatus.unavailable ||
+                result.status == tmdbTokenStatus.rateLimited;
+        }
+        return result;
+    }
+
+    private async Task<tmdbTokenValidationResult> requestValidationAsync()
+    {
+        if (string.IsNullOrWhiteSpace(accessToken))
+        {
+            return new tmdbTokenValidationResult(tmdbTokenStatus.missing,
+                "TMDB_READ_ACCESS_TOKEN is missing. Configure your local token and retry.");
+        }
+
+        if (accessToken.Any(character => !(char.IsAsciiLetterOrDigit(character) ||
+            character == '-' || character == '.' || character == '_' || character == '~' ||
+            character == '+' || character == '/' || character == '=')))
+        {
+            return new tmdbTokenValidationResult(tmdbTokenStatus.invalid,
+                "The configured TMDB access token has an invalid format.");
+        }
+
+        try
+        {
+            using HttpRequestMessage request = createRequest("authentication");
+            using HttpResponseMessage response = await httpClient.SendAsync(request).ConfigureAwait(false);
+            if (response.IsSuccessStatusCode)
+            {
+                return new tmdbTokenValidationResult(tmdbTokenStatus.valid, "TMDB authentication successful.");
+            }
+            else if (response.StatusCode == HttpStatusCode.Unauthorized || response.StatusCode == HttpStatusCode.Forbidden)
+            {
+                return new tmdbTokenValidationResult(tmdbTokenStatus.invalid,
+                    "TMDB rejected the configured access token. Check your API Read Access Token.", response.StatusCode);
+            }
+            else if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                return new tmdbTokenValidationResult(tmdbTokenStatus.rateLimited,
+                    "TMDB is temporarily limiting requests. Retry later.", response.StatusCode);
+            }
+            else
+            {
+                return new tmdbTokenValidationResult(tmdbTokenStatus.unavailable,
+                    "TMDB token validation is temporarily unavailable. Retry later.", response.StatusCode);
+            }
+        }
+        catch (Exception)
+        {
+            // Do not expose response bodies, headers or exception details containing credentials.
+            return new tmdbTokenValidationResult(tmdbTokenStatus.unavailable,
+                "Could not validate the TMDB token. Check your internet connection and retry.");
+        }
+    }
+
+    private HttpRequestMessage createRequest(string endpoint)
+    {
+        HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        return request;
+    }
+
+    private async Task ensureValidatedAsync(CancellationToken cancellationToken)
+    {
+        tmdbTokenValidationResult result = await ValidateTokenAsync(cancellationToken).ConfigureAwait(false);
+        if (!result.isValid)
+        {
+            throw new tmdbTokenValidationException(result);
+        }
     }
 
     // Keep the Phase 2 methods available for the original connection test.
@@ -128,27 +244,57 @@ public class TmdbApiClient
 
     private async Task<T> getAsync<T>(string endpoint, CancellationToken cancellationToken)
     {
-        using HttpResponseMessage response = await httpClient.GetAsync(
-            endpoint, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        response.EnsureSuccessStatusCode();
-
-        await using Stream responseStream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        T? result = await JsonSerializer.DeserializeAsync<T>(responseStream, jsonOptions, cancellationToken);
-
-        if (result == null)
+        await ensureValidatedAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            throw new JsonException("TMDB returned an empty or invalid response.");
+            using HttpRequestMessage request = createRequest(endpoint);
+            using HttpResponseMessage response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            ensureSuccess(response);
+            await using Stream responseStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            T? result = await JsonSerializer.DeserializeAsync<T>(responseStream, jsonOptions, cancellationToken).ConfigureAwait(false);
+            if (result == null)
+            {
+                throw new JsonException("TMDB returned an empty response.");
+            }
+            return result;
         }
-
-        return result;
+        catch (HttpRequestException exception)
+        {
+            throw safeHttpError(exception.StatusCode);
+        }
+        catch (JsonException)
+        {
+            throw new JsonException("TMDB returned an unexpected JSON response.");
+        }
+        catch (OperationCanceledException)
+        {
+            throw new OperationCanceledException("The TMDB request was cancelled or timed out.", cancellationToken);
+        }
+        catch (Exception)
+        {
+            throw new HttpRequestException("Could not complete the TMDB request.");
+        }
     }
 
     private async Task<JsonDocument> getJsonDocumentAsync(string endpoint)
     {
-        using HttpResponseMessage response = await httpClient.GetAsync(endpoint);
-        response.EnsureSuccessStatusCode();
+        return await getAsync<JsonDocument>(endpoint, CancellationToken.None).ConfigureAwait(false);
+    }
 
-        await using Stream responseStream = await response.Content.ReadAsStreamAsync();
-        return await JsonDocument.ParseAsync(responseStream);
+    private static void ensureSuccess(HttpResponseMessage response)
+    {
+        if (!response.IsSuccessStatusCode)
+        {
+            throw safeHttpError(response.StatusCode);
+        }
+    }
+
+    private static HttpRequestException safeHttpError(HttpStatusCode? status)
+    {
+        if (status.HasValue)
+        {
+            return new HttpRequestException($"TMDB returned HTTP {(int)status.Value}.", null, status);
+        }
+        return new HttpRequestException("Could not contact TMDB. Check your internet connection.");
     }
 }

@@ -50,6 +50,12 @@ public class tmdbGenreResponse
 
 public class tmdbMovieDetails
 {
+    [JsonPropertyName("vote_average")]
+    public decimal? voteAverage { get; set; }
+
+    [JsonPropertyName("vote_count")]
+    public int? voteCount { get; set; }
+
     public int id { get; set; }
     public string? title { get; set; }
     public string? overview { get; set; }
@@ -64,6 +70,12 @@ public class tmdbMovieDetails
 
 public class tmdbSeriesDetails
 {
+    [JsonPropertyName("vote_average")]
+    public decimal? voteAverage { get; set; }
+
+    [JsonPropertyName("vote_count")]
+    public int? voteCount { get; set; }
+
     public int id { get; set; }
     public string? name { get; set; }
     public string? overview { get; set; }
@@ -95,6 +107,12 @@ public class tmdbSeasonDetails
 
 public class tmdbEpisode
 {
+    [JsonPropertyName("vote_average")]
+    public decimal? voteAverage { get; set; }
+
+    [JsonPropertyName("vote_count")]
+    public int? voteCount { get; set; }
+
     public int id { get; set; }
     public string? name { get; set; }
     public string? overview { get; set; }

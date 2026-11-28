@@ -31,6 +31,12 @@ CREATE TABLE dbo.series (
     external_source varchar(20) NULL,
     external_id int NULL,
     original_first_air_date date NULL,
+    audience_rating decimal(4,2) NULL,
+    vote_count int NULL,
+    CONSTRAINT CK_series_audience_rating CHECK (
+        (vote_count IS NULL OR vote_count >= 0) AND
+        (audience_rating IS NULL OR (audience_rating BETWEEN 0 AND 10 AND vote_count IS NOT NULL AND vote_count > 0))
+    ),
     CONSTRAINT CK_series_external_identity CHECK (
         (external_source IS NULL AND external_id IS NULL) OR
         (external_source IS NOT NULL AND external_id IS NOT NULL AND
@@ -59,7 +65,6 @@ CREATE TABLE dbo.programs (
     program_id     int IDENTITY PRIMARY KEY,
     title          nvarchar(150) NOT NULL,
     description    nvarchar(500) NULL,
-    age_rating     varchar(10)  NULL,
     genre_id       int NOT NULL CONSTRAINT FK_programs_genres REFERENCES dbo.genres(genre_id),
     series_id      int NULL     CONSTRAINT FK_programs_series REFERENCES dbo.series(series_id),
     episode_number int NULL,
@@ -69,6 +74,12 @@ CREATE TABLE dbo.programs (
     external_source varchar(20) NULL,
     external_id int NULL,
     original_release_date date NULL,
+    audience_rating decimal(4,2) NULL,
+    vote_count int NULL,
+    CONSTRAINT CK_programs_audience_rating CHECK (
+        (vote_count IS NULL OR vote_count >= 0) AND
+        (audience_rating IS NULL OR (audience_rating BETWEEN 0 AND 10 AND vote_count IS NOT NULL AND vote_count > 0))
+    ),
     CONSTRAINT CK_programs_external_identity CHECK (
         (external_source IS NULL AND external_id IS NULL) OR
         (external_source IS NOT NULL AND external_id IS NOT NULL AND
@@ -130,10 +141,10 @@ INSERT dbo.users (userid, username, password, role, creation_date, active) VALUE
 SET IDENTITY_INSERT dbo.users OFF;
 
 SET IDENTITY_INSERT dbo.programs ON;
-INSERT dbo.programs (program_id, title, description, age_rating, genre_id, series_id, episode_number, season_number, duration_minutes) VALUES
-    (3, 'Pilot',             'Walter makes a life-changing decision',  '15', 2, 2,    1,    1,    58),
-    (4, 'Cat''s in the Bag', 'Walter and Jesse deal with the fallout', '15', 2, 2,    2,    1,    48),
-    (5, 'The Batman',        'Batman investigates a serial killer',    '12', 1, NULL, NULL, NULL, 170);
+INSERT dbo.programs (program_id, title, description, genre_id, series_id, episode_number, season_number, duration_minutes) VALUES
+    (3, 'Pilot',             'Walter makes a life-changing decision', 2, 2,    1,    1,    58),
+    (4, 'Cat''s in the Bag', 'Walter and Jesse deal with the fallout', 2, 2,    2,    1,    48),
+    (5, 'The Batman',        'Batman investigates a serial killer', 1, NULL, NULL, NULL, 170);
 SET IDENTITY_INSERT dbo.programs OFF;
 
 SET IDENTITY_INSERT dbo.schedule ON;
@@ -163,4 +174,37 @@ BEGIN
     CREATE INDEX IX_channel_genres_genre_id ON dbo.channel_genres(genre_id);
     COMMIT TRANSACTION;
 END;
+GO
+
+SET XACT_ABORT ON;
+BEGIN TRY
+    BEGIN TRANSACTION;
+    IF OBJECT_ID(N'dbo.seed_history', N'U') IS NULL
+    BEGIN
+        CREATE TABLE dbo.seed_history (
+            dataset_version nvarchar(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
+            manifest_hash varchar(64) NOT NULL,
+            completed_at_utc datetime2(7) NOT NULL,
+            movie_count int NOT NULL,
+            series_count int NOT NULL,
+            episode_count int NOT NULL,
+            added_movies int NOT NULL,
+            added_series int NOT NULL,
+            added_episodes int NOT NULL,
+            CONSTRAINT PK_seed_history PRIMARY KEY (dataset_version),
+            CONSTRAINT CK_seed_history_counts CHECK (
+                movie_count >= 0 AND series_count >= 0 AND episode_count >= 0 AND
+                added_movies BETWEEN 0 AND movie_count AND
+                added_series BETWEEN 0 AND series_count AND
+                added_episodes BETWEEN 0 AND episode_count
+            )
+        );
+    END;
+    COMMIT TRANSACTION;
+    PRINT 'ChannelGuru seed history migration completed.';
+END TRY
+BEGIN CATCH
+    IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
 GO

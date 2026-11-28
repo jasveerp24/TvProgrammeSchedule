@@ -19,7 +19,7 @@ public class tmdbDatasetManifestTests
     public void manifestContainsExactSelectedIdsAndEpisodePositions()
     {
         using HttpClient httpClient = new HttpClient();
-        tmdbDatasetManifestService service = new tmdbDatasetManifestService(new TmdbApiClient(httpClient));
+        tmdbDatasetManifestService service = new tmdbDatasetManifestService(new TmdbApiClient(httpClient, "test-token"));
         tmdbDatasetManifest manifest = service.createManifest(
             createPreview(), "channelguru-sample-v1", new DateOnly(2015, 1, 1), new DateOnly(2026, 11, 22));
 
@@ -99,7 +99,7 @@ public class tmdbDatasetManifestTests
         using manifestMessageHandler handler = new manifestMessageHandler(false);
         using HttpClient httpClient = new HttpClient(handler);
         httpClient.BaseAddress = new Uri("https://api.themoviedb.org/3/");
-        tmdbDatasetManifestService service = new tmdbDatasetManifestService(new TmdbApiClient(httpClient));
+        tmdbDatasetManifestService service = new tmdbDatasetManifestService(new TmdbApiClient(httpClient, "test-token"));
 
         tmdbDatasetPreview result = await service.buildPreviewAsync(createManifest());
 
@@ -119,7 +119,7 @@ public class tmdbDatasetManifestTests
         using manifestMessageHandler handler = new manifestMessageHandler(true);
         using HttpClient httpClient = new HttpClient(handler);
         httpClient.BaseAddress = new Uri("https://api.themoviedb.org/3/");
-        tmdbDatasetManifestService service = new tmdbDatasetManifestService(new TmdbApiClient(httpClient));
+        tmdbDatasetManifestService service = new tmdbDatasetManifestService(new TmdbApiClient(httpClient, "test-token"));
 
         await Assert.ThrowsExactlyAsync<InvalidDataException>(async () =>
             await service.buildPreviewAsync(createManifest()));
@@ -185,6 +185,11 @@ public class tmdbDatasetManifestTests
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (request.RequestUri!.AbsolutePath == "/3/authentication")
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            }
+
             string path = request.RequestUri!.PathAndQuery;
             requestedPaths.Add(path);
             string json;
