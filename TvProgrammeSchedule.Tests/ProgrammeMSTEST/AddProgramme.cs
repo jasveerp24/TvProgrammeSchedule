@@ -28,7 +28,6 @@ namespace TvProgrammeSchedule.Tests
                 Programme newProgramme = new Programme
                 {
                     Title = "Test Show",
-                    AgeRating = "PG",
                     GenreId = genre.GenreId,
                     SeriesId = series.SeriesId,
                     SeasonNumber = 1,

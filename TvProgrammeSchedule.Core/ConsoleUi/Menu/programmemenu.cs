@@ -108,7 +108,6 @@ public class ProgrammeMenu
         {
             Title = ConsoleInput.ReadText(prefix + "title: "),
             Description = ConsoleInput.ReadOptionalText(prefix + "description"),
-            AgeRating = ConsoleInput.ReadOptionalText(prefix + "age rating"),
             GenreId = ConsoleInput.ReadInteger(prefix + "genre ID: "),
             SeriesId = ConsoleInput.ReadOptionalInteger(prefix + "series ID"),
             EpisodeNumber = ConsoleInput.ReadOptionalInteger(prefix + "episode number"),
@@ -202,9 +201,13 @@ public class ProgrammeMenu
                 seriesText = $"{p.Series.SeriesName} S{p.SeasonNumber}E{p.EpisodeNumber}";
             }
 
-            if (p.AgeRating != null)
+            if (p.AudienceRating.HasValue)
             {
-                rating = p.AgeRating;
+                rating = $"{p.AudienceRating:0.00}/10 ({p.VoteCount} votes)";
+            }
+            else
+            {
+                rating = "Not rated";
             }
 
             Console.WriteLine(
