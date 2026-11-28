@@ -48,7 +48,7 @@ public class ChannelService
 
         try
         {
-            await db.SaveChangesAsync();
+            await SaveAsync(db);
         }
         catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
         {
@@ -83,7 +83,7 @@ public class ChannelService
 
         try
         {
-            await db.SaveChangesAsync();
+            await SaveAsync(db);
         }
         catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
         {
@@ -127,7 +127,7 @@ public class ChannelService
 
         try
         {
-            await db.SaveChangesAsync();
+            await SaveAsync(db);
         }
         catch (DbUpdateException ex) when (DbErrors.IsInUse(ex))
         {
@@ -178,6 +178,13 @@ public class ChannelService
         {
             throw new ArgumentException(
                 "Channel name cannot be empty.");
+        }
+
+        // Matches channels.name varchar(100)
+        if (name.Trim().Length > 100)
+        {
+            throw new ArgumentException(
+                "Channel name cannot be longer than 100 characters.");
         }
 
         if (channelNum <= 0)
@@ -240,6 +247,21 @@ public class ChannelService
         }
 
         return text;
+    }
+
+    // Another app (or SSMS) changed or deleted the row after it was read.
+    private static async Task SaveAsync(TvScheduleContext db)
+    {
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new ArgumentException(
+                "This channel or its genre assignments changed or were " +
+                "removed while saving. Refresh and try again.", ex);
+        }
     }
 
     private async Task<List<Channel>> LoadAllAsync()
@@ -454,7 +476,7 @@ public class ChannelService
             // One save keeps the channel and its assignments atomic.
             try
             {
-                await db.SaveChangesAsync();
+                await SaveAsync(db);
             }
             catch (DbUpdateException ex)
                 when (DbErrors.IsDuplicate(ex))
