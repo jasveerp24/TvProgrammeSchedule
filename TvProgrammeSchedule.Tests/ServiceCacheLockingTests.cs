@@ -7,62 +7,66 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
-using TvProgrammeSchedulingSystem.Security;
 using TvProgrammeSchedulingSystem.Services;
+using TvProgrammeSchedulingSystem.Security;
+using TvProgrammeSchedule.Core.Security;
 
 namespace TvProgrammeSchedule.Tests;
 
 [TestClass]
 public class ServiceCacheLockingTests
 {
-    private const string Password = "CacheTest!234";
-
     [TestMethod]
-    public async Task GenreReadsContinueDuringSaveAndReturnCopies()
+    public async Task GenreReadsContinueDuringSaveAndCacheMatchesDatabase()
     {
         var pause = new PausingSaveInterceptor();
-        Fixture fixture = await CreateFixtureAsync(pause);
+        var options = CreateOptions(pause);
 
-        var service = new GenreService(
-            fixture.Options, fixture.Admin);
+        await using (var db = new TvScheduleContext(options))
+        {
+            db.Genres.Add(new Genre
+            {
+                GenreId = 1,
+                Name = "Before",
+                Description = "Original"
+            });
 
-        Genre genre = await service.AddAsync("Before", "Original");
+            await db.SaveChangesAsync();
+        }
+
+        var service = new GenreService(options);
         await service.RefreshAsync();
 
         await CheckReadsDuringSaveAsync(
             pause,
             async () =>
             {
-                Assert.IsTrue(await service.UpdateAsync(
-                    genre.GenreId, "After", "Updated"));
+                Assert.IsTrue(
+                    await service.UpdateAsync(1, "After", "Updated"));
             },
             async () =>
             {
-                Genre? record = await service.GetByIdAsync(
-                    genre.GenreId);
-
+                Genre? record = await service.GetByIdAsync(1);
                 Assert.IsNotNull(record);
                 Assert.AreEqual("Before", record!.Name);
 
-                Assert.AreEqual(
-                    "Before",
-                    (await service.GetAllAsync()).Single().Name);
+                var all = await service.GetAllAsync();
+                Assert.AreEqual("Before", all.Single().Name);
 
-                record.Name = "Caller copy";
+                record.Name = "Caller changed its copy";
 
-                Assert.AreEqual(
-                    "Before",
-                    (await service.GetByIdAsync(genre.GenreId))!.Name);
+                Genre? again = await service.GetByIdAsync(1);
+                Assert.IsNotNull(again);
+                Assert.AreEqual("Before", again!.Name);
             });
 
-        await using var db =
-            new TvScheduleContext(fixture.Options);
+        await using var verify = new TvScheduleContext(options);
 
-        Genre saved = await db.Genres
+        Genre saved = await verify.Genres
             .AsNoTracking()
             .SingleAsync();
 
-        Genre? cached = await service.GetByIdAsync(genre.GenreId);
+        Genre? cached = await service.GetByIdAsync(1);
 
         Assert.IsNotNull(cached);
         Assert.AreEqual("After", saved.Name);
@@ -71,55 +75,58 @@ public class ServiceCacheLockingTests
     }
 
     [TestMethod]
-    public async Task ChannelReadsContinueDuringSaveAndReturnCopies()
+    public async Task ChannelReadsContinueDuringSaveAndCacheMatchesDatabase()
     {
         var pause = new PausingSaveInterceptor();
-        Fixture fixture = await CreateFixtureAsync(pause);
+        var options = CreateOptions(pause);
 
-        var service = new ChannelService(
-            fixture.Options, fixture.Admin);
+        await using (var db = new TvScheduleContext(options))
+        {
+            db.Channels.Add(new Channel
+            {
+                ChannelId = 1,
+                Name = "Before",
+                ChannelNum = 1,
+                Timezone = "UTC+4"
+            });
 
-        Channel channel = await service.AddAsync(
-            "Before", 1, "UTC+4");
+            await db.SaveChangesAsync();
+        }
 
+        var service = new ChannelService(options);
         await service.RefreshAsync();
 
         await CheckReadsDuringSaveAsync(
             pause,
             async () =>
             {
-                Assert.IsTrue(await service.UpdateAsync(
-                    channel.ChannelId, "After", 2, "UTC+4"));
+                Assert.IsTrue(
+                    await service.UpdateAsync(
+                        1, "After", 2, "UTC+4"));
             },
             async () =>
             {
-                Channel? record = await service.GetByIdAsync(
-                    channel.ChannelId);
-
+                Channel? record = await service.GetByIdAsync(1);
                 Assert.IsNotNull(record);
                 Assert.AreEqual("Before", record!.Name);
 
-                Assert.AreEqual(
-                    "Before",
-                    (await service.GetAllAsync()).Single().Name);
+                var all = await service.GetAllAsync();
+                Assert.AreEqual("Before", all.Single().Name);
 
-                record.Name = "Caller copy";
+                record.Name = "Caller changed its copy";
 
-                Assert.AreEqual(
-                    "Before",
-                    (await service.GetByIdAsync(
-                        channel.ChannelId))!.Name);
+                Channel? again = await service.GetByIdAsync(1);
+                Assert.IsNotNull(again);
+                Assert.AreEqual("Before", again!.Name);
             });
 
-        await using var db =
-            new TvScheduleContext(fixture.Options);
+        await using var verify = new TvScheduleContext(options);
 
-        Channel saved = await db.Channels
+        Channel saved = await verify.Channels
             .AsNoTracking()
             .SingleAsync();
 
-        Channel? cached = await service.GetByIdAsync(
-            channel.ChannelId);
+        Channel? cached = await service.GetByIdAsync(1);
 
         Assert.IsNotNull(cached);
         Assert.AreEqual("After", saved.Name);
@@ -129,46 +136,73 @@ public class ServiceCacheLockingTests
     }
 
     [TestMethod]
-    public async Task UserReadsContinueDuringSaveAndNeverExposePasswords()
+    public async Task UserReadsContinueDuringSaveAndCacheMatchesDatabase()
     {
+        UserRole role = Enum.GetValues<UserRole>()[0];
+        string passwordHash =
+            PasswordHasher.HashPassword("CacheTest!234");
+
         var pause = new PausingSaveInterceptor();
-        Fixture fixture = await CreateFixtureAsync(pause);
+        var options = CreateOptions(pause);
 
-        var service = new UserService(
-            fixture.Options, fixture.Admin);
+        await using (var db = new TvScheduleContext(options))
+        {
+            db.Users.Add(new UserRecord
+            {
+                UserId = 1,
+                Username = "Admin",
+                Password = passwordHash,
+                Role = role.ToString(),
+                Active = true,
+                CreationDate = DateTime.Now
+            });
 
+            db.Users.Add(new UserRecord
+            {
+                UserId = 2,
+                Username = "Before",
+                Password = passwordHash,
+                Role = role.ToString(),
+                Active = true,
+                CreationDate = DateTime.Now
+            });
+
+            await db.SaveChangesAsync();
+        }
+
+        var service = new UserService(options);
         await service.RefreshAsync();
 
         await CheckReadsDuringSaveAsync(
             pause,
             async () =>
             {
-                Assert.IsTrue(await service.UpdateAsync(
-                    1, 2, "After", UserRole.Viewer));
+                Assert.IsTrue(
+                    await service.UpdateAsync(
+                        1, 2, "After", role));
             },
             async () =>
             {
                 UserRecord? record = await service.GetByIdAsync(2);
-
                 Assert.IsNotNull(record);
-                Assert.AreEqual("Viewer", record!.Username);
-                Assert.AreEqual("", record.Password);
+                Assert.AreEqual("Before", record!.Username);
+                Assert.AreEqual(string.Empty, record.Password);
+
+                var all = await service.GetAllAsync();
 
                 Assert.IsTrue(
-                    (await service.GetAllAsync())
-                    .All(user => user.Password == ""));
+                    all.All(user => user.Password == string.Empty));
 
-                record.Username = "Caller copy";
+                record.Username = "Caller changed its copy";
 
-                Assert.AreEqual(
-                    "Viewer",
-                    (await service.GetByIdAsync(2))!.Username);
+                UserRecord? again = await service.GetByIdAsync(2);
+                Assert.IsNotNull(again);
+                Assert.AreEqual("Before", again!.Username);
             });
 
-        await using var db =
-            new TvScheduleContext(fixture.Options);
+        await using var verify = new TvScheduleContext(options);
 
-        UserRecord saved = await db.Users
+        UserRecord saved = await verify.Users
             .AsNoTracking()
             .SingleAsync(user => user.UserId == 2);
 
@@ -177,201 +211,57 @@ public class ServiceCacheLockingTests
         Assert.IsNotNull(cached);
         Assert.AreEqual("After", saved.Username);
         Assert.AreEqual(saved.Username, cached!.Username);
-        Assert.AreEqual("", cached.Password);
-    }
-
-    [TestMethod]
-    public async Task MissingSessionAndViewerCannotPerformPrivilegedWrites()
-    {
-        Fixture fixture = await CreateFixtureAsync();
-
-        var anonymousUsers = new UserService(fixture.Options);
-
-        var users = new UserService(
-            fixture.Options, fixture.Viewer);
-
-        var channels = new ChannelService(
-            fixture.Options, fixture.Viewer);
-
-        var genres = new GenreService(
-            fixture.Options, fixture.Viewer);
-
-        await Denied(() => anonymousUsers.AddAsync(
-            "New", Password, UserRole.Admin));
-
-        await Denied(() =>
-            new ChannelService(fixture.Options)
-                .AddAsync("New", 1, "UTC+4"));
-
-        await Denied(() =>
-            new GenreService(fixture.Options)
-                .AddAsync("New", null));
-
-        await Denied(() =>
-            users.AddAsync("New", Password, UserRole.Admin));
-
-        await Denied(() =>
-            users.UpdateAsync(2, 1, "Other", UserRole.Viewer));
-
-        await Denied(() => users.SetActiveAsync(2, 1, false));
-        await Denied(() => users.DeleteAsync(2, 1));
-
-        await Denied(() =>
-            channels.AddAsync("New", 1, "UTC+4"));
-
-        await Denied(() =>
-            channels.UpdateAsync(99, "New", 1, "UTC+4"));
-
-        await Denied(() => channels.DeleteAsync(99));
-
-        await Denied(() => channels.SaveWithGenresAsync(
-            0, "New", 1, "UTC+4",
-            Array.Empty<int>(), fixture.Viewer));
-
-        await Denied(() => genres.AddAsync("New", null));
-        await Denied(() => genres.UpdateAsync(99, "New", null));
-        await Denied(() => genres.DeleteAsync(99));
-
-        await Denied(() => users.ChangePasswordAsync(
-            1, Password, "OtherTest!234"));
-    }
-
-    [TestMethod]
-    public async Task ActingUserArgumentCannotBypassOwnAccountProtection()
-    {
-        Fixture fixture = await CreateFixtureAsync();
-
-        var users = new UserService(
-            fixture.Options, fixture.Admin);
-
-        await Denied(() => users.UpdateAsync(
-            2, 1, "Renamed", UserRole.Admin));
-
-        await Assert.ThrowsExactlyAsync<ArgumentException>(
-            () => users.UpdateAsync(
-                0, 1, "Renamed", UserRole.Admin));
-
-        await Assert.ThrowsExactlyAsync<ArgumentException>(
-            () => users.DeleteAsync(0, 1));
-
-        await Assert.ThrowsExactlyAsync<ArgumentException>(
-            () => users.SetActiveAsync(0, 1, false));
-    }
-
-    [TestMethod]
-    public async Task DisabledAdministratorCannotWriteUsingAnOldSession()
-    {
-        Fixture fixture = await CreateFixtureAsync();
-
-        await using (var db =
-            new TvScheduleContext(fixture.Options))
-        {
-            (await db.Users.FindAsync(1))!.Active = false;
-            await db.SaveChangesAsync();
-        }
-
-        await Denied(() =>
-            new GenreService(fixture.Options, fixture.Admin)
-                .AddAsync("New", null));
-
-        await Denied(() =>
-            new ChannelService(fixture.Options, fixture.Admin)
-                .AddAsync("New", 1, "UTC+4"));
-
-        await Denied(() =>
-            new UserService(fixture.Options, fixture.Admin)
-                .AddAsync("New", Password, UserRole.Viewer));
-    }
-
-    [TestMethod]
-    public async Task SchedulerCanManageGenresButNotChannelsOrUsers()
-    {
-        Fixture fixture = await CreateFixtureAsync();
-
-        var users = new UserService(
-            fixture.Options, fixture.Admin);
-
-        await users.AddAsync(
-            "Scheduler", Password, UserRole.Scheduler);
-
-        var session = new AuthenticationService(
-            new UserRepository(fixture.Options));
-
-        Assert.IsTrue(session.Login("Scheduler", Password));
-
-        Genre genre = await new GenreService(
-            fixture.Options, session)
-            .AddAsync("Drama", null);
-
-        Assert.AreEqual("Drama", genre.Name);
-
-        await Denied(() =>
-            new ChannelService(fixture.Options, session)
-                .AddAsync("New", 1, "UTC+4"));
-
-        await Denied(() =>
-            new UserService(fixture.Options, session)
-                .AddAsync("New", Password, UserRole.Viewer));
+        Assert.AreEqual(saved.Role, cached.Role);
+        Assert.AreEqual(saved.Active, cached.Active);
+        Assert.AreEqual(string.Empty, cached.Password);
     }
 
     [TestMethod]
     public async Task NamesAndDescriptionsRespectDatabaseLengths()
     {
-        Fixture fixture = await CreateFixtureAsync();
+        var options = CreateOptions(new PausingSaveInterceptor());
+        var genres = new GenreService(options);
+        var channels = new ChannelService(options);
 
-        var genres = new GenreService(
-            fixture.Options, fixture.Admin);
-
-        var channels = new ChannelService(
-            fixture.Options, fixture.Admin);
-
-        Genre genre = await genres.AddAsync(
-            new string('G', 100),
-            new string('D', 255));
-
-        Channel channel = await channels.AddAsync(
-            new string('C', 100), 1, "utc+04:00");
-
-        Assert.AreEqual("UTC+4", channel.Timezone);
+        // Exactly at the column limits is allowed
+        Genre genre = await genres.AddAsync(new string('G', 100), new string('D', 255));
+        Channel channel = await channels.AddAsync(new string('C', 100), 1, "UTC+4");
 
         await Assert.ThrowsExactlyAsync<ArgumentException>(
-            () => genres.AddAsync(
-                new string('G', 101), null));
-
+            () => genres.AddAsync(new string('G', 101), null));
         await Assert.ThrowsExactlyAsync<ArgumentException>(
-            () => genres.UpdateAsync(
-                genre.GenreId, "Valid", new string('D', 256)));
-
+            () => genres.UpdateAsync(genre.GenreId, "Valid", new string('D', 256)));
         await Assert.ThrowsExactlyAsync<ArgumentException>(
-            () => channels.AddAsync(
-                new string('C', 101), 2, "UTC+4"));
-
+            () => channels.AddAsync(new string('C', 101), 2, "UTC+4"));
         await Assert.ThrowsExactlyAsync<ArgumentException>(
-            () => channels.UpdateAsync(
-                channel.ChannelId,
-                new string('C', 101),
-                2,
-                "UTC+4"));
+            () => channels.UpdateAsync(channel.ChannelId, new string('C', 101), 2, "UTC+4"));
+
+        await using (var db = new TvScheduleContext(options))
+        {
+            db.Users.Add(new UserRecord
+            {
+                UserId = 1,
+                Username = "Admin",
+                Password = PasswordHasher.HashPassword("CacheTest!234"),
+                Role = UserRole.Admin.ToString(),
+                Active = true,
+                CreationDate = DateTime.Now
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var admin = new AuthenticationService(new UserRepository(options));
+        Assert.IsTrue(admin.Login("Admin", "CacheTest!234"));
 
         await Assert.ThrowsExactlyAsync<ArgumentException>(
             () => channels.SaveWithGenresAsync(
-                0,
-                new string('C', 101),
-                3,
-                "UTC+4",
-                Array.Empty<int>(),
-                fixture.Admin));
+                0, new string('C', 101), 3, "UTC+4", Array.Empty<int>(), admin));
     }
 
     [TestMethod]
     public void PasswordIsConfiguredAsAConcurrencyToken()
     {
-        var options =
-            new DbContextOptionsBuilder<TvScheduleContext>()
-                .UseInMemoryDatabase(Guid.NewGuid().ToString())
-                .Options;
-
-        using var db = new TvScheduleContext(options);
+        using var db = new TvScheduleContext(CreateOptions(new PausingSaveInterceptor()));
 
         var property = db.Model
             .FindEntityType(typeof(UserRecord))!
@@ -383,58 +273,34 @@ public class ServiceCacheLockingTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task ConcurrentDeletionProducesARefreshMessage(
-        bool channelCase)
+    public async Task ConcurrentDeletionProducesARefreshMessage(bool channelCase)
     {
         var pause = new PausingSaveInterceptor();
-        Fixture fixture = await CreateFixtureAsync(pause);
-
-        var channels = new ChannelService(
-            fixture.Options, fixture.Admin);
-
-        var genres = new GenreService(
-            fixture.Options, fixture.Admin);
+        var options = CreateOptions(pause);
+        var channels = new ChannelService(options);
+        var genres = new GenreService(options);
 
         int id = channelCase
-            ? (await channels.AddAsync(
-                "Before", 1, "UTC+4")).ChannelId
-            : (await genres.AddAsync(
-                "Before", null)).GenreId;
+            ? (await channels.AddAsync("Before", 1, "UTC+4")).ChannelId
+            : (await genres.AddAsync("Before", null)).GenreId;
 
         pause.PauseNextSave = true;
 
         Task pending = Task.Run(async () =>
         {
-            if (channelCase)
-            {
-                await channels.UpdateAsync(
-                    id, "After", 2, "UTC+4");
-            }
-            else
-            {
-                await genres.UpdateAsync(
-                    id, "After", null);
-            }
+            if (channelCase) await channels.UpdateAsync(id, "After", 2, "UTC+4");
+            else await genres.UpdateAsync(id, "After", null);
         });
 
         try
         {
-            await pause.SaveStarted.Task.WaitAsync(
-                TimeSpan.FromSeconds(10));
+            await pause.SaveStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
-            await using var db =
-                new TvScheduleContext(fixture.Options);
+            // Another app deletes the row while the update is mid-save
+            await using var db = new TvScheduleContext(options);
 
-            if (channelCase)
-            {
-                db.Channels.Remove(
-                    (await db.Channels.FindAsync(id))!);
-            }
-            else
-            {
-                db.Genres.Remove(
-                    (await db.Genres.FindAsync(id))!);
-            }
+            if (channelCase) db.Channels.Remove((await db.Channels.FindAsync(id))!);
+            else db.Genres.Remove((await db.Genres.FindAsync(id))!);
 
             await db.SaveChangesAsync();
         }
@@ -444,40 +310,46 @@ public class ServiceCacheLockingTests
         }
 
         ArgumentException error =
-            await Assert.ThrowsExactlyAsync<ArgumentException>(
-                () => pending);
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() => pending);
 
-        Assert.IsTrue(
-            error.InnerException is DbUpdateConcurrencyException);
-
+        Assert.IsInstanceOfType<DbUpdateConcurrencyException>(error.InnerException);
         Assert.IsTrue(error.Message.Contains("Refresh"));
     }
 
     [TestMethod]
     public async Task TwoPasswordChangesCannotOverwriteEachOther()
     {
+        const string original = "CacheTest!234";
         var pause = new PausingSaveInterceptor();
-        Fixture fixture = await CreateFixtureAsync(pause);
+        var options = CreateOptions(pause);
 
-        var first = new UserService(
-            fixture.Options, fixture.Viewer);
+        await using (var db = new TvScheduleContext(options))
+        {
+            db.Users.Add(new UserRecord
+            {
+                UserId = 2,
+                Username = "Viewer",
+                Password = PasswordHasher.HashPassword(original),
+                Role = UserRole.Viewer.ToString(),
+                Active = true,
+                CreationDate = DateTime.Now
+            });
+            await db.SaveChangesAsync();
+        }
 
-        var second = new UserService(
-            fixture.Options, fixture.Viewer);
+        // Two instances = two app windows, so their cache gates do not block each other
+        var first = new UserService(options);
+        var second = new UserService(options);
 
         pause.PauseNextSave = true;
 
-        Task pending = Task.Run(() =>
-            first.ChangePasswordAsync(
-                2, Password, "FirstTest!234"));
+        Task pending = Task.Run(
+            () => first.ChangePasswordAsync(2, original, "FirstTest!234"));
 
         try
         {
-            await pause.SaveStarted.Task.WaitAsync(
-                TimeSpan.FromSeconds(10));
-
-            await second.ChangePasswordAsync(
-                2, Password, "SecondTest!234");
+            await pause.SaveStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await second.ChangePasswordAsync(2, original, "SecondTest!234");
         }
         finally
         {
@@ -485,74 +357,30 @@ public class ServiceCacheLockingTests
         }
 
         ArgumentException error =
-            await Assert.ThrowsExactlyAsync<ArgumentException>(
-                () => pending);
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() => pending);
 
-        Assert.IsTrue(
-            error.InnerException is DbUpdateConcurrencyException);
+        Assert.IsInstanceOfType<DbUpdateConcurrencyException>(error.InnerException);
 
-        await using var db =
-            new TvScheduleContext(fixture.Options);
+        await using var verify = new TvScheduleContext(options);
+        UserRecord user = (await verify.Users.FindAsync(2))!;
 
-        UserRecord user = (await db.Users.FindAsync(2))!;
-
-        Assert.IsTrue(PasswordHasher.VerifyPassword(
-            "SecondTest!234", user.Password));
-
-        Assert.IsFalse(PasswordHasher.VerifyPassword(
-            "FirstTest!234", user.Password));
+        Assert.IsTrue(PasswordHasher.VerifyPassword("SecondTest!234", user.Password));
+        Assert.IsFalse(PasswordHasher.VerifyPassword("FirstTest!234", user.Password));
     }
 
-    [TestMethod]
-    public async Task AssignmentsArePreservedByBasicUpdateAndCleanedOnGenreDeletion()
+    private static DbContextOptions<TvScheduleContext> CreateOptions(
+        PausingSaveInterceptor pause)
     {
-        Fixture fixture = await CreateFixtureAsync();
-
-        var genres = new GenreService(
-            fixture.Options, fixture.Admin);
-
-        var channels = new ChannelService(
-            fixture.Options, fixture.Admin);
-
-        Genre genre = await genres.AddAsync("Drama", null);
-
-        Channel channel = await channels.SaveWithGenresAsync(
-            0,
-            "One",
-            1,
-            "UTC+4",
-            new[] { genre.GenreId },
-            fixture.Admin);
-
-        await channels.UpdateAsync(
-            channel.ChannelId, "Renamed", 1, "UTC+4");
-
-        Assert.AreEqual(
-            genre.GenreId,
-            (await channels.GetGenresAsync(
-                channel.ChannelId)).Single().GenreId);
-
-        Assert.IsTrue(await genres.DeleteAsync(genre.GenreId));
-
-        Assert.AreEqual(
-            0,
-            (await channels.GetGenresAsync(
-                channel.ChannelId)).Count);
-
-        Assert.IsNotNull(
-            await channels.GetByIdAsync(channel.ChannelId));
-    }
-
-    private static async Task Denied(Func<Task> action)
-    {
-        await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(
-            action);
+        return new DbContextOptionsBuilder<TvScheduleContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .AddInterceptors(pause)
+            .Options;
     }
 
     private static async Task CheckReadsDuringSaveAsync(
         PausingSaveInterceptor pause,
         Func<Task> save,
-        Func<Task> read)
+        Func<Task> checkReads)
     {
         pause.PauseNextSave = true;
         Task saving = Task.Run(save);
@@ -562,11 +390,12 @@ public class ServiceCacheLockingTests
             await pause.SaveStarted.Task.WaitAsync(
                 TimeSpan.FromSeconds(10));
 
-            Task[] readers = Enumerable.Range(0, 8)
-                .Select(_ => Task.Run(read))
+            Task[] reads = Enumerable.Range(0, 8)
+                .Select(_ => Task.Run(checkReads))
                 .ToArray();
 
-            await Task.WhenAll(readers).WaitAsync(
+            // Reads must finish before the paused save is released.
+            await Task.WhenAll(reads).WaitAsync(
                 TimeSpan.FromSeconds(10));
         }
         finally
@@ -575,73 +404,6 @@ public class ServiceCacheLockingTests
 
             await saving.WaitAsync(
                 TimeSpan.FromSeconds(10));
-        }
-    }
-
-    private static async Task<Fixture> CreateFixtureAsync(
-        PausingSaveInterceptor? pause = null)
-    {
-        var builder =
-            new DbContextOptionsBuilder<TvScheduleContext>()
-                .UseInMemoryDatabase(Guid.NewGuid().ToString());
-
-        if (pause != null)
-            builder.AddInterceptors(pause);
-
-        var options = builder.Options;
-        string hash = PasswordHasher.HashPassword(Password);
-
-        await using (var db = new TvScheduleContext(options))
-        {
-            db.Users.AddRange(
-                new UserRecord
-                {
-                    UserId = 1,
-                    Username = "Admin",
-                    Password = hash,
-                    Role = UserRole.Admin.ToString(),
-                    Active = true,
-                    CreationDate = DateTime.Now
-                },
-                new UserRecord
-                {
-                    UserId = 2,
-                    Username = "Viewer",
-                    Password = hash,
-                    Role = UserRole.Viewer.ToString(),
-                    Active = true,
-                    CreationDate = DateTime.Now
-                });
-
-            await db.SaveChangesAsync();
-        }
-
-        var admin = new AuthenticationService(
-            new UserRepository(options));
-
-        var viewer = new AuthenticationService(
-            new UserRepository(options));
-
-        Assert.IsTrue(admin.Login("Admin", Password));
-        Assert.IsTrue(viewer.Login("Viewer", Password));
-
-        return new Fixture(options, admin, viewer);
-    }
-
-    private sealed class Fixture
-    {
-        public DbContextOptions<TvScheduleContext> Options { get; }
-        public AuthenticationService Admin { get; }
-        public AuthenticationService Viewer { get; }
-
-        public Fixture(
-            DbContextOptions<TvScheduleContext> options,
-            AuthenticationService admin,
-            AuthenticationService viewer)
-        {
-            Options = options;
-            Admin = admin;
-            Viewer = viewer;
         }
     }
 

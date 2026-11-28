@@ -5,12 +5,12 @@ namespace TvProgrammeSchedulingSystem.Data;
 
 public class TvScheduleContext : DbContext
 {
-    public TvScheduleContext(
-        DbContextOptions<TvScheduleContext> options)
+    public TvScheduleContext(DbContextOptions<TvScheduleContext> options)
         : base(options)
     {
     }
 
+    public DbSet<seedHistory> seedHistoryRecords => Set<seedHistory>();
     public DbSet<ChannelGenre> ChannelGenres => Set<ChannelGenre>();
     public DbSet<Genre> Genres => Set<Genre>();
     public DbSet<Channel> Channels => Set<Channel>();
@@ -21,212 +21,149 @@ public class TvScheduleContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<seedHistory>(entity =>
+        {
+            entity.ToTable("seed_history", "dbo");
+            entity.HasKey(history => history.datasetVersion);
+            entity.Property(history => history.datasetVersion).HasColumnName("dataset_version")
+                .HasMaxLength(64).IsUnicode().UseCollation("Latin1_General_100_BIN2").ValueGeneratedNever();
+            entity.Property(history => history.manifestHash).HasColumnName("manifest_hash")
+                .HasMaxLength(64).IsUnicode(false).IsRequired();
+            entity.Property(history => history.completedAtUtc).HasColumnName("completed_at_utc").HasColumnType("datetime2(7)");
+            entity.Property(history => history.movieCount).HasColumnName("movie_count");
+            entity.Property(history => history.seriesCount).HasColumnName("series_count");
+            entity.Property(history => history.episodeCount).HasColumnName("episode_count");
+            entity.Property(history => history.addedMovies).HasColumnName("added_movies");
+            entity.Property(history => history.addedSeries).HasColumnName("added_series");
+            entity.Property(history => history.addedEpisodes).HasColumnName("added_episodes");
+        });
+
         modelBuilder.Entity<ChannelGenre>(entity =>
         {
             entity.ToTable("channel_genres", "dbo");
-
-            entity.HasKey(link => new
-            {
-                link.ChannelId,
-                link.GenreId
-            });
-
-            entity.Property(link => link.ChannelId)
-                .HasColumnName("channel_id");
-
-            entity.Property(link => link.GenreId)
-                .HasColumnName("genre_id");
-
-            entity.HasOne(link => link.Channel)
-                .WithMany()
-                .HasForeignKey(link => link.ChannelId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            entity.HasOne(link => link.Genre)
-                .WithMany()
-                .HasForeignKey(link => link.GenreId)
-                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasKey(link => new { link.ChannelId, link.GenreId });
+            entity.Property(link => link.ChannelId).HasColumnName("channel_id");
+            entity.Property(link => link.GenreId).HasColumnName("genre_id");
+            // Removing a catalogue record removes its assignments, never the other catalogue.
+            entity.HasOne(link => link.Channel).WithMany()
+                .HasForeignKey(link => link.ChannelId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(link => link.Genre).WithMany()
+                .HasForeignKey(link => link.GenreId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Genre>(entity =>
         {
             entity.ToTable("genres", "dbo");
-            entity.HasKey(genre => genre.GenreId);
+            entity.HasKey(g => g.GenreId);
 
-            entity.Property(genre => genre.GenreId)
-                .HasColumnName("genre_id");
-
-            entity.Property(genre => genre.Name)
-                .HasColumnName("name")
-                .HasMaxLength(100)
-                .IsRequired();
-
-            entity.Property(genre => genre.Description)
-                .HasColumnName("description")
-                .HasMaxLength(255);
+            entity.Property(g => g.GenreId).HasColumnName("genre_id");
+            entity.Property(g => g.Name).HasColumnName("name").HasMaxLength(100).IsUnicode(false).IsRequired();
+            entity.Property(g => g.Description).HasColumnName("description").HasMaxLength(255).IsUnicode(false);
         });
 
         modelBuilder.Entity<Channel>(entity =>
         {
             entity.ToTable("channels", "dbo");
-            entity.HasKey(channel => channel.ChannelId);
+            entity.HasKey(c => c.ChannelId);
 
-            entity.Property(channel => channel.ChannelId)
-                .HasColumnName("channel_id");
-
-            entity.Property(channel => channel.Name)
-                .HasColumnName("name")
-                .HasMaxLength(100)
-                .IsRequired();
-
-            entity.Property(channel => channel.ChannelNum)
-                .HasColumnName("channel_num");
-
-            entity.Property(channel => channel.Timezone)
-                .HasColumnName("timezone")
-                .HasMaxLength(50)
-                .IsRequired();
+            entity.Property(c => c.ChannelId).HasColumnName("channel_id");
+            entity.Property(c => c.Name).HasColumnName("name").HasMaxLength(100).IsUnicode(false).IsRequired();
+            entity.Property(c => c.ChannelNum).HasColumnName("channel_num");
+            entity.Property(c => c.Timezone).HasColumnName("timezone").HasMaxLength(50).IsUnicode(false).IsRequired();
         });
 
         modelBuilder.Entity<Series>(entity =>
         {
             entity.ToTable("series", "dbo");
-            entity.HasKey(series => series.SeriesId);
+            entity.HasKey(s => s.SeriesId);
 
-            entity.Property(series => series.SeriesId)
-                .HasColumnName("series_id");
-
-            entity.Property(series => series.SeriesName)
-                .HasColumnName("series_name")
-                .IsRequired();
-
-            entity.Property(series => series.Description)
-                .HasColumnName("description");
-
-            entity.Property(series => series.StartDate)
-                .HasColumnName("start_date");
-
-            entity.Property(series => series.EndDate)
-                .HasColumnName("end_date");
+            entity.Property(s => s.SeriesId).HasColumnName("series_id");
+            entity.Property(s => s.SeriesName).HasColumnName("series_name").HasMaxLength(150).IsUnicode().IsRequired();
+            entity.Property(s => s.Description).HasColumnName("description").HasMaxLength(500).IsUnicode();
+            entity.Property(s => s.StartDate).HasColumnName("start_date").HasColumnType("date");
+            entity.Property(s => s.EndDate).HasColumnName("end_date").HasColumnType("date");
+            entity.Property(s => s.ExternalSource).HasColumnName("external_source").HasMaxLength(20).IsUnicode(false);
+            entity.Property(s => s.ExternalId).HasColumnName("external_id");
+            entity.Property(s => s.OriginalFirstAirDate).HasColumnName("original_first_air_date").HasColumnType("date");
+            entity.Property(s => s.AudienceRating).HasColumnName("audience_rating").HasPrecision(4, 2);
+            entity.Property(s => s.VoteCount).HasColumnName("vote_count");
         });
 
         modelBuilder.Entity<Programme>(entity =>
         {
             entity.ToTable("programs", "dbo");
-            entity.HasKey(programme => programme.ProgrammeId);
+            entity.HasKey(p => p.ProgrammeId);
 
-            entity.Property(programme => programme.ProgrammeId)
-                .HasColumnName("program_id");
+            entity.Property(p => p.ProgrammeId).HasColumnName("program_id");
+            entity.Property(p => p.Title).HasColumnName("title").HasMaxLength(150).IsUnicode().IsRequired();
+            entity.Property(p => p.Description).HasColumnName("description").HasMaxLength(500).IsUnicode();
+            entity.Property(p => p.AudienceRating).HasColumnName("audience_rating").HasPrecision(4, 2);
+            entity.Property(p => p.VoteCount).HasColumnName("vote_count");
+            entity.Property(p => p.GenreId).HasColumnName("genre_id");
+            entity.Property(p => p.SeriesId).HasColumnName("series_id");
+            entity.Property(p => p.EpisodeNumber).HasColumnName("episode_number");
+            entity.Property(p => p.SeasonNumber).HasColumnName("season_number");
+            entity.Property(p => p.DurationMinutes).HasColumnName("duration_minutes");
+            entity.Property(p => p.ExternalSource).HasColumnName("external_source").HasMaxLength(20).IsUnicode(false);
+            entity.Property(p => p.ExternalId).HasColumnName("external_id");
+            entity.Property(p => p.OriginalReleaseDate).HasColumnName("original_release_date").HasColumnType("date");
 
-            entity.Property(programme => programme.Title)
-                .HasColumnName("title")
-                .IsRequired();
-
-            entity.Property(programme => programme.Description)
-                .HasColumnName("description");
-
-            entity.Property(programme => programme.AgeRating)
-                .HasColumnName("age_rating");
-
-            entity.Property(programme => programme.GenreId)
-                .HasColumnName("genre_id");
-
-            entity.Property(programme => programme.SeriesId)
-                .HasColumnName("series_id");
-
-            entity.Property(programme => programme.EpisodeNumber)
-                .HasColumnName("episode_number");
-
-            entity.Property(programme => programme.SeasonNumber)
-                .HasColumnName("season_number");
-
-            entity.Property(programme => programme.DurationMinutes)
-                .HasColumnName("duration_minutes");
-
-            entity.HasOne(programme => programme.Genre)
-                .WithMany(genre => genre.Programmes)
-                .HasForeignKey(programme => programme.GenreId)
+            // Many programmes belong to one genre. Restrict mirrors the SQL foreign key.
+            entity.HasOne(p => p.Genre)
+                .WithMany(g => g.Programmes)
+                .HasForeignKey(p => p.GenreId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            entity.HasOne(programme => programme.Series)
-                .WithMany(series => series.Programmes)
-                .HasForeignKey(programme => programme.SeriesId)
+            // A programme may belong to one series (series_id can be NULL)
+            entity.HasOne(p => p.Series)
+                .WithMany(s => s.Programmes)
+                .HasForeignKey(p => p.SeriesId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<UserRecord>(entity =>
         {
             entity.ToTable("users", "dbo");
-            entity.HasKey(user => user.UserId);
+            entity.HasKey(u => u.UserId);
 
-            entity.Property(user => user.UserId)
-                .HasColumnName("userid");
-
-            entity.Property(user => user.Username)
-                .HasColumnName("username")
-                .HasMaxLength(100)
-                .IsRequired();
-
-            entity.Property(user => user.Password)
-                .HasColumnName("password")
-                .HasMaxLength(255)
-                .IsRequired()
-                .IsConcurrencyToken();
-
-            entity.Property(user => user.Role)
-                .HasColumnName("role")
-                .HasMaxLength(50)
-                .IsRequired();
-
-            entity.Property(user => user.Active)
-                .HasColumnName("active");
-
-            entity.Property(user => user.CreationDate)
-                .HasColumnName("creation_date");
+            entity.Property(u => u.UserId).HasColumnName("userid");
+            entity.Property(u => u.Username).HasColumnName("username").HasMaxLength(100).IsUnicode(false).IsRequired();
+            // Concurrency token: a save fails if another app changed the password after it was read.
+            entity.Property(u => u.Password).HasColumnName("password").HasMaxLength(255).IsUnicode(false).IsRequired().IsConcurrencyToken();
+            entity.Property(u => u.Role).HasColumnName("role").HasMaxLength(50).IsUnicode(false).IsRequired();
+            entity.Property(u => u.Active).HasColumnName("active");
+            entity.Property(u => u.CreationDate).HasColumnName("creation_date");
         });
 
         modelBuilder.Entity<Schedule>(entity =>
         {
             entity.ToTable("schedule", "dbo");
-            entity.HasKey(schedule => schedule.ScheduleId);
+            entity.HasKey(s => s.ScheduleId);
 
-            entity.Property(schedule => schedule.ScheduleId)
-                .HasColumnName("schedule_id");
+            entity.Property(s => s.ScheduleId).HasColumnName("schedule_id");
+            entity.Property(s => s.ChannelId).HasColumnName("channel_id");
+            entity.Property(s => s.ProgrammeId).HasColumnName("program_id");
+            entity.Property(s => s.BroadcastDate).HasColumnName("broadcast_date").HasColumnType("date");
+            entity.Property(s => s.StartTime).HasColumnName("start_time").HasColumnType("time");
+            entity.Property(s => s.EndTime).HasColumnName("end_time").HasColumnType("time");
+            entity.Property(s => s.CreatedBy).HasColumnName("created_by");
 
-            entity.Property(schedule => schedule.ChannelId)
-                .HasColumnName("channel_id");
-
-            entity.Property(schedule => schedule.ProgrammeId)
-                .HasColumnName("program_id");
-
-            entity.Property(schedule => schedule.BroadcastDate)
-                .HasColumnName("broadcast_date")
-                .HasColumnType("date");
-
-            entity.Property(schedule => schedule.StartTime)
-                .HasColumnName("start_time")
-                .HasColumnType("time");
-
-            entity.Property(schedule => schedule.EndTime)
-                .HasColumnName("end_time")
-                .HasColumnType("time");
-
-            entity.Property(schedule => schedule.CreatedBy)
-                .HasColumnName("created_by");
-
-            entity.HasOne(schedule => schedule.Channel)
+            // Many schedule slots belong to one channel
+            entity.HasOne(s => s.Channel)
                 .WithMany()
-                .HasForeignKey(schedule => schedule.ChannelId)
+                .HasForeignKey(s => s.ChannelId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            entity.HasOne(schedule => schedule.Programme)
+            // Many schedule slots can show the same programme
+            entity.HasOne(s => s.Programme)
                 .WithMany()
-                .HasForeignKey(schedule => schedule.ProgrammeId)
+                .HasForeignKey(s => s.ProgrammeId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            entity.HasOne(schedule => schedule.Creator)
+            // Many schedule slots can be created by the same user
+            entity.HasOne(s => s.Creator)
                 .WithMany()
-                .HasForeignKey(schedule => schedule.CreatedBy)
+                .HasForeignKey(s => s.CreatedBy)
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }
