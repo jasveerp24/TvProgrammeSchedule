@@ -33,7 +33,6 @@ namespace TvProgrammeSchedule.Tests
                 Programme changes = new Programme
                 {
                     Title = "Test Show 2",
-                    AgeRating = "15",
                     GenreId = genre.GenreId,
                     DurationMinutes = 60
                 };
@@ -52,7 +51,7 @@ namespace TvProgrammeSchedule.Tests
                 Assert.IsTrue(updated);
                 Assert.IsNotNull(stored);
                 Assert.AreEqual("Test Show 2", stored.Title);
-                Assert.AreEqual("15", stored.AgeRating);
+                Assert.AreEqual(60, stored.DurationMinutes);
             }
         }
 

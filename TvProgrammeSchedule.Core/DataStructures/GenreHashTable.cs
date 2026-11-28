@@ -3,7 +3,7 @@ using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedulingSystem.DataStructures
 {
-    public class GenreHashTable
+    public class GenreHashTable : IIdTable<Genre>
     {
         private readonly IntHashTable<Genre> table;
 
@@ -28,6 +28,15 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             Genre? genre = table.FindById(genreId);
 
             return genre == null ? null : Copy(genre);
+        }
+
+        // Used by SnapshotCache: replace if the ID exists, otherwise add
+        public void Put(Genre genre)
+        {
+            if (!Update(genre))
+            {
+                Insert(genre);
+            }
         }
 
         public bool Update(Genre changes)

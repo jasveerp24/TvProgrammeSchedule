@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedule.Core.DataStructures
@@ -162,12 +162,16 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 ProgrammeId = programme.ProgrammeId,
                 Title = programme.Title,
                 Description = programme.Description,
-                AgeRating = programme.AgeRating,
+                AudienceRating = programme.AudienceRating,
+                VoteCount = programme.VoteCount,
                 GenreId = programme.GenreId,
                 SeriesId = programme.SeriesId,
                 EpisodeNumber = programme.EpisodeNumber,
                 SeasonNumber = programme.SeasonNumber,
-                DurationMinutes = programme.DurationMinutes
+                DurationMinutes = programme.DurationMinutes,
+                ExternalSource = programme.ExternalSource,
+                ExternalId = programme.ExternalId,
+                OriginalReleaseDate = programme.OriginalReleaseDate
             };
 
             // Copy related display data without copying inverse navigation collections.
@@ -191,7 +195,12 @@ namespace TvProgrammeSchedule.Core.DataStructures
                     SeriesName = series.SeriesName,
                     Description = series.Description,
                     StartDate = series.StartDate,
-                    EndDate = series.EndDate
+                    EndDate = series.EndDate,
+                    ExternalSource = series.ExternalSource,
+                    ExternalId = series.ExternalId,
+                    OriginalFirstAirDate = series.OriginalFirstAirDate,
+                    AudienceRating = series.AudienceRating,
+                    VoteCount = series.VoteCount
                 };
             }
 

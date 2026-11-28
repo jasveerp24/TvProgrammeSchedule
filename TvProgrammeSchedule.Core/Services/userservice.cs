@@ -1,9 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedule.Core.DataStructures;
 using TvProgrammeSchedule.Core.Security;
@@ -16,64 +10,31 @@ namespace TvProgrammeSchedulingSystem.Services;
 
 public class UserService
 {
-    private readonly SemaphoreSlim cacheGate = new(1, 1);
-    private readonly WriteLock cacheLock = new WriteLock();
-
-    private UserHashTable? cache;
-
     private readonly DbContextOptions<TvScheduleContext> _options;
+
+    // Holds the UserHashTable and both locks (see SnapshotCache for the locking rules)
+    private readonly SnapshotCache<UserRecord> cache;
 
     public UserService(DbContextOptions<TvScheduleContext> options)
     {
         _options = options;
+
+        // Every copy has its password blanked, so hashes never enter the cache
+        cache = new SnapshotCache<UserRecord>(
+            () => new UserHashTable(),
+            LoadAllAsync,
+            user => CopyPublicUser(user)!);
     }
 
     public async Task<List<UserRecord>> GetAllAsync()
     {
-        while (true)
-        {
-            UserRecord[]? users = cacheLock.Read(CopyCachedUsers);
-
-            if (users != null)
-            {
-                // Sort detached copies after releasing the cache lock.
-                return users.OrderBy(user => user.Username).ToList();
-            }
-
-            await EnsureLoadedAsync();
-        }
+        UserRecord[] users = await cache.GetAllAsync();
+        return users.OrderBy(user => user.Username).ToList();
     }
 
-    public async Task<UserRecord?> GetByIdAsync(int id)
-    {
-        if (id <= 0)
-        {
-            return null;
-        }
+    public Task<UserRecord?> GetByIdAsync(int id) => cache.GetByIdAsync(id);
 
-        while (true)
-        {
-            bool cacheLoaded = false;
-
-            UserRecord? user = cacheLock.Read(() =>
-            {
-                if (cache == null)
-                {
-                    return null;
-                }
-
-                cacheLoaded = true;
-                return CopyPublicUser(cache.FindById(id));
-            });
-
-            if (cacheLoaded)
-            {
-                return user;
-            }
-
-            await EnsureLoadedAsync();
-        }
-    }
+    public Task RefreshAsync() => cache.RefreshAsync();
 
     public async Task<UserRecord> AddAsync(
         string username,
@@ -84,17 +45,14 @@ public class UserService
         PasswordValidator.validatePassword(password);
         ValidateRole(role);
 
-        // Slow password work runs before acquiring the service gate.
+        // Slow password work runs before entering the cache gate.
         string passwordHash = await Task.Run(
             () => PasswordHasher.HashPassword(password));
 
-        await cacheGate.WaitAsync();
-
-        try
+        return await cache.WriteAsync(async () =>
         {
             await using var db = new TvScheduleContext(_options);
 
-            AssertDatabaseOutsideCacheLock();
             bool exists = await db.Users.AnyAsync(
                 user => user.Username == username);
 
@@ -116,14 +74,9 @@ public class UserService
             db.Users.Add(user);
             await SaveUserChangesAsync(db);
 
-            UpdateCache(user);
-
+            cache.Put(user);
             return CopyPublicUser(user)!;
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
+        });
     }
 
     public async Task<bool> UpdateAsync(
@@ -135,18 +88,15 @@ public class UserService
         username = ValidateUsername(username);
         ValidateRole(role);
 
-        await cacheGate.WaitAsync();
-
-        try
+        return await cache.WriteAsync(async () =>
         {
             await using var db = new TvScheduleContext(_options);
 
-            AssertDatabaseOutsideCacheLock();
             UserRecord? user = await db.Users.FindAsync(id);
 
             if (user == null)
             {
-                RemoveCachedUser(id);
+                cache.Remove(id);
                 return false;
             }
 
@@ -169,7 +119,6 @@ public class UserService
                     "while signed in.");
             }
 
-            AssertDatabaseOutsideCacheLock();
             bool taken = await db.Users.AnyAsync(
                 other => other.UserId != id &&
                          other.Username == username);
@@ -184,14 +133,10 @@ public class UserService
             user.Role = role.ToString();
 
             await SaveUserChangesAsync(db);
-            UpdateCache(user);
+            cache.Put(user);
 
             return true;
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
+        });
     }
 
     public async Task<bool> SetActiveAsync(
@@ -205,32 +150,25 @@ public class UserService
                 "You cannot disable your own account.");
         }
 
-        await cacheGate.WaitAsync();
-
-        try
+        return await cache.WriteAsync(async () =>
         {
             await using var db = new TvScheduleContext(_options);
 
-            AssertDatabaseOutsideCacheLock();
             UserRecord? user = await db.Users.FindAsync(id);
 
             if (user == null)
             {
-                RemoveCachedUser(id);
+                cache.Remove(id);
                 return false;
             }
 
             user.Active = active;
 
             await SaveUserChangesAsync(db);
-            UpdateCache(user);
+            cache.Put(user);
 
             return true;
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
+        });
     }
 
     public async Task<bool> DeleteAsync(int actingUserId, int id)
@@ -241,22 +179,18 @@ public class UserService
                 "You cannot delete your own account while signed in.");
         }
 
-        await cacheGate.WaitAsync();
-
-        try
+        return await cache.WriteAsync(async () =>
         {
             await using var db = new TvScheduleContext(_options);
 
-            AssertDatabaseOutsideCacheLock();
             UserRecord? user = await db.Users.FindAsync(id);
 
             if (user == null)
             {
-                RemoveCachedUser(id);
+                cache.Remove(id);
                 return false;
             }
 
-            AssertDatabaseOutsideCacheLock();
             bool createdSchedules = await db.Schedules.AnyAsync(
                 schedule => schedule.CreatedBy == id);
 
@@ -270,14 +204,10 @@ public class UserService
             db.Users.Remove(user);
             await SaveUserChangesAsync(db, deleting: true);
 
-            RemoveCachedUser(id);
+            cache.Remove(id);
 
             return true;
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
+        });
     }
 
     public async Task ChangePasswordAsync(
@@ -296,7 +226,6 @@ public class UserService
         await using var db = new TvScheduleContext(_options);
 
         // Read an untracked snapshot for password verification.
-        AssertDatabaseOutsideCacheLock();
         UserRecord? original = await db.Users
             .AsNoTracking()
             .FirstOrDefaultAsync(user => user.UserId == userId);
@@ -309,7 +238,7 @@ public class UserService
 
         string expectedPassword = original.Password;
 
-        // Only strings are used by this worker; it does not use db.
+        // Slow password work runs before entering the cache gate.
         string replacementHash = await Task.Run(() =>
         {
             if (!PasswordHasher.VerifyPassword(
@@ -322,12 +251,9 @@ public class UserService
             return PasswordHasher.HashPassword(newPassword);
         });
 
-        await cacheGate.WaitAsync();
-
-        try
+        await cache.WriteAsync(async () =>
         {
             // The earlier query was untracked, so this loads fresh data.
-            AssertDatabaseOutsideCacheLock();
             UserRecord? user = await db.Users.FindAsync(userId);
 
             if (user == null || !user.Active)
@@ -336,6 +262,7 @@ public class UserService
                     "Your account could not be found.");
             }
 
+            // Stop if someone else changed the password while hashing ran
             if (!string.Equals(
                     user.Password,
                     expectedPassword,
@@ -349,24 +276,19 @@ public class UserService
             user.Password = replacementHash;
 
             await SaveUserChangesAsync(db);
-            UpdateCache(user);
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
+            cache.Put(user);
+        });
     }
 
     public async Task<int> UpgradeLegacyPasswordsAsync()
     {
         await using var db = new TvScheduleContext(_options);
 
-        AssertDatabaseOutsideCacheLock();
         UserRecord[] originalUsers = await db.Users
             .AsNoTracking()
             .ToArrayAsync();
 
-        // These are untracked snapshots, not tracked database entities.
+        // Slow hashing runs before entering the cache gate.
         string?[] preparedHashes = await Task.Run(() =>
         {
             var hashes = new string?[originalUsers.Length];
@@ -385,9 +307,7 @@ public class UserService
             return hashes;
         });
 
-        await cacheGate.WaitAsync();
-
-        try
+        return await cache.WriteAsync(async () =>
         {
             int upgradedCount = 0;
 
@@ -400,17 +320,12 @@ public class UserService
                     continue;
                 }
 
-                AssertDatabaseOutsideCacheLock();
                 UserRecord? current = await db.Users.FindAsync(
                     originalUsers[i].UserId);
 
-                if (current == null)
-                {
-                    continue;
-                }
-
-                // Skip a password changed while hashing was running.
-                if (!string.Equals(
+                // Skip a user deleted, or a password changed, while hashing ran
+                if (current == null ||
+                    !string.Equals(
                         current.Password,
                         originalUsers[i].Password,
                         StringComparison.Ordinal))
@@ -427,21 +342,16 @@ public class UserService
                 await SaveUserChangesAsync(db);
             }
 
-            // Passwords are absent from the public cache.
+            // Passwords are not in the cache, so it needs no update.
             return upgradedCount;
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
+        });
     }
 
     public async Task<User?> GetActiveUserByUsernameAsync(string username)
     {
-        // This SQL-only lookup does not access the cache.
+        // Sign-in needs the real hash, which the cache never holds, so this reads SQL.
         await using var db = new TvScheduleContext(_options);
 
-        AssertDatabaseOutsideCacheLock();
         UserRecord? record = await db.Users
             .AsNoTracking()
             .FirstOrDefaultAsync(
@@ -458,7 +368,6 @@ public class UserService
             return null;
         }
 
-        // Authentication needs the stored hash to verify sign-in.
         return new User(
             record.UserId,
             record.Username,
@@ -466,138 +375,16 @@ public class UserService
             role);
     }
 
-    public async Task RefreshAsync()
-    {
-        await cacheGate.WaitAsync();
-
-        try
-        {
-            await LoadSnapshotAsync();
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
-    }
-
-    private async Task EnsureLoadedAsync()
-    {
-        if (cacheLock.Read(() => cache != null))
-        {
-            return;
-        }
-
-        await cacheGate.WaitAsync();
-
-        try
-        {
-            // Another operation may have loaded it while we waited.
-            if (cacheLock.Read(() => cache == null))
-            {
-                await LoadSnapshotAsync();
-            }
-        }
-        finally
-        {
-            cacheGate.Release();
-        }
-    }
-
-    // Called only while the service gate is held.
-    private async Task LoadSnapshotAsync()
+    private async Task<List<UserRecord>> LoadAllAsync()
     {
         await using var db = new TvScheduleContext(_options);
-
-        AssertDatabaseOutsideCacheLock();
-        List<UserRecord> records = await db.Users
-            .AsNoTracking()
-            .ToListAsync();
-
-        var loaded = new UserHashTable();
-
-        foreach (UserRecord record in records)
-        {
-            loaded.Put(record.UserId, CopyPublicUser(record)!);
-        }
-
-        // Publish only after the entire replacement is ready.
-        // A failed database load leaves the previous cache available.
-        cacheLock.Write(() =>
-        {
-            cache = loaded;
-        });
+        return await db.Users.AsNoTracking().ToListAsync();
     }
 
-    // Called only inside cacheLock.Read.
-    private UserRecord[]? CopyCachedUsers()
-    {
-        if (cache == null)
-        {
-            return null;
-        }
-
-        UserRecord[] users = cache.ToArray();
-
-        for (int i = 0; i < users.Length; i++)
-        {
-            users[i] = CopyPublicUser(users[i])!;
-        }
-
-        return users;
-    }
-
-    private void UpdateCache(UserRecord record)
-    {
-        cacheLock.Write(() =>
-        {
-            if (cache == null)
-            {
-                return;
-            }
-
-            try
-            {
-                cache.Put(record.UserId, CopyPublicUser(record)!);
-            }
-            catch
-            {
-                // SQL already succeeded. Reload on the next cache read.
-                cache = null;
-            }
-        });
-    }
-
-    private void RemoveCachedUser(int id)
-    {
-        if (id <= 0)
-        {
-            return;
-        }
-
-        cacheLock.Write(() =>
-        {
-            if (cache == null)
-            {
-                return;
-            }
-
-            try
-            {
-                cache.Delete(id);
-            }
-            catch
-            {
-                cache = null;
-            }
-        });
-    }
-
-    private async Task SaveUserChangesAsync(
+    private static async Task SaveUserChangesAsync(
         TvScheduleContext db,
         bool deleting = false)
     {
-        AssertDatabaseOutsideCacheLock();
-
         try
         {
             await db.SaveChangesAsync();
@@ -626,13 +413,7 @@ public class UserService
         }
     }
 
-    private void AssertDatabaseOutsideCacheLock()
-    {
-        Debug.Assert(
-            !cacheLock.IsHeldByCurrentThread,
-            "Database work must not run inside the cache lock.");
-    }
-
+    // Keeps the password hash from leaving the service
     private static UserRecord? CopyPublicUser(UserRecord? record)
     {
         if (record == null)
