@@ -1,40 +1,30 @@
-using System.Threading;
-using TvProgrammeSchedulingSystem.DataStructures;
 using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedulingSystem.Data;
+using TvProgrammeSchedulingSystem.DataStructures;
 using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedulingSystem.Services;
 
 public class GenreService
 {
-    private readonly SemaphoreSlim cacheGate = new(1, 1);
-    private GenreHashTable? cache;
-
     private readonly DbContextOptions<TvScheduleContext> _options;
+
+    // Holds the GenreHashTable and both locks (see SnapshotCache for the locking rules)
+    private readonly SnapshotCache<Genre> cache;
 
     public GenreService(DbContextOptions<TvScheduleContext> options)
     {
         _options = options;
+
+        cache = new SnapshotCache<Genre>(
+            () => new GenreHashTable(),
+            LoadAllAsync,
+            genre => CopyGenre(genre)!);
     }
 
-    private async Task<List<Genre>> GetAllCoreAsync()
+    private async Task<Genre> AddCoreAsync(
+        string name, string? description)
     {
-        await EnsureLoadedAsync();
-        return cache!.ToArray().OrderBy(c => c.Name).ToList();
-    }
-
-    private async Task<Genre?> GetByIdCoreAsync(int id)
-    {
-        if (id <= 0) return null;
-        await EnsureLoadedAsync();
-        return cache!.FindById(id);
-    }
-
-    private async Task<Genre> AddCoreAsync(string name, string? description)
-    {
-        ValidateName(name);
-
         await using var db = new TvScheduleContext(_options);
 
         await CheckNameIsFreeAsync(db, name, 0);
@@ -46,23 +36,32 @@ public class GenreService
         };
 
         db.Genres.Add(genre);
-        await db.SaveChangesAsync();
-        UpdateCache(genre);
 
-        return genre;
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
+        {
+            throw new ArgumentException(
+                "Another genre already uses that name. " +
+                "Refresh and try again.", ex);
+        }
+
+        cache.Put(genre);
+        return CopyGenre(genre)!;
     }
 
-    private async Task<bool> UpdateCoreAsync(int id, string name, string? description)
+    private async Task<bool> UpdateCoreAsync(
+        int id, string name, string? description)
     {
-        ValidateName(name);
-
         await using var db = new TvScheduleContext(_options);
 
         Genre? genre = await db.Genres.FindAsync(id);
 
         if (genre == null)
         {
-            if (id > 0) cache?.Delete(id);
+            cache.Remove(id);
             return false;
         }
 
@@ -71,9 +70,18 @@ public class GenreService
         genre.Name = name.Trim();
         genre.Description = description?.Trim();
 
-        await db.SaveChangesAsync();
-        UpdateCache(genre);
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
+        {
+            throw new ArgumentException(
+                "Another genre already uses that name. " +
+                "Refresh and try again.", ex);
+        }
 
+        cache.Put(genre);
         return true;
     }
 
@@ -85,37 +93,57 @@ public class GenreService
 
         if (genre == null)
         {
-            if (id > 0) cache?.Delete(id);
+            cache.Remove(id);
             return false;
         }
 
-        bool inUse = await db.Programmes.AnyAsync(p => p.GenreId == id);
+        bool inUse = await db.Programmes.AnyAsync(
+            programme => programme.GenreId == id);
 
         if (inUse)
         {
             throw new ArgumentException(
-                "This genre is used by one or more programmes. Change or delete those programmes first.");
+                "This genre is used by one or more programmes. " +
+                "Change or delete those programmes first.");
         }
 
-        var assignments = await db.ChannelGenres.Where(link => link.GenreId == id).ToListAsync();
+        var assignments = await db.ChannelGenres
+            .Where(link => link.GenreId == id)
+            .ToListAsync();
+
         db.ChannelGenres.RemoveRange(assignments);
         db.Genres.Remove(genre);
-        await db.SaveChangesAsync();
-        cache?.Delete(id);
 
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsInUse(ex))
+        {
+            throw new ArgumentException(
+                "This genre is used by one or more programmes. " +
+                "Change or delete those programmes first. " +
+                "Refresh and try again.", ex);
+        }
+
+        cache.Remove(id);
         return true;
     }
 
-    // Ignores case, like the database's unique rule on genres.name
-    private static async Task CheckNameIsFreeAsync(TvScheduleContext db, string name, int ignoreId)
+    // Keeps the existing case-insensitive name check.
+    private async Task CheckNameIsFreeAsync(
+        TvScheduleContext db, string name, int ignoreId)
     {
         string lowerName = name.Trim().ToLower();
 
-        bool taken = await db.Genres.AnyAsync(g => g.Name.ToLower() == lowerName && g.GenreId != ignoreId);
+        bool taken = await db.Genres.AnyAsync(
+            genre => genre.Name.ToLower() == lowerName &&
+                     genre.GenreId != ignoreId);
 
         if (taken)
         {
-            throw new ArgumentException("Another genre already uses that name.");
+            throw new ArgumentException(
+                "Another genre already uses that name.");
         }
     }
 
@@ -127,88 +155,68 @@ public class GenreService
         }
     }
 
-    // Explicit refresh is required for changes from another service instance or application.
-    public async Task RefreshAsync()
-    {
-        await cacheGate.WaitAsync();
-        try { await LoadSnapshotAsync(); }
-        finally { cacheGate.Release(); }
-    }
-
-    private async Task EnsureLoadedAsync()
-    {
-        if (cache == null) await LoadSnapshotAsync();
-    }
-
-    private async Task LoadSnapshotAsync()
+    private async Task<List<Genre>> LoadAllAsync()
     {
         await using var db = new TvScheduleContext(_options);
-        var records = await db.Genres.AsNoTracking().ToListAsync();
-        var loaded = new GenreHashTable();
-        foreach (var record in records) loaded.Insert(record);
-        // Publish only a complete load. A failed refresh retains the previous snapshot.
-        cache = loaded;
+        return await db.Genres.AsNoTracking().ToListAsync();
     }
 
-    private void UpdateCache(Genre record)
+    private static Genre? CopyGenre(Genre? record)
     {
-        if (cache == null) return;
-        try
+        if (record == null) return null;
+
+        return new Genre
         {
-            if (!cache.Update(record)) cache.Insert(record);
-        }
-        catch
-        {
-            // SQL already saved. Discard this snapshot; the next read reloads it.
-            cache = null;
-        }
+            GenreId = record.GenreId,
+            Name = record.Name,
+            Description = record.Description
+        };
     }
 
     public async Task<List<Genre>> GetAllAsync()
     {
-        await cacheGate.WaitAsync();
-        try { return await GetAllCoreAsync(); }
-        catch { cache = null; throw; }
-        finally { cacheGate.Release(); }
+        Genre[] genres = await cache.GetAllAsync();
+        return genres.OrderBy(genre => genre.Name).ToList();
     }
 
-    public async Task<Genre?> GetByIdAsync(int id)
+    public Task<Genre?> GetByIdAsync(int id) => cache.GetByIdAsync(id);
+
+    // Picks up changes made by another service instance or app
+    public Task RefreshAsync() => cache.RefreshAsync();
+
+    public async Task<Genre> AddAsync(
+        string name, string? description)
     {
-        await cacheGate.WaitAsync();
-        try { return await GetByIdCoreAsync(id); }
-        catch { cache = null; throw; }
-        finally { cacheGate.Release(); }
+        ValidateName(name);
+
+        return await cache.WriteAsync(() => AddCoreAsync(name, description));
     }
 
-    public async Task<Genre> AddAsync(string name, string? description)
+    public async Task<bool> UpdateAsync(
+        int id, string name, string? description)
     {
-        await cacheGate.WaitAsync();
-        try { return await AddCoreAsync(name, description); }
-        catch { cache = null; throw; }
-        finally { cacheGate.Release(); }
+        ValidateName(name);
+
+        return await cache.WriteAsync(() => UpdateCoreAsync(id, name, description));
     }
 
-    public async Task<bool> UpdateAsync(int id, string name, string? description)
-    {
-        await cacheGate.WaitAsync();
-        try { return await UpdateCoreAsync(id, name, description); }
-        catch { cache = null; throw; }
-        finally { cacheGate.Release(); }
-    }
-
-    public async Task<bool> DeleteAsync(int id)
-    {
-        await cacheGate.WaitAsync();
-        try { return await DeleteCoreAsync(id); }
-        catch { cache = null; throw; }
-        finally { cacheGate.Release(); }
-    }
+    public Task<bool> DeleteAsync(int id) =>
+        cache.WriteAsync(() => DeleteCoreAsync(id));
 
     public async Task<List<Channel>> GetChannelsAsync(int genreId)
     {
-        if (genreId <= 0) throw new ArgumentException("Select a saved genre.");
+        if (genreId <= 0)
+        {
+            throw new ArgumentException("Select a saved genre.");
+        }
+
         await using var db = new TvScheduleContext(_options);
-        return await db.ChannelGenres.AsNoTracking().Where(link => link.GenreId == genreId)
-            .Select(link => link.Channel).OrderBy(channel => channel.ChannelNum).ToListAsync();
+
+        return await db.ChannelGenres
+            .AsNoTracking()
+            .Where(link => link.GenreId == genreId)
+            .Select(link => link.Channel)
+            .OrderBy(channel => channel.ChannelNum)
+            .ToListAsync();
     }
 }

@@ -6,7 +6,7 @@ using TvProgrammeSchedulingSystem.Models;
 namespace TvProgrammeSchedule.Core.DataStructures
 {
     //Structure to store key and value pairs
-    public class UserHashTable
+    public class UserHashTable : TvProgrammeSchedulingSystem.DataStructures.IIdTable<UserRecord>
     {
         private class HashNode
         {
@@ -43,6 +43,13 @@ namespace TvProgrammeSchedule.Core.DataStructures
         }
 
         //Add a key and value
+        // Used by SnapshotCache: the key is the user's own ID
+        public void Put(UserRecord user)
+        {
+            if (user == null) throw new ArgumentNullException(nameof(user));
+            Put(user.UserId, user);
+        }
+
         public void Put(int key, UserRecord value)
         {
             if (value == null) throw new ArgumentNullException(nameof(value));
