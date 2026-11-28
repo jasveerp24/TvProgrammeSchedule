@@ -39,7 +39,7 @@ public class GenreService
 
         try
         {
-            await db.SaveChangesAsync();
+            await SaveAsync(db);
         }
         catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
         {
@@ -72,7 +72,7 @@ public class GenreService
 
         try
         {
-            await db.SaveChangesAsync();
+            await SaveAsync(db);
         }
         catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
         {
@@ -116,7 +116,7 @@ public class GenreService
 
         try
         {
-            await db.SaveChangesAsync();
+            await SaveAsync(db);
         }
         catch (DbUpdateException ex) when (DbErrors.IsInUse(ex))
         {
@@ -147,11 +147,39 @@ public class GenreService
         }
     }
 
-    private static void ValidateName(string name)
+    // Another app (or SSMS) changed or deleted the row after it was read.
+    private static async Task SaveAsync(TvScheduleContext db)
+    {
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new ArgumentException(
+                "This genre or its channel assignments changed or were " +
+                "removed while saving. Refresh and try again.", ex);
+        }
+    }
+
+    // Limits match the genres table: name varchar(100), description varchar(255).
+    private static void ValidateGenre(string name, string? description)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
             throw new ArgumentException("Genre name cannot be empty.");
+        }
+
+        if (name.Trim().Length > 100)
+        {
+            throw new ArgumentException(
+                "Genre name cannot be longer than 100 characters.");
+        }
+
+        if (description != null && description.Trim().Length > 255)
+        {
+            throw new ArgumentException(
+                "Genre description cannot be longer than 255 characters.");
         }
     }
 
@@ -187,7 +215,7 @@ public class GenreService
     public async Task<Genre> AddAsync(
         string name, string? description)
     {
-        ValidateName(name);
+        ValidateGenre(name, description);
 
         return await cache.WriteAsync(() => AddCoreAsync(name, description));
     }
@@ -195,7 +223,7 @@ public class GenreService
     public async Task<bool> UpdateAsync(
         int id, string name, string? description)
     {
-        ValidateName(name);
+        ValidateGenre(name, description);
 
         return await cache.WriteAsync(() => UpdateCoreAsync(id, name, description));
     }
