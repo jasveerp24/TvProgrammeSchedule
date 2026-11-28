@@ -27,6 +27,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly TextBox description = Ui.TextBox("Description");
         private readonly DateTimePicker startDate = new DateTimePicker();
         private readonly DateTimePicker endDate = new DateTimePicker();
+        private readonly TextBox rating = Ui.TextBox("Not rated");
         private readonly Label editorTitle = Ui.Label("Series details", 11, true);
         private readonly Label footer = Ui.Label("", 8, false);
         private readonly Label emptyList = Ui.Label("No series found.", 10, false);
@@ -66,6 +67,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Ui.AddTextColumn(grid, "End", "End", 19);
             Ui.AddTextColumn(grid, "Episodes", "Episodes", 12);
             Ui.AddTextColumn(grid, "Status", "Status", 15);
+            Ui.AddTextColumn(grid, "Rating", "Rating /10", 13);
             if (canEdit)
             {
                 Ui.AddActionColumn(grid, "Edit", "Edit");
@@ -123,6 +125,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             y = Ui.FieldRow(card, y, ("Description (optional)", description));
             y = Ui.FieldRow(card, y, ("Start date (tick to set)", startDate));
             y = Ui.FieldRow(card, y, ("End date (tick to set)", endDate));
+            rating.ReadOnly = true;
+            y = Ui.FieldRow(card, y, ("TMDB audience rating", rating));
 
             name.ReadOnly = !canEdit;
             description.ReadOnly = !canEdit;
@@ -210,7 +214,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             foreach (Series s in list)
             {
                 int episodeCount = allEpisodes.Count(p => p.SeriesId == s.SeriesId);
-                int row = grid.Rows.Add(s.SeriesName, DateText(s.StartDate), DateText(s.EndDate), episodeCount, StatusText(s));
+                int row = grid.Rows.Add(s.SeriesName, DateText(s.StartDate), DateText(s.EndDate), episodeCount, StatusText(s), audienceRatingDisplay.gridValue(s.AudienceRating));
                 grid.Rows[row].Tag = s;
             }
             emptyList.Visible = list.Count == 0;
@@ -228,6 +232,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             description.Text = series.Description ?? "";
             SetDate(startDate, series.StartDate);
             SetDate(endDate, series.EndDate);
+            rating.Text = audienceRatingDisplay.details(series.AudienceRating, series.VoteCount);
             FillEpisodes(series.SeriesId);
         }
 
@@ -241,7 +246,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 string number = (p.SeasonNumber != null ? "S" + p.SeasonNumber + " " : "") +
                     (p.EpisodeNumber != null ? "E" + p.EpisodeNumber : "");
                 episodes.Items.Add(new ListChoice(p.ProgrammeId,
-                    (number + "  " + p.Title).Trim() + " (" + Ui.DurationText(p.DurationMinutes) + ")"));
+                    (number + "  " + p.Title).Trim() + " (" + Ui.DurationText(p.DurationMinutes) + ", " + audienceRatingDisplay.format(p.AudienceRating) + ")"));
             }
             episodesMessage.Text = list.Count == 0 ? "No episodes yet. Add them on the Programmes page." : "";
             if (list.Count > 0) episodes.SelectedIndex = 0;
@@ -285,6 +290,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             description.Text = "";
             SetDate(startDate, null);
             SetDate(endDate, null);
+            rating.Text = "Not rated";
             episodes.Items.Clear();
             episodesMessage.Text = "Save the series first, then add its episodes on the Programmes page.";
         }

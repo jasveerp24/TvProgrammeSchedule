@@ -15,7 +15,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
     public partial class ProgrammeForm : Form
     {
         private const string AllGenres = "All Genres";
-        private const string NoRating = "(none)";
 
         private readonly AuthenticationService session;
         private readonly ProgrammeService programmeService;
@@ -25,7 +24,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly DataGridView grid = Ui.Grid();
         private readonly TextBox search = Ui.TextBox("Search programmes");
         private readonly ComboBox genreFilter = Ui.Combo(AllGenres);
-        private readonly ComboBox sorting = Ui.Combo("Title A-Z", "Title Z-A", "Genre A-Z");
+        private readonly ComboBox sorting = Ui.Combo("Title A-Z", "Title Z-A", "Genre A-Z", "Rating high-low");
         private readonly TextBox title = Ui.TextBox("Title");
         private readonly TextBox description = Ui.TextBox("Description");
         private readonly ComboBox genre = Ui.Combo();
@@ -34,7 +33,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly NumericUpDown episode = new NumericUpDown();
         private readonly NumericUpDown durationHours = new NumericUpDown();
         private readonly NumericUpDown durationMinutes = new NumericUpDown();
-        private readonly ComboBox rating = Ui.Combo(NoRating, "U", "PG", "12", "15", "18");
+        private readonly TextBox rating = Ui.TextBox("Not rated");
         private readonly Label editorTitle = Ui.Label("Programme details", 11, true);
         private readonly Label footer = Ui.Label("", 8, false);
         private readonly Label emptyList = Ui.Label("No programmes available for these filters.", 10, false);
@@ -76,7 +75,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Ui.AddTextColumn(grid, "Genre", "Genre", 17);
             Ui.AddTextColumn(grid, "Series", "Series", 20);
             Ui.AddTextColumn(grid, "Episode", "Episode", 10);
-            Ui.AddTextColumn(grid, "Rating", "Rating", 8);
+            Ui.AddTextColumn(grid, "Rating", "Rating /10", 12);
             Ui.AddTextColumn(grid, "Duration", "Duration", 10);
             if (canEdit)
             {
@@ -138,7 +137,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             y = Ui.FieldRow(card, y, ("Genre", genre), ("Series", series));
             y = Ui.FieldRow(card, y, ("Season (0 = none)", season), ("Episode (0 = none)", episode));
             // Broadcast dates are set on the Schedule screen, not on the programme
-            y = Ui.FieldRow(card, y, ("Age rating", rating));
+            y = Ui.FieldRow(card, y, ("TMDB audience rating", rating));
             // A broadcast ends this long after its start time
             durationHours.Maximum = 23;
             durationMinutes.Maximum = 59;
@@ -152,7 +151,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             series.Enabled = canEdit;
             season.Enabled = canEdit;
             episode.Enabled = canEdit;
-            rating.Enabled = canEdit;
+            rating.ReadOnly = true;
 
             int footerTop = y + 6;
             if (canEdit)
@@ -227,6 +226,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 case 1: list = list.OrderByDescending(p => p.Title).ToList(); break;
                 case 2: list = list.OrderBy(p => GenreName(p)).ThenBy(p => p.Title).ToList(); break;
+                case 3: list = list.OrderByDescending(p => p.AudienceRating.HasValue)
+                    .ThenByDescending(p => p.AudienceRating).ThenBy(p => p.Title).ToList(); break;
                 default: list = list.OrderBy(p => p.Title).ToList(); break;
             }
 
@@ -237,7 +238,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 foreach (Programme p in list)
                 {
                     int row = grid.Rows.Add(p.Title, GenreName(p), p.Series?.SeriesName ?? "",
-                        EpisodeText(p), p.AgeRating ?? "", Ui.DurationText(p.DurationMinutes));
+                        EpisodeText(p), audienceRatingDisplay.gridValue(p.AudienceRating), Ui.DurationText(p.DurationMinutes));
                     grid.Rows[row].Tag = p;
                 }
                 if (adding) grid.CurrentCell = null;
@@ -285,9 +286,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             episode.Value = Math.Min(episode.Maximum, p.EpisodeNumber ?? 0);
             durationHours.Value = Math.Min(durationHours.Maximum, p.DurationMinutes / 60);
             durationMinutes.Value = p.DurationMinutes % 60;
-            // Keep a rating outside the standard list (e.g. one entered in SSMS) so saving does not erase it
-            if (!string.IsNullOrEmpty(p.AgeRating) && !rating.Items.Contains(p.AgeRating)) rating.Items.Add(p.AgeRating);
-            rating.SelectedItem = string.IsNullOrEmpty(p.AgeRating) ? NoRating : p.AgeRating;
+            rating.Text = audienceRatingDisplay.details(p.AudienceRating, p.VoteCount);
         }
 
         // Selects the dropdown item whose id matches, or the first item if none match
@@ -323,7 +322,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             episode.Value = 0;
             durationHours.Value = 0;
             durationMinutes.Value = 0;
-            rating.SelectedItem = NoRating;
+            rating.Text = "Not rated";
         }
 
         private async void Save(object? sender, EventArgs e)
@@ -338,7 +337,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
 
                 ListChoice? chosenSeries = series.SelectedItem as ListChoice;
-                string chosenRating = rating.Text;
 
                 Programme programme = new Programme
                 {
@@ -348,8 +346,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     SeriesId = chosenSeries?.Id,
                     SeasonNumber = season.Value == 0 ? null : (int)season.Value,
                     EpisodeNumber = episode.Value == 0 ? null : (int)episode.Value,
-                    DurationMinutes = (int)durationHours.Value * 60 + (int)durationMinutes.Value,
-                    AgeRating = chosenRating == NoRating ? null : chosenRating
+                    DurationMinutes = (int)durationHours.Value * 60 + (int)durationMinutes.Value
                 };
 
                 if (editingId == 0)
