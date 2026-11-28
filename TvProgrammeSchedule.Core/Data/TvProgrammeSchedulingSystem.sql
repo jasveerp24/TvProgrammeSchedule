@@ -1,33 +1,20 @@
--- ChannelGuru Phase 7: fresh installation only.
--- Creates the database if missing, then creates the complete current schema.
--- This script never drops existing tables. Do not use on an existing installation.
--- Original coursework demo account and broadcasts are retained.
--- Tommy is a shared demo Admin; use only for coursework testing.
-USE [master];
+-- ChannelGuru: creates the TvProgrammeSchedulingSystem database, its tables and sample data.
+-- Run once on a new install. It stops without changing anything if the tables already exist.
+-- Tommy is a shared demo Admin account for coursework testing only.
+IF DB_ID('TvProgrammeSchedulingSystem') IS NULL
+    CREATE DATABASE TvProgrammeSchedulingSystem;
 GO
-IF DB_ID(N'TvProgrammeSchedulingSystem') IS NULL
-BEGIN
-    CREATE DATABASE [TvProgrammeSchedulingSystem];
-END;
+USE TvProgrammeSchedulingSystem;
 GO
-USE [TvProgrammeSchedulingSystem];
-GO
-SET ANSI_NULLS ON;
+-- The filtered (WHERE) indexes below need this ON; sqlcmd turns it off by default.
 SET QUOTED_IDENTIFIER ON;
-SET ANSI_PADDING ON;
-SET ANSI_WARNINGS ON;
-SET CONCAT_NULL_YIELDS_NULL ON;
-SET ARITHABORT ON;
-SET NUMERIC_ROUNDABORT OFF;
+-- If any statement fails, everything below is undone.
 SET XACT_ABORT ON;
 
-IF DB_NAME() <> N'TvProgrammeSchedulingSystem'
-    THROW 50001, 'Wrong database. Stop and select the intended fresh database.', 1;
-IF EXISTS (SELECT 1 FROM sys.tables WHERE is_ms_shipped = 0)
-    THROW 50002, 'Database is not empty. Use the incremental migration scripts instead.', 1;
+IF DB_NAME() <> 'TvProgrammeSchedulingSystem' OR EXISTS (SELECT 1 FROM sys.tables)
+    THROW 50000, 'Run this only on a new, empty TvProgrammeSchedulingSystem database.', 1;
 
-BEGIN TRY
-    BEGIN TRANSACTION;
+BEGIN TRANSACTION;
 
 CREATE TABLE dbo.channels (
     channel_id  int IDENTITY PRIMARY KEY,
@@ -204,11 +191,6 @@ INSERT dbo.schedule (schedule_id, channel_id, program_id, broadcast_date, start_
     (3, 3, 5, '2026-11-20', '23:00', '01:50', 6);  -- 2h50, runs past midnight into 21 Nov
 SET IDENTITY_INSERT dbo.schedule OFF;
 
-    COMMIT TRANSACTION;
-    PRINT 'ChannelGuru fresh schema created. Sign in using the existing Tommy demo Admin account.';
-END TRY
-BEGIN CATCH
-    IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
-    THROW;
-END CATCH;
+COMMIT TRANSACTION;
+PRINT 'ChannelGuru database created. Sign in as the Tommy demo Admin.';
 GO
