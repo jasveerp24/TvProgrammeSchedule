@@ -211,6 +211,10 @@ public class tmdbCatalogueImportTests
         tmdbCatalogueImportService importService = new tmdbCatalogueImportService(options);
         await importService.importAsync(preview, minimumDate, maximumDate);
 
+        // External imports become visible to a loaded snapshot after an explicit refresh.
+        Assert.AreEqual(0, (await programmeService.GetAllAsync()).Count);
+
+        await programmeService.RefreshAsync();
         List<Programme> programmes = await programmeService.GetAllAsync();
         Assert.AreEqual(4, programmes.Count);
 

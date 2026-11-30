@@ -169,12 +169,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return card;
         }
 
-        // Programmes and series are always read fresh; refresh = true also rebuilds the genre hash table
+        // Refresh reloads the genre and programme snapshots from SQL.
         private async Task LoadAllAsync(bool refresh = false)
         {
             try
             {
-                if (refresh) await genreService.RefreshAsync();
+                if (refresh)
+                {
+                    await genreService.RefreshAsync();
+                    await programmeService.RefreshAsync();
+                }
                 List<Genre> genres = await genreService.GetAllAsync();
                 List<Series> seriesList = await seriesService.GetAllAsync();
                 allProgrammes = await programmeService.GetAllAsync();

@@ -33,12 +33,15 @@ public class ProgrammeService
             .ToListAsync();
     }
 
-    // Refresh to pick up changes made on other pages.
     public async Task<List<Programme>> GetAllAsync()
     {
-        await cache.RefreshAsync();
         Programme[] programmes = await cache.GetAllAsync();
-        return programmes.OrderBy(p => p.Title).ToList();
+        return programmes.OrderBy(programme => programme.Title).ToList();
+    }
+
+    public Task RefreshAsync()
+    {
+        return cache.RefreshAsync();
     }
 
     public async Task<List<Programme>> GetByGenreAsync(int genreId)
