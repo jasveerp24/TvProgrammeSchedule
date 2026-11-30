@@ -97,7 +97,7 @@ public class ProgrammeService
             Programme newProgramme = new Programme();
             ApplyChanges(newProgramme, programme);
             db.Programmes.Add(newProgramme);
-            await db.SaveChangesAsync();
+            await SaveAsync(db);
 
             programme.ProgrammeId = newProgramme.ProgrammeId;
             await PutSavedProgrammeAsync(db, newProgramme.ProgrammeId);
@@ -146,7 +146,7 @@ public class ProgrammeService
             }
 
             // One SaveChanges, so the programme and its broadcasts are updated together or not at all
-            await db.SaveChangesAsync();
+            await SaveAsync(db);
 
             await PutSavedProgrammeAsync(db, id);
 
@@ -182,12 +182,47 @@ public class ProgrammeService
             }
 
             db.Programmes.Remove(programme);
-            await db.SaveChangesAsync();
+            await SaveAsync(db, deleting: true);
 
             cache.Remove(id);
 
             return true;
         });
+    }
+
+    private static async Task SaveAsync(TvScheduleContext db, bool deleting = false)
+    {
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw new ArgumentException(
+                "This programme changed or was removed while saving. Refresh and try again.",
+                exception);
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsDuplicate(exception))
+        {
+            throw new ArgumentException(
+                "A programme with that episode position or external identity already exists. Refresh and try again.",
+                exception);
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsInUse(exception))
+        {
+            if (deleting)
+            {
+                throw new ArgumentException(
+                    "This programme is in the schedule. Remove its broadcasts before deleting it.",
+                    exception);
+            }
+            else
+            {
+                throw new ArgumentException(
+                    "The programme could not be saved because a related record changed or a database rule was violated. Refresh and try again.",
+                    exception);
+            }
+        }
     }
 
     // Reload the saved record with its related display data.
