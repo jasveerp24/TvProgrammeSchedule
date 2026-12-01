@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using TvProgrammeSchedule.Core.DataStructures;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.DataStructures;
@@ -127,29 +128,40 @@ public class ProgrammeService
         {
             await using var db = new TvScheduleContext(_options);
 
-            // FindAsync returns a tracked entity, so changing its properties
-            // and calling SaveChangesAsync sends an UPDATE
-            Programme? programme = await db.Programmes.FindAsync(id);
+            Programme? programme;
+
+            // Read under the schedule lock so the duration check uses current SQL data.
+            await using (IDbContextTransaction? transaction = await ScheduleDbLock.BeginAsync(db))
+            {
+                programme = await db.Programmes.FindAsync(id);
+
+                if (programme != null)
+                {
+                    await CheckParentsExistAsync(db, changes);
+                    await CheckEpisodeIsFreeAsync(db, changes, id);
+
+                    bool durationChanged = programme.DurationMinutes != changes.DurationMinutes;
+                    ApplyChanges(programme, changes);
+
+                    if (durationChanged)
+                    {
+                        await RecalculateBroadcastEndTimesAsync(db, programme);
+                    }
+
+                    await SaveAsync(db);
+                }
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+            }
 
             if (programme == null)
             {
                 cache.Remove(id);
                 return false;
             }
-
-            await CheckParentsExistAsync(db, changes);
-            await CheckEpisodeIsFreeAsync(db, changes, id);
-
-            bool durationChanged = programme.DurationMinutes != changes.DurationMinutes;
-            ApplyChanges(programme, changes);
-
-            if (durationChanged)
-            {
-                await RecalculateBroadcastEndTimesAsync(db, programme);
-            }
-
-            // One SaveChanges, so the programme and its broadcasts are updated together or not at all
-            await SaveAsync(db);
 
             await PutSavedProgrammeAsync(db, id);
 
@@ -168,28 +180,35 @@ public class ProgrammeService
         {
             await using var db = new TvScheduleContext(_options);
 
-            Programme? programme = await db.Programmes.FindAsync(id);
+            Programme? programme;
 
-            if (programme == null)
+            await using (IDbContextTransaction? transaction = await ScheduleDbLock.BeginAsync(db))
             {
-                cache.Remove(id);
-                return false;
+                programme = await db.Programmes.FindAsync(id);
+
+                if (programme != null)
+                {
+                    bool scheduled = await db.Schedules.AnyAsync(s => s.ProgrammeId == id);
+
+                    if (scheduled)
+                    {
+                        throw new ArgumentException(
+                            "This programme is in the schedule. Remove its broadcasts before deleting it.");
+                    }
+
+                    db.Programmes.Remove(programme);
+                    await SaveAsync(db, deleting: true);
+                }
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
             }
-
-            bool scheduled = await db.Schedules.AnyAsync(s => s.ProgrammeId == id);
-
-            if (scheduled)
-            {
-                throw new ArgumentException(
-                    "This programme is in the schedule. Remove its broadcasts before deleting it.");
-            }
-
-            db.Programmes.Remove(programme);
-            await SaveAsync(db, deleting: true);
 
             cache.Remove(id);
 
-            return true;
+            return programme != null;
         });
     }
 
