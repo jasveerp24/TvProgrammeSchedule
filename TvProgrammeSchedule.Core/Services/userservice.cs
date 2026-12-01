@@ -391,7 +391,7 @@ public class UserService
         }
         catch (DbUpdateConcurrencyException error)
         {
-            throw new ArgumentException(
+            throw UserFacingErrors.CreateException(
                 "This account changed or was removed while saving. " +
                 "Refresh and try again.",
                 error);
@@ -399,14 +399,14 @@ public class UserService
         catch (DbUpdateException error)
             when (DbErrors.IsDuplicate(error))
         {
-            throw new ArgumentException(
+            throw UserFacingErrors.CreateException(
                 "That username is already taken. Refresh and try again.",
                 error);
         }
         catch (DbUpdateException error)
             when (deleting && DbErrors.IsInUse(error))
         {
-            throw new ArgumentException(
+            throw UserFacingErrors.CreateException(
                 "This account is referenced by other records. " +
                 "Disable the account instead. Refresh and try again.",
                 error);
