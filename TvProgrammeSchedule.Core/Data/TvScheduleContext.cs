@@ -59,6 +59,8 @@ public class TvScheduleContext : DbContext
             entity.Property(g => g.GenreId).HasColumnName("genre_id");
             entity.Property(g => g.Name).HasColumnName("name").HasMaxLength(100).IsUnicode(false).IsRequired();
             entity.Property(g => g.Description).HasColumnName("description").HasMaxLength(255).IsUnicode(false);
+            // Mirrors UQ_genres_name in TvProgrammeSchedulingSystem.sql.
+            entity.HasIndex(g => g.Name).IsUnique().HasDatabaseName("UQ_genres_name");
         });
 
         modelBuilder.Entity<Channel>(entity =>
@@ -70,6 +72,9 @@ public class TvScheduleContext : DbContext
             entity.Property(c => c.Name).HasColumnName("name").HasMaxLength(100).IsUnicode(false).IsRequired();
             entity.Property(c => c.ChannelNum).HasColumnName("channel_num");
             entity.Property(c => c.Timezone).HasColumnName("timezone").HasMaxLength(50).IsUnicode(false).IsRequired();
+            // Mirrors UQ_channels_name and UQ_channels_num in the SQL schema.
+            entity.HasIndex(c => c.Name).IsUnique().HasDatabaseName("UQ_channels_name");
+            entity.HasIndex(c => c.ChannelNum).IsUnique().HasDatabaseName("UQ_channels_num");
         });
 
         modelBuilder.Entity<Series>(entity =>
