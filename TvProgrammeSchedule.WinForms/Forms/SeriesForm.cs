@@ -30,7 +30,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly TextBox rating = Ui.TextBox("Not rated");
         private readonly Label editorTitle = Ui.Label("Series details", 11, true);
         private readonly Label footer = Ui.Label("", 8, false);
-        private readonly Label emptyList = Ui.Label("No series found.", 10, false);
         private readonly ListBox episodes = new ListBox();
         private readonly Label episodesMessage = Ui.Label("", 9, false);
         private List<Series> allSeries = new List<Series>();
@@ -53,10 +52,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel left = Ui.Card();
             left.Padding = new Padding(0);
             left.Controls.Add(grid);
-            emptyList.ForeColor = Ui.Muted;
-            emptyList.Location = new Point(24, 65);
-            left.Controls.Add(emptyList);
-            emptyList.BringToFront();
+            Ui.setEmptyText(grid, "No series found.");
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Series", "Shows made up of seasons and episodes",
                 // Series and episodes are read fresh from SQL on every load, so Refresh just reloads
@@ -93,12 +89,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (canEdit)
             {
                 Button add = Ui.IconButton("Add Series", "plus", true, "white");
+                add.Name = "addAction";
                 add.Width = 140;
                 add.Location = new Point(650, 4);
                 add.Anchor = AnchorStyles.Top | AnchorStyles.Right;
                 add.Click += delegate { ClearEditor(); };
                 filter.Controls.Add(add);
-                filter.Resize += delegate { add.Left = filter.ClientSize.Width - add.Width; add.Top = 4; };
             }
             return filter;
         }
@@ -112,7 +108,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Ui.EditorPanel(card, editorTitle, "sparkle");
             description.Multiline = true;
             description.ScrollBars = ScrollBars.Vertical;
-            description.Height = 50;
+            description.Height = 44;
             // Tick the box on a date picker to set that date; untick to leave it empty
             startDate.Format = DateTimePickerFormat.Custom;
             startDate.CustomFormat = "dd MMM yyyy";
@@ -148,7 +144,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             card.Controls.Add(divider);
             card.Resize += delegate { divider.Width = Math.Max(100, card.ClientSize.Width - 28); };
-            episodes.Height = 110;
+            episodes.Height = 82;
             episodes.Font = new Font("Segoe UI", 9);
             episodes.IntegralHeight = false;
             episodes.DoubleClick += delegate { OpenSelectedEpisode(); };
@@ -177,6 +173,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private async Task LoadSeriesAsync()
         {
+            using IDisposable loading = Ui.beginGridLoad(grid);
             try
             {
                 allSeries = await seriesService.GetAllAsync();
@@ -217,7 +214,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 int row = grid.Rows.Add(s.SeriesName, DateText(s.StartDate), DateText(s.EndDate), episodeCount, StatusText(s), audienceRatingDisplay.gridValue(s.AudienceRating));
                 grid.Rows[row].Tag = s;
             }
-            emptyList.Visible = list.Count == 0;
             footer.Text = list.Count + " series displayed";
             if (list.Count == 0) ClearEditor();
             else { grid.Rows[0].Selected = true; ShowSelected(); }

@@ -36,7 +36,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly TextBox rating = Ui.TextBox("Not rated");
         private readonly Label editorTitle = Ui.Label("Programme details", 11, true);
         private readonly Label footer = Ui.Label("", 8, false);
-        private readonly Label emptyList = Ui.Label("No programmes available for these filters.", 10, false);
         private List<Programme> allProgrammes = new List<Programme>();
         private int editingId;
         private int selectAfterLoad;
@@ -63,10 +62,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel left = Ui.Card();
             left.Padding = new Padding(0);
             left.Controls.Add(grid);
-            emptyList.ForeColor = Ui.Muted;
-            emptyList.Location = new Point(24, 65);
-            left.Controls.Add(emptyList);
-            emptyList.BringToFront();
+            Ui.setEmptyText(grid, "No programmes available for these filters.");
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Programmes", "Browse and manage the programme catalogue",
                 filter, Ui.TwoColumnContent(left, right), "clapperboard", () => LoadAllAsync(true)));
@@ -107,11 +103,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (canEdit)
             {
                 Button add = Ui.IconButton("Add Programme", "plus", true, "white");
+                add.Name = "addAction";
                 add.Size = new Size(150, 31);
                 add.Anchor = AnchorStyles.Right | AnchorStyles.Top;
                 add.Click += delegate { StartAdding(); };
                 filter.Controls.Add(add);
-                filter.Resize += delegate { add.Left = filter.ClientSize.Width - add.Width; add.Top = 4; };
             }
             return filter;
         }
@@ -169,16 +165,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return card;
         }
 
-        // Refresh reloads the genre and programme snapshots from SQL.
+        // Programmes and series are always read fresh; refresh = true also rebuilds the genre hash table
         private async Task LoadAllAsync(bool refresh = false)
         {
+            using IDisposable loading = Ui.beginGridLoad(grid);
             try
             {
-                if (refresh)
-                {
-                    await genreService.RefreshAsync();
-                    await programmeService.RefreshAsync();
-                }
+                if (refresh) await genreService.RefreshAsync();
                 List<Genre> genres = await genreService.GetAllAsync();
                 List<Series> seriesList = await seriesService.GetAllAsync();
                 allProgrammes = await programmeService.GetAllAsync();
@@ -248,7 +241,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 if (adding) grid.CurrentCell = null;
             }
             finally { refreshing = false; }
-            emptyList.Visible = list.Count == 0;
             footer.Text = list.Count == 0
                 ? "No programmes available for these filters."
                 : list.Count + " programme(s) displayed";

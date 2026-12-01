@@ -24,8 +24,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private int loadVersion;
         private Schedule? selectedEntry;
         private readonly Button changeTimes = Ui.Button("Change times", false);
-        private readonly Button deleteEntry = Ui.Button("Delete", false);
+        private readonly Button deleteEntry = Ui.IconButton("Delete", "trash-2", false, "red");
         private readonly Panel timeline = new Panel();
+        private readonly Label loadingTimeline = Ui.Label("Loading schedule…", 10, true);
         private readonly DateTimePicker date = new DateTimePicker();
         private readonly ComboBox channelFilter = Ui.Combo("All Channels");
         private readonly TextBox search = Ui.TextBox("Search schedule");
@@ -56,6 +57,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             timeline.AutoScroll = true;
             timeline.BackColor = Color.White;
             left.Controls.Add(timeline);
+            loadingTimeline.BackColor = Ui.PaleBlue;
+            loadingTimeline.ForeColor = Ui.Blue;
+            loadingTimeline.AutoSize = false;
+            loadingTimeline.TextAlign = ContentAlignment.MiddleCenter;
+            loadingTimeline.Size = new Size(170, 32);
+            loadingTimeline.Location = new Point(12, 6);
+            loadingTimeline.Visible = false;
+            left.Controls.Add(loadingTimeline);
+            loadingTimeline.BringToFront();
             Panel right = BuildDetails();
             Controls.Add(Ui.PageLayout("Schedule", "Broadcasts for the selected day",
                 BuildFilters(), Ui.TwoColumnContent(left, right), "calendar", () => FillChannelsAsync(true)));
@@ -102,12 +112,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (canManage)
             {
                 Button add = Ui.IconButton("Add Broadcast", "plus", true, "white");
+                add.Name = "addAction";
                 add.Location = new Point(655, 4);
                 add.Width = 155;
                 add.Anchor = AnchorStyles.Top | AnchorStyles.Right;
                 add.Click += delegate { AddBroadcast(); };
                 panel.Controls.Add(add);
-                panel.Resize += delegate { add.Left = panel.ClientSize.Width - add.Width; add.Top = 4; };
             }
             return panel;
         }
@@ -175,17 +185,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     new Point(w * 3 / 5, h - 17), new Point(w, h - 35), new Point(w, h) });
         }
 
-        // Refresh reloads the channel and programme snapshots from SQL.
+        // refresh = true rebuilds the channel hash table from SQL first.
         // Re-selecting the channel fires SelectedIndexChanged, which reloads the timeline.
         private async Task FillChannelsAsync(bool refresh = false)
         {
             try
             {
-                if (refresh)
-                {
-                    await channelService.RefreshAsync();
-                    await programmeService.RefreshAsync();
-                }
+                if (refresh) await channelService.RefreshAsync();
                 allChannels = await channelService.GetAllAsync();
             }
             catch (Exception error)
@@ -226,6 +232,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (channelFilter.SelectedItem == null) return;
             // Ignore results from an older request if the user changed the filters meanwhile
             int version = ++loadVersion;
+            loadingTimeline.Visible = true;
+            loadingTimeline.BringToFront();
             try
             {
                 List<Schedule> loaded = await scheduleService.GetByDateAsync(date.Value.Date);
@@ -259,14 +267,25 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
                 int width = 154 + (lastHour - firstHour + 1) * 120;
                 int height = 43 + Math.Max(1, channels.Count) * 58;
+                if (entries.Count == 0) height = Math.Max(height, 136);
                 Panel canvas = new Panel { Size = new Size(width, height), BackColor = Color.White };
                 timeline.Controls.Add(canvas);
                 if (entries.Count == 0)
                 {
-                    Label emptyLabel = Ui.Label("No scheduled broadcasts found for the selected filters.", 10, false);
-                    emptyLabel.Location = new Point(165, 85);
-                    emptyLabel.ForeColor = Ui.Muted;
-                    canvas.Controls.Add(emptyLabel);
+                    Panel emptyCard = Ui.Card();
+                    emptyCard.Location = new Point(165, 54);
+                    emptyCard.Size = new Size(390, 68);
+                    PictureBox emptyIcon = new PictureBox { Image = Ui.SmallIcon("calendar", "blue", 26), SizeMode = PictureBoxSizeMode.CenterImage, Location = new Point(10, 13), Size = new Size(42, 42), BackColor = Ui.PaleBlue };
+                    Ui.RoundCorners(emptyIcon, 9);
+                    emptyCard.Controls.Add(emptyIcon);
+                    Label emptyTitle = Ui.Label("No scheduled broadcasts", 11, true);
+                    emptyTitle.Location = new Point(62, 11);
+                    emptyCard.Controls.Add(emptyTitle);
+                    Label emptyHint = Ui.Label("Change the selected date or filters.", 9, false);
+                    emptyHint.ForeColor = Ui.Muted;
+                    emptyHint.Location = new Point(62, 35);
+                    emptyCard.Controls.Add(emptyHint);
+                    canvas.Controls.Add(emptyCard);
                     ShowEmptyDetails();
                 }
 
@@ -318,6 +337,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                             Cursor = Cursors.Hand
                         };
                         item.FlatAppearance.BorderColor = Ui.Border;
+                        item.FlatAppearance.MouseOverBackColor = ColorTranslator.FromHtml("#BFDBFE");
+                        item.FlatAppearance.MouseDownBackColor = ColorTranslator.FromHtml("#93C5FD");
                         Schedule clickedEntry = entry;
                         Programme selectedProgramme = programme;
                         Channel selectedChannel = channel;
@@ -334,6 +355,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
             }
             catch (Exception error) { Feedback.Error(error); }
+            finally
+            {
+                if (version == loadVersion && !IsDisposed) loadingTimeline.Visible = false;
+            }
         }
 
         private void ShowDetails(Schedule entry, Programme programme, Channel channel)

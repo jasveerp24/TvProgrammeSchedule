@@ -59,13 +59,14 @@ public sealed class catalogueManagerForm : Form
         }
         Text = "ChannelGuru - Catalogue Manager";
         StartPosition = FormStartPosition.CenterParent;
-        Size = new Size(780, 625);
-        MinimumSize = new Size(650, 540);
+        Size = new Size(840, 650);
+        MinimumSize = new Size(730, 560);
         ShowInTaskbar = false;
         MinimizeBox = false;
         MaximizeBox = false;
         BackColor = Ui.Background;
-        Font = new Font("Segoe UI", 10);
+        Font = Ui.SharedFont("Segoe UI", 10);
+        DoubleBuffered = true;
         buildLayout();
         Shown += async delegate { await loadVersionsAsync(); };
         versionList.SelectedIndexChanged += async delegate
@@ -96,48 +97,159 @@ public sealed class catalogueManagerForm : Form
     {
         TableLayoutPanel layout = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 12,
-            Padding = new Padding(20), Margin = Padding.Empty
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 8,
+            Padding = new Padding(18, 12, 18, 12),
+            Margin = Padding.Empty
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        float[] heights = { 36, 28, 28, 32, 39, 32, 32, 42, 28, 25 };
-        foreach (float height in heights)
-        {
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
-        }
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 96));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
-        Label heading = Ui.Label("Catalogue Manager", 17, true);
-        layout.Controls.Add(heading, 0, 0);
-        layout.Controls.Add(databaseLabel, 0, 1);
-        layout.Controls.Add(installedLabel, 0, 2);
-        layout.Controls.Add(tokenLabel, 0, 3);
-        FlowLayoutPanel versions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
-        versions.Controls.Add(Ui.Label("Available dataset", 10, true));
+
+        Panel headingArea = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        Panel headingIcon = popupStyle.createIconTile("clapperboard", "blue", Ui.PaleBlue);
+        headingIcon.Location = new Point(0, 4);
+        Label heading = Ui.Label("Catalogue Manager", 18, true);
+        heading.Font = Ui.DisplayFont(18);
+        heading.Location = new Point(60, 1);
+        Label subtitle = Ui.Label("Manage approved datasets and import programme metadata.", 10, false);
+        subtitle.ForeColor = Ui.Muted;
+        subtitle.Location = new Point(62, 33);
+        headingArea.Controls.AddRange(new Control[] { headingIcon, heading, subtitle });
+        layout.Controls.Add(headingArea, 0, 0);
+
+        TableLayoutPanel databaseRows = createSection(2);
+        databaseRows.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        databaseRows.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        databaseRows.Controls.Add(formatStatusLabel(databaseLabel), 0, 0);
+        databaseRows.Controls.Add(formatStatusLabel(installedLabel), 0, 1);
+        layout.Controls.Add(createSectionCard(databaseRows), 0, 1);
+
+        TableLayoutPanel tokenRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 2, RowCount = 1
+        };
+        tokenRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 32));
+        tokenRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        tokenRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        PictureBox tokenIcon = new PictureBox
+        {
+            Dock = DockStyle.Fill, Image = Ui.SmallIcon("shield-check", "blue", 21),
+            SizeMode = PictureBoxSizeMode.CenterImage, Margin = Padding.Empty
+        };
+        tokenRow.Controls.Add(tokenIcon, 0, 0);
+        tokenRow.Controls.Add(formatStatusLabel(tokenLabel), 1, 0);
+        layout.Controls.Add(createSectionCard(tokenRow), 0, 2);
+
+        TableLayoutPanel datasetRows = createSection(3);
+        datasetRows.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+        datasetRows.RowStyles.Add(new RowStyle(SizeType.Absolute, 23));
+        datasetRows.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        FlowLayoutPanel versions = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty
+        };
+        Label datasetTitle = Ui.Label("Available dataset", 10, true);
+        datasetTitle.Margin = new Padding(0, 4, 12, 0);
         versionList.Width = 225;
+        versionList.Margin = new Padding(0, 0, 0, 0);
+        versions.Controls.Add(datasetTitle);
         versions.Controls.Add(versionList);
-        layout.Controls.Add(versions, 0, 4);
-        layout.Controls.Add(manifestLabel, 0, 5);
-        layout.Controls.Add(missingLabel, 0, 6);
-        layout.Controls.Add(buttonRow(statusButton, checkButton, changeTokenButton, importButton), 0, 7);
-        layout.Controls.Add(progressLabel, 0, 8);
-        layout.Controls.Add(progressBar, 0, 9);
-        layout.Controls.Add(resultBox, 0, 10);
-        layout.Controls.Add(buttonRow(cancelButton, closeButton), 0, 11);
+        datasetRows.Controls.Add(versions, 0, 0);
+        datasetRows.Controls.Add(formatStatusLabel(manifestLabel), 0, 1);
+        datasetRows.Controls.Add(formatStatusLabel(missingLabel), 0, 2);
+        layout.Controls.Add(createSectionCard(datasetRows), 0, 3);
+
+        applyButtonIcon(statusButton, "check", "green");
+        applyButtonIcon(checkButton, "shield-check", "blue");
+        applyButtonIcon(changeTokenButton, "lock", "muted");
+        applyButtonIcon(importButton, "arrow-right", "white");
+        TableLayoutPanel actions = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Margin = Padding.Empty
+        };
+        actions.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        Button[] buttons = { statusButton, checkButton, changeTokenButton, importButton };
+        for (int index = 0; index < buttons.Length; index++)
+        {
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+            buttons[index].Dock = DockStyle.Fill;
+            buttons[index].Margin = new Padding(3, 3, 3, 5);
+            actions.Controls.Add(buttons[index], index, 0);
+        }
+        layout.Controls.Add(actions, 0, 4);
+        layout.Controls.Add(formatStatusLabel(progressLabel), 0, 5);
+
+        TableLayoutPanel operationRows = createSection(2);
+        operationRows.RowStyles.Add(new RowStyle(SizeType.Absolute, 16));
+        operationRows.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        progressBar.Margin = new Padding(0, 0, 0, 4);
+        resultBox.Font = Ui.SharedFont("Segoe UI", 10);
+        resultBox.ForeColor = Ui.Ink;
+        resultBox.BorderStyle = BorderStyle.None;
+        resultBox.Margin = new Padding(0, 8, 0, 0);
+        operationRows.Controls.Add(progressBar, 0, 0);
+        operationRows.Controls.Add(resultBox, 0, 1);
+        layout.Controls.Add(createSectionCard(operationRows), 0, 6);
+
+        FlowLayoutPanel footer = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false, Margin = Padding.Empty, Padding = new Padding(0, 5, 0, 0)
+        };
+        closeButton.Size = new Size(112, 36);
+        cancelButton.Size = new Size(148, 36);
+        closeButton.Margin = new Padding(6, 0, 0, 0);
+        cancelButton.Margin = new Padding(6, 0, 0, 0);
+        footer.Controls.Add(closeButton);
+        footer.Controls.Add(cancelButton);
+        layout.Controls.Add(footer, 0, 7);
         Controls.Add(layout);
         resultBox.Text = "Approved manifests are packaged with the application. No API requests are made until you validate a token or import missing records. Token entry is session-only.";
     }
 
-    private static FlowLayoutPanel buttonRow(params Button[] buttons)
+    private static TableLayoutPanel createSection(int rowCount)
     {
-        FlowLayoutPanel row = new FlowLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, WrapContents = false };
-        foreach (Button button in buttons)
+        TableLayoutPanel section = new TableLayoutPanel
         {
-            button.Width = 139;
-            button.Margin = new Padding(0, 3, 7, 3);
-            row.Controls.Add(button);
-        }
-        return row;
+            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = rowCount,
+            Margin = Padding.Empty, BackColor = Color.White
+        };
+        section.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        return section;
+    }
+
+    private static Panel createSectionCard(Control content)
+    {
+        Panel card = Ui.Card();
+        card.Dock = DockStyle.Fill;
+        card.Padding = new Padding(12, 6, 12, 6);
+        card.Margin = new Padding(0, 0, 0, 6);
+        card.Controls.Add(content);
+        return card;
+    }
+
+    private static Label formatStatusLabel(Label label)
+    {
+        label.AutoSize = false;
+        label.Dock = DockStyle.Fill;
+        label.Margin = Padding.Empty;
+        label.TextAlign = ContentAlignment.MiddleLeft;
+        return label;
+    }
+
+    private static void applyButtonIcon(Button button, string iconName, string colour)
+    {
+        button.Image = Ui.SmallIcon(iconName, colour, 16);
+        button.TextImageRelation = TextImageRelation.ImageBeforeText;
+        button.ImageAlign = ContentAlignment.MiddleLeft;
     }
 
     private async Task loadVersionsAsync()
@@ -360,7 +472,7 @@ public sealed class catalogueManagerForm : Form
 
         tmdbDatasetManifest manifest = selectedManifest;
         string confirmation = $"Install {manifest.datasetVersion} into {selectedStatus.databaseName}?\n\n{missingLabel.Text}\n\nExisting programmes and schedules will not be overwritten.";
-        if (MessageBox.Show(this, confirmation, "Confirm import", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+        if (!Feedback.Confirm(this, "Confirm import", confirmation, "Import", false))
         {
             return;
         }
