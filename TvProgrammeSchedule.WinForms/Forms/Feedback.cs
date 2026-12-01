@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
+using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
@@ -26,19 +27,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         public static void Error(Exception error)
         {
-            string message;
-            if (error is UnauthorizedAccessException)
-            {
-                message = error.Message;
-            }
-            else if (error is ArgumentException)
-            {
-                message = error.Message;
-            }
-            else
-            {
-                message = "Something went wrong. Please try again or contact an administrator.";
-            }
+            // UserFacingErrors exposes only validated application messages. Raw SQL/EF
+            // provider messages are replaced with a generic notice before reaching the UI.
+            string message = UserFacingErrors.GetMessage(error);
 
             Debug.WriteLine(error.GetType().Name + ": " + error.Message);
             showNotice("Action not completed", message, true);
