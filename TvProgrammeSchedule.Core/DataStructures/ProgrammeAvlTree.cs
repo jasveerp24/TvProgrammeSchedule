@@ -155,7 +155,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
         }
 
         // Protects stored IDs and programme details from external changes.
-        private Programme CopyProgramme(Programme programme)
+        // Internal static so ScheduleAvlTree can reuse it for the programme inside each broadcast.
+        internal static Programme CopyProgramme(Programme programme)
         {
             Programme copy = new Programme
             {
