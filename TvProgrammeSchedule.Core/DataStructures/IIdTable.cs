@@ -1,7 +1,7 @@
 namespace TvProgrammeSchedulingSystem.DataStructures;
 
 // What SnapshotCache needs from a hash table.
-// UserHashTable, ChannelHashTable and GenreHashTable all implement it.
+// UserHashTable, ChannelHashTable, GenreHashTable and SeriesHashTable implement it.
 public interface IIdTable<T> where T : class
 {
     T? FindById(int id);

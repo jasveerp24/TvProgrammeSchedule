@@ -25,6 +25,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label profileName = Ui.Label("", 15, true);
         private readonly Label profileRole = Ui.Label("", 10, false);
         private readonly Label message = Ui.Label("", 9, false);
+        private readonly Label currentHint = Ui.Label("", 9, false);
+        private readonly Label passwordHint = Ui.Label("", 9, false);
+        private readonly Label confirmationHint = Ui.Label("", 9, false);
 
         public MyProfileForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
@@ -51,24 +54,25 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 AutoSizeMode = AutoSizeMode.GrowAndShrink
             };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 94));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 260));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 230));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 82));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 224));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 298));
             Controls.Add(layout);
-            Resize += delegate { layout.Width = Math.Max(790, ClientSize.Width - 18); };
-            layout.Width = Math.Max(790, ClientSize.Width - 18);
 
             Panel heading = new Panel { Dock = DockStyle.Fill };
-            Button refresh = Ui.Button("Refresh", false);
-            refresh.Size = new Size(95, 36);
-            refresh.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            heading.Controls.Add(refresh);
-            heading.Resize += delegate { refresh.Location = new Point(heading.ClientSize.Width - 105, 25); };
-            refresh.Click += async delegate
+            Button refresh = Ui.RefreshButton(async delegate
             {
                 try { await userService.RefreshAsync(); await LoadMyProfileAsync(); }
                 catch (Exception error) { Feedback.Error(error); }
-            };
+            });
+            refresh.Size = new Size(36, 36);
+            heading.Controls.Add(refresh);
+            void positionRefresh()
+            {
+                refresh.Location = new Point(Math.Max(0, heading.ClientSize.Width - refresh.Width), 25);
+            }
+            heading.Resize += delegate { positionRefresh(); };
+            positionRefresh();
             Label crumb = Ui.Label("ACCOUNT  /  MY PROFILE", 8, true);
             crumb.ForeColor = Ui.Muted;
             crumb.Location = new Point(0, 0);
@@ -78,13 +82,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             heading.Controls.Add(title);
             Label subtitle = Ui.Label("Your account details and password", 9, false);
             subtitle.ForeColor = Ui.Muted;
-            subtitle.Location = new Point(0, 65);
+            subtitle.Location = new Point(0, 55);
             heading.Controls.Add(subtitle);
             layout.Controls.Add(heading, 0, 0);
 
             TableLayoutPanel columns = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
-            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 68));
+            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 29));
+            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 71));
             columns.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.Controls.Add(columns, 0, 1);
 
@@ -93,36 +97,40 @@ namespace TvProgrammeSchedule.WinForms.Forms
             profileCard.Dock = DockStyle.Fill;
             profileCard.Margin = new Padding(0, 0, 14, 0);
             columns.Controls.Add(profileCard, 0, 0);
-            Panel portrait = new Panel { BackColor = Ui.PaleBlue, Size = new Size(98, 98), Location = new Point(0, 31) };
-            Ui.RoundCorners(portrait, 49);
+            Panel portrait = new Panel { BackColor = Ui.PaleBlue, Size = new Size(90, 90), Location = new Point(0, 18) };
+            Ui.RoundCorners(portrait, 45);
             PictureBox image = new PictureBox { Dock = DockStyle.Fill, Image = Ui.SmallIcon("user", "blue", 51), SizeMode = PictureBoxSizeMode.CenterImage };
             portrait.Controls.Add(image);
             profileCard.Controls.Add(portrait);
             profileName.AutoSize = false;
             profileName.TextAlign = ContentAlignment.MiddleCenter;
-            profileName.SetBounds(0, 149, 200, 35);
+            profileName.SetBounds(0, 113, 200, 32);
             profileCard.Controls.Add(profileName);
             profileRole.AutoSize = false;
-            profileRole.ForeColor = Ui.Muted;
+            profileRole.ForeColor = Ui.Blue;
+            profileRole.BackColor = Ui.PaleBlue;
+            Ui.RoundCorners(profileRole, 12);
             profileRole.TextAlign = ContentAlignment.MiddleCenter;
-            profileRole.SetBounds(0, 186, 200, 25);
+            profileRole.SetBounds(0, 149, 200, 25);
             profileCard.Controls.Add(profileRole);
             Label roleHint = Ui.Label("Role assigned by administrator", 9, false);
             roleHint.ForeColor = Ui.Muted;
             roleHint.AutoSize = false;
             roleHint.TextAlign = ContentAlignment.MiddleCenter;
-            roleHint.SetBounds(0, 230, 200, 27);
+            roleHint.SetBounds(0, 188, 200, 24);
             profileCard.Controls.Add(roleHint);
-            profileCard.Resize += delegate
+            void arrangeProfile()
             {
                 portrait.Left = (profileCard.ClientSize.Width - portrait.Width) / 2;
-                profileName.Width = profileCard.ClientSize.Width - 28;
+                profileName.Width = Math.Max(20, profileCard.ClientSize.Width - 28);
                 profileName.Left = 14;
-                profileRole.Width = profileCard.ClientSize.Width - 28;
-                profileRole.Left = 14;
-                roleHint.Width = profileCard.ClientSize.Width - 28;
+                profileRole.Width = Math.Max(20, Math.Min(160, profileCard.ClientSize.Width - 28));
+                profileRole.Left = (profileCard.ClientSize.Width - profileRole.Width) / 2;
+                roleHint.Width = Math.Max(20, profileCard.ClientSize.Width - 28);
                 roleHint.Left = 14;
-            };
+            }
+            profileCard.Resize += delegate { arrangeProfile(); };
+            arrangeProfile();
 
             // Right card: read-only account details from dbo.users
             Panel details = Ui.Card();
@@ -132,18 +140,18 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Label accountTitle = Ui.Label("Account details", 12, true);
             accountTitle.Location = new Point(19, 17);
             details.Controls.Add(accountTitle);
-            Label sub = Ui.Label("Username and role can only be changed by an administrator.", 9, false);
+            Label sub = Ui.Label("Account information managed by your administrator.", 9, false);
             sub.ForeColor = Ui.Muted;
             sub.Location = new Point(19, 49);
             details.Controls.Add(sub);
 
-            TableLayoutPanel fields = new TableLayoutPanel { ColumnCount = 2, RowCount = 2, Height = 162, Padding = new Padding(19, 0, 19, 0) };
+            TableLayoutPanel fields = new TableLayoutPanel { ColumnCount = 2, RowCount = 2, Height = 145, BackColor = Color.White, Padding = new Padding(19, 0, 19, 0) };
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             fields.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             fields.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             // Inset 1px each side so the table does not paint over the card's rounded border.
-            fields.Location = new Point(1, 88);
+            fields.Location = new Point(1, 70);
             fields.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             details.Controls.Add(fields);
             details.Resize += delegate { fields.Width = details.ClientSize.Width - 2; };
@@ -156,7 +164,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             // Bottom card: change password
             Panel passwordCard = Ui.Card();
             passwordCard.Dock = DockStyle.Fill;
-            passwordCard.Margin = new Padding(0, 17, 0, 0);
+            passwordCard.Margin = new Padding(0, 14, 0, 0);
             layout.Controls.Add(passwordCard, 0, 2);
             PictureBox shield = new PictureBox
             {
@@ -169,20 +177,19 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Label securityTitle = Ui.Label("Change password", 11, true);
             securityTitle.Location = new Point(52, 17);
             passwordCard.Controls.Add(securityTitle);
-            Label securityText = Ui.Label("Enter your current password, then your new password twice (" +
-                PasswordValidator.RulesSummary + ").", 9, false);
+            Label securityText = Ui.Label("Enter your current password, then choose and confirm your new password.", 9, false);
             securityText.ForeColor = Ui.Muted;
-            securityText.Location = new Point(19, 50);
+            securityText.Location = new Point(19, 45);
             securityText.MaximumSize = new Size(1050, 0);
             passwordCard.Controls.Add(securityText);
+            passwordCard.Resize += delegate { securityText.MaximumSize = new Size(Math.Max(200, passwordCard.ClientSize.Width - 38), 0); };
 
-            TableLayoutPanel passwordFields = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, Height = 66, Padding = new Padding(19, 0, 19, 0) };
+            TableLayoutPanel passwordFields = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, Height = 176, BackColor = Color.White, Padding = new Padding(19, 0, 19, 0) };
             passwordFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3333f));
             passwordFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3333f));
             passwordFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3334f));
             passwordFields.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            // Ends at y=144, clear of the buttons at y=155, and inset 1px to keep the card border visible.
-            passwordFields.Location = new Point(1, 78);
+            passwordFields.Location = new Point(1, 75);
             passwordFields.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             passwordCard.Controls.Add(passwordFields);
             passwordCard.Resize += delegate { passwordFields.Width = passwordCard.ClientSize.Width - 2; };
@@ -190,53 +197,192 @@ namespace TvProgrammeSchedule.WinForms.Forms
             AddField(passwordFields, "Current password", currentPasswordBox, 0, 0, false, true);
             AddField(passwordFields, "New password", newPasswordBox, 1, 0, false, true);
             AddField(passwordFields, "Confirm new password", confirmPasswordBox, 2, 0, false, true);
+            addPasswordHint(passwordFields, 0, currentHint);
+            addPasswordHint(passwordFields, 1, passwordHint);
+            addPasswordHint(passwordFields, 2, confirmationHint);
+            currentPasswordBox.TextChanged += delegate { updatePasswordHints(); };
+            newPasswordBox.TextChanged += delegate { updatePasswordHints(); };
+            confirmPasswordBox.TextChanged += delegate { updatePasswordHints(); };
+            updatePasswordHints();
 
             Button save = Ui.IconButton("Change password", "check", true, "white");
             save.Size = new Size(170, 39);
-            save.Location = new Point(19, 155);
+            save.Location = new Point(0, 240);
             save.Click += ChangePassword;
             passwordCard.Controls.Add(save);
             Button clear = Ui.Button("Clear", false);
             clear.Size = new Size(104, 39);
-            clear.Location = new Point(200, 155);
+            clear.Location = new Point(0, 240);
             clear.Click += delegate { ClearPasswords(); message.Text = ""; };
             passwordCard.Controls.Add(clear);
-            message.Location = new Point(320, 166);
+            message.Location = new Point(19, 240);
+            message.AutoSize = false;
+            message.AutoEllipsis = true;
+            message.TextAlign = ContentAlignment.MiddleLeft;
             message.ForeColor = Ui.Muted;
             passwordCard.Controls.Add(message);
+
+            bool arrangingPassword = false;
+            void arrangePasswordSection()
+            {
+                if (arrangingPassword) return;
+                arrangingPassword = true;
+                try
+                {
+                    int fieldsTop = Math.Max(75, securityText.Bottom + 13);
+                    passwordFields.Top = fieldsTop;
+                    // Reserve room for every rule, independent of the text currently displayed.
+                    int hintWidth = Math.Max(50, (passwordFields.ClientSize.Width - 38) / 3 - 17);
+                    string maximumRules = "At least " + PasswordValidator.MinimumPasswordLength + " characters long." +
+                        "\nInclude one uppercase letter.\nInclude one lowercase letter.\nInclude one digit.\nInclude one special character.";
+                    Size measured = TextRenderer.MeasureText(maximumRules, passwordHint.Font,
+                        new Size(hintWidth, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl);
+                    int hintHeight = Math.Max(passwordHint.Font.Height * 5 + 6, measured.Height + 6);
+                    foreach (Label hint in new[] { currentHint, passwordHint, confirmationHint })
+                    {
+                        hint.Height = hintHeight;
+                    }
+                    passwordFields.Height = 70 + hintHeight + 2;
+                    int buttonTop = passwordFields.Bottom + 8;
+                    save.Location = new Point(Math.Max(19, passwordCard.ClientSize.Width - 19 - save.Width), buttonTop);
+                    clear.Location = new Point(Math.Max(19, save.Left - 12 - clear.Width), buttonTop);
+                    message.SetBounds(19, buttonTop, Math.Max(1, clear.Left - 31), save.Height);
+                    int rowHeight = buttonTop + save.Height + 16 + passwordCard.Margin.Top;
+                    if (layout.RowStyles[2].Height != rowHeight) layout.RowStyles[2].Height = rowHeight;
+                }
+                finally
+                {
+                    arrangingPassword = false;
+                }
+            }
+            passwordFields.Resize += delegate { arrangePasswordSection(); };
+            passwordCard.Resize += delegate { arrangePasswordSection(); };
+            arrangePasswordSection();
         }
 
         private static void AddField(TableLayoutPanel parent, string label, TextBox box, int column, int row, bool readOnly, bool password)
         {
-            Panel cell = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 13, 7) };
+            Panel cell = new Panel { BackColor = Color.White, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 13, 7) };
             Label caption = Ui.Label(label, 9, false);
             caption.ForeColor = Ui.Muted;
             caption.Location = new Point(0, 2);
             cell.Controls.Add(caption);
             box.Location = new Point(0, 25);
             box.Width = 160;
-            box.Font = new Font("Segoe UI", 10);
+            box.Font = Ui.SharedFont("Segoe UI", 10);
             box.BorderStyle = BorderStyle.FixedSingle;
             box.ReadOnly = readOnly;
             box.UseSystemPasswordChar = password;
-            box.BackColor = readOnly ? Ui.Background : Color.White;
+            box.BackColor = Color.White;
             if (password)
             {
                 // Editable fields get the same rounded frame and focus ring as the editor panels.
                 box.AccessibleName = label;
-                InputShell shell = new InputShell(box, showPasswordToggle: true)
+                box.PlaceholderText = label;
+                if (label == "Confirm new password") box.PlaceholderText = "Repeat password";
+                authInputStyle shell = new authInputStyle(box, "lock", authInputStyle.createPasswordToggle(box))
                 {
-                    Location = new Point(0, 22)
+                    Location = new Point(0, 22), Height = 42
                 };
                 cell.Controls.Add(shell);
                 cell.Resize += delegate { shell.Width = Math.Max(70, cell.ClientSize.Width - 2); };
+                shell.Width = Math.Max(70, cell.ClientSize.Width - 2);
                 parent.Controls.Add(cell, column, row);
                 return;
             }
-            box.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
-            cell.Controls.Add(box);
-            cell.Resize += delegate { box.Width = Math.Max(70, cell.ClientSize.Width - 2); };
+            box.BorderStyle = BorderStyle.None;
+            box.BackColor = Ui.Surface;
+            box.Font = Ui.SharedFont("Segoe UI", 10, FontStyle.Bold);
+            box.TabStop = false;
+            Panel valueCard = new Panel { BackColor = Ui.Surface, Location = new Point(0, 23), Height = 39 };
+            Ui.RoundCorners(valueCard, 7);
+            box.Location = new Point(10, 10);
+            valueCard.Controls.Add(box);
+            cell.Controls.Add(valueCard);
+            void arrangeValue()
+            {
+                valueCard.Width = Math.Max(70, cell.ClientSize.Width - 2);
+                box.Width = Math.Max(45, valueCard.Width - 20);
+            }
+            cell.Resize += delegate { arrangeValue(); };
+            arrangeValue();
             parent.Controls.Add(cell, column, row);
+        }
+
+        private static void addPasswordHint(TableLayoutPanel fields, int column, Label hint)
+        {
+            Control? cell = fields.GetControlFromPosition(column, 0);
+            if (cell == null) return;
+            hint.AutoSize = false;
+            hint.Location = new Point(2, 70);
+            hint.Height = 100;
+            hint.TextAlign = ContentAlignment.TopLeft;
+            hint.UseMnemonic = false;
+            cell.Controls.Add(hint);
+            void arrange() { hint.Width = Math.Max(50, cell.ClientSize.Width - 4); }
+            cell.Resize += delegate { arrange(); };
+            arrange();
+        }
+
+        private void updatePasswordHints()
+        {
+            currentHint.Text = "Enter your existing password.";
+            currentHint.ForeColor = Ui.Muted;
+            if (currentPasswordBox.TextLength > 0)
+            {
+                currentHint.Text = "Current password entered. Will be verified on save.";
+                currentHint.ForeColor = Ui.Muted;
+            }
+            passwordHint.Text = PasswordValidator.RulesSummary;
+            passwordHint.ForeColor = Ui.Muted;
+            bool invalid = false;
+            if (newPasswordBox.TextLength > 0)
+            {
+                try
+                {
+                    PasswordValidator.validatePassword(newPasswordBox.Text);
+                    passwordHint.Text = "Password meets all requirements.";
+                    passwordHint.ForeColor = Ui.Green;
+                }
+                catch (ArgumentException error)
+                {
+                    passwordHint.Text = error.Message.Replace("Invalid password: \n", "")
+                        .Replace("Password must contain at least ", "Include ")
+                        .Replace("Password must be at least ", "At least ")
+                        .Replace(" \n", Environment.NewLine);
+                    passwordHint.ForeColor = Ui.Red;
+                    invalid = true;
+                }
+            }
+            setPasswordBorder(newPasswordBox, invalid);
+            confirmationHint.Text = "Re-enter your new password.";
+            confirmationHint.ForeColor = Ui.Muted;
+            bool mismatch = false;
+            if (confirmPasswordBox.TextLength > 0)
+            {
+                if (confirmPasswordBox.Text == newPasswordBox.Text)
+                {
+                    confirmationHint.Text = "Passwords match.";
+                    confirmationHint.ForeColor = Ui.Green;
+                }
+                else
+                {
+                    confirmationHint.Text = "Passwords do not match.";
+                    confirmationHint.ForeColor = Ui.Red;
+                    mismatch = true;
+                }
+            }
+            setPasswordBorder(confirmPasswordBox, mismatch);
+            if (currentPasswordBox.TextLength > 0) setPasswordBorder(currentPasswordBox, false);
+        }
+
+        private static void setPasswordBorder(TextBox box, bool invalid)
+        {
+            if (box.Parent is authInputStyle shell)
+            {
+                shell.Tag = invalid;
+                shell.Invalidate();
+            }
         }
 
         private async Task LoadMyProfileAsync()
@@ -251,12 +397,25 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
 
                 // From the database, not the session, so a role changed by an admin shows straight away
-                string roleText = !Enum.TryParse(record.Role, true, out UserRole role) ? record.Role
-                    : role == UserRole.Admin ? "Administrator" : role.ToString();
+                string roleText = record.Role;
+                if (Enum.TryParse(record.Role, true, out UserRole role))
+                {
+                    roleText = role.ToString();
+                    if (role == UserRole.Admin) roleText = "Administrator";
+                }
                 usernameBox.Text = record.Username;
                 roleBox.Text = roleText;
                 createdBox.Text = record.CreationDate.ToString("dd MMM yyyy");
-                statusBox.Text = record.Active ? "Active" : "Disabled";
+                if (record.Active)
+                {
+                    statusBox.Text = "Active";
+                    statusBox.ForeColor = Ui.Green;
+                }
+                else
+                {
+                    statusBox.Text = "Disabled";
+                    statusBox.ForeColor = Ui.Red;
+                }
                 profileName.Text = record.Username;
                 profileRole.Text = roleText;
             }
@@ -266,7 +425,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private async void ChangePassword(object? sender, EventArgs e)
         {
             Control? button = sender as Control;
-            if (button != null) button.Enabled = false;
+            if (button != null)
+            {
+                button.Enabled = false;
+                button.Text = "Changing password…";
+            }
+            message.Text = "Updating account security…";
+            message.ForeColor = Ui.Muted;
             try
             {
                 if (newPasswordBox.Text != confirmPasswordBox.Text)
@@ -287,13 +452,30 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
             catch (Exception error)
             {
+                updatePasswordHints();
+                if (string.IsNullOrWhiteSpace(currentPasswordBox.Text) ||
+                    (error is ArgumentException && error.Message == "The current password is incorrect."))
+                {
+                    currentHint.Text = error.Message;
+                    if (string.IsNullOrWhiteSpace(currentPasswordBox.Text)) currentHint.Text = "Enter your current password.";
+                    currentHint.ForeColor = Ui.Red;
+                    setPasswordBorder(currentPasswordBox, true);
+                }
                 message.Text = "Password not changed.";
                 message.ForeColor = Ui.Red;
                 Feedback.Error(error);
+                if (IsDisposed) return;
+                if (currentHint.ForeColor == Ui.Red && currentPasswordBox.Parent is authInputStyle currentShell) currentShell.shakeInvalid();
+                if (passwordHint.ForeColor == Ui.Red && newPasswordBox.Parent is authInputStyle newShell) newShell.shakeInvalid();
+                if (confirmationHint.ForeColor == Ui.Red && confirmPasswordBox.Parent is authInputStyle confirmationShell) confirmationShell.shakeInvalid();
             }
             finally
             {
-                if (button != null) button.Enabled = true;
+                if (button != null && !button.IsDisposed)
+                {
+                    button.Text = "Change password";
+                    button.Enabled = true;
+                }
             }
         }
 
@@ -304,7 +486,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             confirmPasswordBox.Clear();
             foreach (TextBox box in new[] { currentPasswordBox, newPasswordBox, confirmPasswordBox })
             {
-                if (box.Parent is InputShell shell) shell.HidePassword();
+                box.UseSystemPasswordChar = true;
+                setPasswordBorder(box, false);
             }
         }
     }

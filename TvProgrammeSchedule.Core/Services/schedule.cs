@@ -101,12 +101,12 @@ public class ScheduleService
 
         await using var db = new TvScheduleContext(_options);
 
-        Programme programme = await CheckParentsExistAsync(db, schedule);
-        schedule.EndTime = EndTimeFor(programme, schedule.StartTime);
-
         // Only one schedule change at a time, across every PC (see ScheduleDbLock)
         await using (IDbContextTransaction? transaction = await ScheduleDbLock.BeginAsync(db))
         {
+            Programme programme = await CheckParentsExistAsync(db, schedule);
+            schedule.EndTime = EndTimeFor(programme, schedule.StartTime);
+
             // Checked inside the lock, so nobody can book the slot between this check and the save
             await CheckOverlapAsync(
                 db,
