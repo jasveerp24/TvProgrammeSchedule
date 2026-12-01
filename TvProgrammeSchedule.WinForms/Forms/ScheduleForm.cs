@@ -205,8 +205,20 @@ namespace TvProgrammeSchedule.WinForms.Forms
             channelFilter.Items.Add("All Channels");
             foreach (Channel c in allChannels)
                 channelFilter.Items.Add(c.Name);
-            int keep = chosen == null ? -1 : channelFilter.Items.IndexOf(chosen);
-            channelFilter.SelectedIndex = keep > 0 ? keep : 0;
+            int keep = -1;
+            if (chosen != null)
+            {
+                keep = channelFilter.Items.IndexOf(chosen);
+            }
+
+            if (keep > 0)
+            {
+                channelFilter.SelectedIndex = keep;
+            }
+            else
+            {
+                channelFilter.SelectedIndex = 0;
+            }
         }
 
         private static DateTime StartOf(Schedule entry)
@@ -368,12 +380,21 @@ namespace TvProgrammeSchedule.WinForms.Forms
             deleteEntry.Visible = canManage;
             string genreName = programme.Genre?.Name ?? "";
             detailTitle.Text = programme.Title;
-            detailSubtitle.Text = programme.Series == null
-                ? genreName
-                : genreName + " · " + programme.Series.SeriesName;
+            if (programme.Series == null)
+            {
+                detailSubtitle.Text = genreName;
+            }
+            else
+            {
+                detailSubtitle.Text = genreName + " · " + programme.Series.SeriesName;
+            }
+
             detailTime.Text = "Time: " + StartOf(entry).ToString("dd MMM yyyy, HH:mm") +
-                " - " + EndOf(entry).ToString("HH:mm") +
-                (EndOf(entry).Date > StartOf(entry).Date ? " (next day)" : "");
+                " - " + EndOf(entry).ToString("HH:mm");
+            if (EndOf(entry).Date > StartOf(entry).Date)
+            {
+                detailTime.Text += " (next day)";
+            }
             detailChannel.Text = "Channel: " + channel.ChannelNum + " " + channel.Name;
             detailGenre.Text = "Genre: " + genreName;
             detailRating.Text = "Audience rating: " + audienceRatingDisplay.format(programme.AudienceRating);
@@ -444,9 +465,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             try
             {
                 Permissions.Require(Permissions.CanManageSchedule(session));
-                List<Programme> programmes = entry.Programme != null
-                    ? new List<Programme> { entry.Programme }
-                    : await programmeService.GetAllAsync();
+                List<Programme> programmes;
+                if (entry.Programme != null)
+                {
+                    programmes = new List<Programme> { entry.Programme };
+                }
+                else
+                {
+                    programmes = await programmeService.GetAllAsync();
+                }
 
                 TimeSpan start;
                 using (BroadcastDialog dialog = new BroadcastDialog(allChannels, programmes,
@@ -729,7 +756,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
             DateTime ends = start.Value.AddMinutes(chosen.DurationMinutes);
             end.Value = ends;
-            endLabel.Text = ends.Date > start.Value.Date ? "End time (next day)" : "End time (from duration)";
+            if (ends.Date > start.Value.Date)
+            {
+                endLabel.Text = "End time (next day)";
+            }
+            else
+            {
+                endLabel.Text = "End time (from duration)";
+            }
         }
 
         private void Save(object? sender, EventArgs e)
