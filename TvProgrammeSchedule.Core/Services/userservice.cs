@@ -289,20 +289,31 @@ public class UserService
             .ToArrayAsync();
 
         // Slow hashing runs before entering the cache gate.
+                // Slow hashing runs in the background, before entering the cache gate,
+        // and outside any database work.
         string?[] preparedHashes = await Task.Run(() =>
         {
             var hashes = new string?[originalUsers.Length];
 
-            for (int i = 0; i < originalUsers.Length; i++)
+            // One password per CPU core at a time
+            var options = new ParallelOptions
+            {
+                MaxDegreeOfParallelism = Environment.ProcessorCount
+            };
+
+            // Each iteration reads only its own user and writes only its own slot,
+            // so the threads never share anything that changes
+            Parallel.For(0, originalUsers.Length, options, i =>
             {
                 string password = originalUsers[i].Password;
 
+                // Skip empty passwords and passwords that are already hashed
                 if (!string.IsNullOrWhiteSpace(password) &&
                     !PasswordHasher.IsHash(password))
                 {
                     hashes[i] = PasswordHasher.HashPassword(password);
                 }
-            }
+            });
 
             return hashes;
         });

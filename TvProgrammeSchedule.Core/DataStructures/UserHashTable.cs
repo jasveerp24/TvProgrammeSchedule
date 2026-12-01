@@ -1,12 +1,11 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
-using System.Text;
 using TvProgrammeSchedulingSystem.Models;
+using TvProgrammeSchedulingSystem.DataStructures;
 
 namespace TvProgrammeSchedule.Core.DataStructures
 {
-    //Structure to store key and value pairs
-    public class UserHashTable : TvProgrammeSchedulingSystem.DataStructures.IIdTable<UserRecord>
+    public class UserHashTable : IIdTable<UserRecord>
     {
         private class HashNode
         {
@@ -20,144 +19,251 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 Value = value;
             }
         }
-        //Array of linked lists to deal with collisions
+
         private HashNode?[] buckets;
         private int size;
-        private const int DEFAULT_CAPACITY = 16;
 
-        public UserHashTable(int capacity = DEFAULT_CAPACITY)
+        private const int InitialCapacity = 16;
+
+        private readonly WriteLock writeLock = new WriteLock();
+
+        public UserHashTable(int capacity = InitialCapacity)
         {
-            if (capacity <= 0) throw new ArgumentException("Capacity must be positive.");
+            if (capacity <= 0)
+            {
+                throw new ArgumentException("Capacity must be positive.");
+            }
+
             buckets = new HashNode?[capacity];
             size = 0;
         }
 
-        //Hash function for bucket idx
-        public int Count => size;
+        public int Count => writeLock.Read(() => size);
+
+        public int Capacity => writeLock.Read(() => buckets.Length);
+
+        private static void ValidateKey(int key)
+        {
+            if (key <= 0)
+            {
+                throw new ArgumentException("User ID must be positive.");
+            }
+        }
 
         private int GetBucketIndex(int key)
         {
-            if (key <= 0) throw new ArgumentException("User ID must be positive.");
-            int hashCode = key.GetHashCode();
-            return Math.Abs(hashCode % buckets.Length);
+            return key % buckets.Length;
         }
 
-        //Add a key and value
-        // Used by SnapshotCache: the key is the user's own ID
+        private HashNode? FindNode(int key)
+        {
+            HashNode? node = buckets[GetBucketIndex(key)];
+
+            while (node != null && node.Key != key)
+            {
+                node = node.Next;
+            }
+
+            return node;
+        }
+
         public void Put(UserRecord user)
         {
-            if (user == null) throw new ArgumentNullException(nameof(user));
+            if (user == null)
+            {
+                throw new ArgumentNullException(nameof(user));
+            }
+
             Put(user.UserId, user);
         }
 
         public void Put(int key, UserRecord value)
         {
-            if (value == null) throw new ArgumentNullException(nameof(value));
-            if (value.UserId != key) throw new ArgumentException("Key must match the user ID.");
-            int bucketIdx = GetBucketIndex(key);
-            HashNode? node = buckets[bucketIdx];
+            if (value == null)
+            {
+                throw new ArgumentNullException(nameof(value));
+            }
 
-            //check if the key already exists
-            while (node != null)
+            if (value.UserId != key)
             {
-                if (node.Key.Equals(key))
-                {
-                    node.Value = value; // Update existing value
-                    return;
-                }
-                node = node.Next;
+                throw new ArgumentException("Key must match the user ID.");
             }
-            if ((long)(size + 1) * 4 > (long)buckets.Length * 3)
+
+            ValidateKey(key);
+
+            writeLock.Write(() => UpdateOrInsert(key, value));
+        }
+
+        private void UpdateOrInsert(int key, UserRecord value)
+        {
+            HashNode? existingNode = FindNode(key);
+
+            if (existingNode != null)
             {
-                Resize();
-                bucketIdx = GetBucketIndex(key);
+                existingNode.Value = value;
+                return;
             }
-            //Adding new node to the beginning of the chain(linked list)
+
+            EnsureCapacity();
+            InsertNode(key, value);
+        }
+
+        private void EnsureCapacity()
+        {
+            if ((long)(size + 1) * 4 <= (long)buckets.Length * 3)
+            {
+                return;
+            }
+
+            Resize();
+        }
+
+        private void InsertNode(int key, UserRecord value)
+        {
+            int index = GetBucketIndex(key);
+
             HashNode newNode = new HashNode(key, value);
-            newNode.Next = buckets[bucketIdx];
-            buckets[bucketIdx] = newNode;
+            newNode.Next = buckets[index];
+
+            buckets[index] = newNode;
             size++;
         }
 
-        // Get value by key
         public UserRecord Get(int key)
         {
-            int bucketIdx = GetBucketIndex(key);
-            HashNode? node = buckets[bucketIdx];
+            ValidateKey(key);
 
-            while (node != null)
+            return writeLock.Read(() => RetrieveRecord(key));
+        }
+
+        private UserRecord RetrieveRecord(int key)
+        {
+            HashNode? result = FindNode(key);
+
+            if (result == null)
             {
-                if (node.Key.Equals(key))
-                {
-                    return node.Value;
-                }
-                node = node.Next;
+                throw new KeyNotFoundException($"{key} Key cannot be found.");
             }
 
-            throw new KeyNotFoundException($"{key} Key cannot be found.");
+            return result.Value;
         }
 
         public UserRecord? FindById(int key)
         {
-            HashNode? node = buckets[GetBucketIndex(key)];
-            while (node != null)
-            {
-                if (node.Key == key) return node.Value;
-                node = node.Next;
-            }
-            return null;
+            ValidateKey(key);
+
+            return writeLock.Read(() => FindNode(key)?.Value);
         }
 
         public bool Delete(int key)
         {
-            int index = GetBucketIndex(key);
-            HashNode? node = buckets[index];
-            HashNode? previous = null;
-            while (node != null)
-            {
-                if (node.Key == key)
-                {
-                    if (previous == null) buckets[index] = node.Next;
-                    else previous.Next = node.Next;
-                    size--;
-                    return true;
-                }
-                previous = node;
-                node = node.Next;
-            }
-            return false;
+            ValidateKey(key);
+
+            return writeLock.Write(() => RemoveNode(key));
         }
 
-        // dev1's name for Delete, kept so its tests and callers still compile
-        public bool Remove(int key) => Delete(key);
+        private bool RemoveNode(int key)
+        {
+            int index = GetBucketIndex(key);
+            HashNode? first = buckets[index];
+
+            if (first == null)
+            {
+                return false;
+            }
+
+            if (first.Key == key)
+            {
+                return RemoveFirst(index);
+            }
+
+            return RemoveFollowing(first, key);
+        }
+
+        private bool RemoveFirst(int index)
+        {
+            buckets[index] = buckets[index]!.Next;
+            size--;
+
+            return true;
+        }
+
+        private bool RemoveFollowing(HashNode previous, int key)
+        {
+            while (previous.Next != null && previous.Next.Key != key)
+            {
+                previous = previous.Next;
+            }
+
+            if (previous.Next == null)
+            {
+                return false;
+            }
+
+            previous.Next = previous.Next.Next;
+            size--;
+
+            return true;
+        }
+
+        public bool Remove(int key)
+        {
+            return Delete(key);
+        }
 
         public UserRecord[] ToArray()
         {
-            var result = new UserRecord[size];
-            int index = 0;
-            for (int i = 0; i < buckets.Length; i++)
-                for (HashNode? node = buckets[i]; node != null; node = node.Next)
-                    result[index++] = node.Value;
-            return result;
+            return writeLock.Read(CopyAllUsers);
+        }
+
+        private UserRecord[] CopyAllUsers()
+        {
+            List<UserRecord> users = new List<UserRecord>(size);
+
+            foreach (HashNode? bucket in buckets)
+            {
+                AppendChain(bucket, users);
+            }
+
+            return users.ToArray();
+        }
+
+        private static void AppendChain(HashNode? node, List<UserRecord> users)
+        {
+            while (node != null)
+            {
+                users.Add(node.Value);
+                node = node.Next;
+            }
         }
 
         private void Resize()
         {
-            var larger = new HashNode?[checked(buckets.Length * 2)];
-            for (int i = 0; i < buckets.Length; i++)
-            {
-                HashNode? node = buckets[i];
-                while (node != null)
-                {
-                    HashNode? next = node.Next;
-                    int index = node.Key % larger.Length;
-                    node.Next = larger[index];
-                    larger[index] = node;
-                    node = next;
-                }
-            }
-            buckets = larger;
-        }
-        } 
-    }
+            HashNode?[] expandedBuckets =
+                new HashNode?[checked(buckets.Length * 2)];
 
+            foreach (HashNode? bucket in buckets)
+            {
+                RedistributeNodes(bucket, expandedBuckets);
+            }
+
+            buckets = expandedBuckets;
+        }
+
+        private void RedistributeNodes(
+            HashNode? node,
+            HashNode?[] destination)
+        {
+            while (node != null)
+            {
+                HashNode? nextNode = node.Next;
+                int newIndex = node.Key % destination.Length;
+
+                node.Next = destination[newIndex];
+                destination[newIndex] = node;
+
+                node = nextNode;
+            }
+        }
+    }
+}
