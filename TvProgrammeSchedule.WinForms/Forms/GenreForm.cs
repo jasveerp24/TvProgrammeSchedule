@@ -24,7 +24,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly TextBox description = Ui.TextBox("Description");
         private readonly Label editorTitle = Ui.Label("Genre details", 11, true);
         private readonly Label footer = Ui.Label("", 8, false);
-        private readonly Label emptyList = Ui.Label("No genres found.", 10, false);
         private List<Genre> allGenres = new List<Genre>();
         private int editingId;
 
@@ -40,10 +39,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel left = Ui.Card();
             left.Padding = new Padding(0);
             left.Controls.Add(grid);
-            emptyList.ForeColor = Ui.Muted;
-            emptyList.Location = new Point(24, 65);
-            left.Controls.Add(emptyList);
-            emptyList.BringToFront();
+            Ui.setEmptyText(grid, "No genres found.");
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Genres", "Categories used to group programmes",
                 BuildFilterBar(), Ui.TwoColumnContent(left, right), "filter", () => LoadGenresAsync(true)));
@@ -71,12 +67,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (canEdit)
             {
                 Button add = Ui.IconButton("Add Genre", "plus", true, "white");
+                add.Name = "addAction";
                 add.Width = 140;
                 add.Location = new Point(650, 4);
                 add.Anchor = AnchorStyles.Top | AnchorStyles.Right;
                 add.Click += delegate { ClearEditor(); };
                 filter.Controls.Add(add);
-                filter.Resize += delegate { add.Left = filter.ClientSize.Width - add.Width; add.Top = 4; };
             }
             return filter;
         }
@@ -116,6 +112,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         // refresh = true rebuilds the genre hash table from SQL, picking up changes made elsewhere
         private async Task LoadGenresAsync(bool refresh = false)
         {
+            using IDisposable loading = Ui.beginGridLoad(grid);
             try
             {
                 if (refresh) await genreService.RefreshAsync();
@@ -140,7 +137,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 int row = grid.Rows.Add(g.Name, g.Description ?? "");
                 grid.Rows[row].Tag = g;
             }
-            emptyList.Visible = genres.Count == 0;
             footer.Text = genres.Count + " genre(s) displayed";
             if (genres.Count == 0) ClearEditor();
             else { grid.Rows[0].Selected = true; ShowSelected(); }

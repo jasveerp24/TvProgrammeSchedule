@@ -128,7 +128,7 @@ public class IntHashTableConcurrencyTests
                 Assert.IsTrue(currentCount >= 0 && currentCount <= total);
                 Assert.IsTrue(currentCapacity > 0);
                 table.ValidateInvariants();
-                _ = table.ToArray();
+                table.ToArray();
             }
         })).ToArray();
 

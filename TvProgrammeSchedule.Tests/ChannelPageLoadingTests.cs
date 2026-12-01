@@ -163,7 +163,7 @@ public class ChannelPageLoadingTests
             () => Task.CompletedTask,
             () => Task.CompletedTask);
 
-        AggregateException error = await Assert.ThrowsExceptionAsync<AggregateException>(
+        AggregateException error = await Assert.ThrowsExactlyAsync<AggregateException>(
             () => loader.LoadAsync());
 
         Assert.AreEqual(2, error.Flatten().InnerExceptions.Count);

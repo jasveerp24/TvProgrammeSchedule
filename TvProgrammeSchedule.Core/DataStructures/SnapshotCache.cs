@@ -144,6 +144,20 @@ public sealed class SnapshotCache<T> where T : class
         }
     }
 
+    // Discards an unreliable snapshot after SQL has saved.
+    public void Invalidate()
+    {
+        if (!insideGate.Value)
+        {
+            throw new InvalidOperationException("Invalidate must be called inside WriteAsync.");
+        }
+
+        tableLock.Write(() =>
+        {
+            table = null;
+        });
+    }
+
     private void ChangeTable(Action<IIdTable<T>> change)
     {
         // Changing the table outside the gate could race with a reload
