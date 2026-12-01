@@ -25,6 +25,17 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly ToolTip hints = new ToolTip();
         private readonly DbContextOptions<TvScheduleContext> options;
         private bool loadingOnAir;
+        private bool hasLiveBroadcast;
+        private bool scheduleAvailable;
+        private DateTime loadedDay;
+        private DateTime lastRequestedDay;
+        private List<Schedule> todaysSchedules = new List<Schedule>();
+        private readonly List<broadcastTile> displayedTiles = new List<broadcastTile>();
+        private readonly System.Windows.Forms.Timer badgeTimer = new System.Windows.Forms.Timer { Interval = 50 };
+        private readonly System.Diagnostics.Stopwatch badgeClock = new System.Diagnostics.Stopwatch();
+        private readonly glowAnimation liveDot = new glowAnimation(null, Color.FromArgb(148, 163, 184),
+            ColorTranslator.FromHtml("#EF4444"), 10, 2000, 0, true);
+        private readonly Label airHeading = Ui.Label("Checking schedule", 13, true);
 
         public WelcomePage(AuthenticationService authentication, Action openSchedule, string displayName,
             DbContextOptions<TvScheduleContext> options)
@@ -41,9 +52,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 ColumnCount = 1, RowCount = 4, Padding = new Padding(26, 10, 26, 12)
             };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            // Sized to fit the page area of a maximised 1280x720 (150%) screen without scrolling.
+            // Keep the broadcast panel compact; the page scrolls on smaller displays.
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 200));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 238));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 200));
             Controls.Add(layout);
@@ -64,10 +75,26 @@ namespace TvProgrammeSchedule.WinForms.Forms
             today.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             heading.Controls.Add(today);
             heading.Resize += delegate { today.Location = new Point(heading.ClientSize.Width - today.Width - 2, 14); };
+            today.SizeChanged += delegate { today.Location = new Point(heading.ClientSize.Width - today.Width - 2, 14); };
+            onAirTime.TextChanged += delegate
+            {
+                string dateText = DateTime.Now.ToString("dddd d MMMM yyyy");
+                if (today.Text != dateText) today.Text = dateText;
+            };
             layout.Controls.Add(heading, 0, 0);
 
             layout.Controls.Add(BuildOnAir(openSchedule), 0, 1);
-            Load += async delegate { await LoadOnAirAsync(); };
+            Load += async delegate
+            {
+                Form? dashboard = TopLevelControl as Form;
+                if (dashboard != null && dashboard != this)
+                {
+                    EventHandler resizeHandler = delegate { updateAirGlow(); };
+                    dashboard.Resize += resizeHandler;
+                    Disposed += delegate { dashboard.Resize -= resizeHandler; };
+                }
+                await LoadOnAirAsync();
+            };
 
             Label section = Ui.Label("Your access", 12, true);
             section.Dock = DockStyle.Fill;
@@ -188,8 +215,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return chip;
         }
 
-        // Navy "on air" band: the sidebar colour carried into the page, like a TV guide's now-showing strip.
-        // Rows: header (live dot, clock, today's totals), up to three programme tiles, then a 24-hour strip of the day.
         private Control BuildOnAir(Action openSchedule)
         {
             onAir.Dock = DockStyle.Fill;
@@ -197,20 +222,26 @@ namespace TvProgrammeSchedule.WinForms.Forms
             onAir.BackColor = Ui.Navy;
             Ui.RoundCorners(onAir, 12);
 
-            Panel liveDot = new Panel { BackColor = Ui.Red, Size = new Size(10, 10), Location = new Point(24, 23) };
-            Ui.RoundCorners(liveDot, 5);
+            liveDot.BackColor = Ui.Navy;
+            liveDot.Size = new Size(32, 32);
+            liveDot.Location = new Point(13, 10);
+            liveDot.AccessibleName = "Broadcast status";
             onAir.Controls.Add(liveDot);
-            Label heading = Ui.Label("On air now", 13, true);
-            heading.ForeColor = Color.White;
-            heading.Location = new Point(40, 13);
-            onAir.Controls.Add(heading);
+            airHeading.ForeColor = Color.White;
+            airHeading.Location = new Point(45, 9);
+            onAir.Controls.Add(airHeading);
             onAirTime.Font = Ui.SharedFont("Segoe UI", 10, FontStyle.Bold);
             onAirTime.ForeColor = Color.White;
-            onAirTime.Location = new Point(160, 18);
             onAir.Controls.Add(onAirTime);
             onAirSummary.ForeColor = NavyText;
-            onAirSummary.Location = new Point(212, 19);
+            onAirSummary.AutoSize = false;
+            onAirSummary.AutoEllipsis = true;
+            onAirSummary.Location = new Point(46, 33);
+            onAirSummary.Height = 17;
             onAir.Controls.Add(onAirSummary);
+            airHeading.SizeChanged += delegate { alignAirHeader(); };
+            onAirTime.Text = DateTime.Now.ToString("HH:mm:ss");
+            alignAirHeader();
 
             Button go = Ui.IconButton("Open TV Schedule", "arrow-right", true, "white");
             go.Size = new Size(190, 36);
@@ -218,144 +249,372 @@ namespace TvProgrammeSchedule.WinForms.Forms
             go.Click += delegate { openSchedule(); };
             onAir.Controls.Add(go);
 
-            // Added first so it sits above the tile row (WinForms puts earlier-added controls in front).
+            nowEmpty.AutoSize = false;
             nowEmpty.ForeColor = NavyText;
-            nowEmpty.Location = new Point(24, 80);
-            nowEmpty.MaximumSize = new Size(760, 0);
+            nowEmpty.BackColor = NavyRaised;
+            nowEmpty.TextAlign = ContentAlignment.MiddleCenter;
+            nowEmpty.Padding = new Padding(14, 0, 14, 0);
+            nowEmpty.Location = new Point(16, 58);
+            nowEmpty.Height = 108;
+            Ui.RoundCorners(nowEmpty, 10);
             onAir.Controls.Add(nowEmpty);
 
-            nowTiles.ColumnCount = 3;
+            nowTiles.ColumnCount = 1;
             nowTiles.RowCount = 1;
-            nowTiles.Location = new Point(16, 56);
-            nowTiles.Height = 82;
+            nowTiles.Location = new Point(16, 58);
+            nowTiles.Height = 108;
             nowTiles.BackColor = Ui.Navy;
+            nowTiles.Margin = Padding.Empty;
             nowTiles.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            for (int i = 0; i < 3; i++) nowTiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
             nowTiles.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            nowTiles.Visible = false;
             onAir.Controls.Add(nowTiles);
 
-            dayStrip.Location = new Point(20, 148);
+            Label timelineTitle = Ui.Label("Today's broadcast timeline", 8, true);
+            timelineTitle.ForeColor = Color.White;
+            timelineTitle.Location = new Point(20, 173);
+            onAir.Controls.Add(timelineTitle);
+            Label timelineLegend = Ui.Label("Blue = Scheduled   ·   Red = Now", 8, false);
+            timelineLegend.ForeColor = NavyText;
+            onAir.Controls.Add(timelineLegend);
+            dayStrip.Location = new Point(20, 191);
             dayStrip.Height = 30;
             dayStrip.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             onAir.Controls.Add(dayStrip);
 
-            onAir.Resize += delegate
+            void arrangeAir()
             {
                 go.Location = new Point(onAir.ClientSize.Width - go.Width - 18, 12);
-                nowTiles.Width = Math.Max(300, onAir.ClientSize.Width - 20);
-                dayStrip.Width = Math.Max(300, onAir.ClientSize.Width - 40);
+                nowTiles.Width = Math.Max(0, onAir.ClientSize.Width - 32);
+                nowEmpty.Width = nowTiles.Width;
+                onAirSummary.Width = Math.Max(0, go.Left - onAirSummary.Left - 12);
+                timelineLegend.Location = new Point(onAir.ClientSize.Width - timelineLegend.Width - 20, 173);
+                dayStrip.Width = Math.Max(0, onAir.ClientSize.Width - 40);
+            }
+            onAir.Resize += delegate { arrangeAir(); };
+            arrangeAir();
+
+            System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 1000 };
+            System.Windows.Forms.Timer scheduleRefresh = new System.Windows.Forms.Timer { Interval = 30000 };
+            clock.Tick += async delegate
+            {
+                DateTime now = DateTime.Now;
+                onAirTime.Text = now.ToString("HH:mm:ss");
+                dayStrip.Invalidate();
+                if (scheduleAvailable && loadedDay == now.Date)
+                {
+                    updateBroadcastCards(now, false);
+                }
+                else if (loadedDay != now.Date && scheduleAvailable)
+                {
+                    clearSchedule("Loading today's schedule...");
+                }
+                if (lastRequestedDay != now.Date) await LoadOnAirAsync();
             };
-            System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 30000 };
-            // Reload the tiles too, so "min left" and Live/Next stay in step with the clock
-            clock.Tick += async delegate { onAirTime.Text = DateTime.Now.ToString("HH:mm"); dayStrip.Invalidate(); await LoadOnAirAsync(); };
-            onAirTime.Text = DateTime.Now.ToString("HH:mm");
+            scheduleRefresh.Tick += async delegate { await LoadOnAirAsync(); };
+            badgeTimer.Tick += delegate
+            {
+                float intensity = (float)((1 - Math.Cos(badgeClock.Elapsed.TotalMilliseconds / 2000 * Math.PI * 2)) / 2);
+                foreach (broadcastTile tile in displayedTiles) tile.setPulse(intensity);
+            };
+            VisibleChanged += delegate { updateAirGlow(); };
             clock.Start();
-            Disposed += delegate { clock.Dispose(); };
+            scheduleRefresh.Start();
+            Disposed += delegate
+            {
+                clock.Dispose();
+                scheduleRefresh.Dispose();
+                badgeTimer.Dispose();
+                badgeClock.Stop();
+            };
             return onAir;
         }
 
         private async System.Threading.Tasks.Task LoadOnAirAsync()
         {
-            if (loadingOnAir) return;
+            if (loadingOnAir || IsDisposed || Disposing) return;
             loadingOnAir = true;
+            DateTime requestedDay = DateTime.Today;
+            lastRequestedDay = requestedDay;
             try
             {
-                // Includes broadcasts that started yesterday and run past midnight into today
-                List<Schedule> todays = await new ScheduleService(options).GetByDateAsync(DateTime.Today);
-                if (IsDisposed) return;
-                while (nowTiles.Controls.Count > 0) nowTiles.Controls[0].Dispose();
-                nowTiles.Visible = true;
-                nowEmpty.Visible = true;
-                DateTime now = DateTime.Now;
+                List<Schedule> todays = await new ScheduleService(options).GetByDateAsync(requestedDay);
+                if (IsDisposed || requestedDay != DateTime.Today) return;
+                todaysSchedules = todays;
+                loadedDay = requestedDay;
+                scheduleAvailable = true;
                 int channels = todays.Select(s => s.ChannelId).Distinct().Count();
-                onAirSummary.Text = todays.Count == 0 ? "No broadcasts today"
-                    : todays.Count + (todays.Count == 1 ? " broadcast" : " broadcasts") + " today on " +
-                      channels + (channels == 1 ? " channel" : " channels");
-                dayStrip.SetSlots(todays.Select(s => (s.StartsAt - DateTime.Today, s.EndsAt - DateTime.Today)));
-
-                List<Schedule> live = todays.Where(s => s.StartsAt <= now && now < s.EndsAt).Take(3).ToList();
-                // Fill any spare tiles with what starts next, so the band reads like a guide rather than an empty box.
-                List<Schedule> upcoming = todays.Where(s => s.StartsAt > now).Take(3 - live.Count).ToList();
-                int column = 0;
-                foreach (Schedule s in live) nowTiles.Controls.Add(NowTile(s, now, true), column++, 0);
-                foreach (Schedule s in upcoming) nowTiles.Controls.Add(NowTile(s, now, false), column++, 0);
-                if (column > 0)
+                if (todays.Count == 0)
                 {
-                    nowEmpty.Visible = false;
-                    return;
+                    onAirSummary.Text = "No broadcasts today";
                 }
-                nowTiles.Visible = false;
-                nowEmpty.Text = todays.Count == 0
-                    ? "No broadcasts are scheduled for today. Add one from the TV Schedule page."
-                    : "Today's broadcasts have finished. Open the TV Schedule to plan tomorrow.";
+                else
+                {
+                    string broadcastLabel = " broadcasts";
+                    string channelLabel = " channels";
+                    if (todays.Count == 1) broadcastLabel = " broadcast";
+                    if (channels == 1) channelLabel = " channel";
+                    onAirSummary.Text = todays.Count + broadcastLabel + " today on " + channels + channelLabel;
+                }
+                dayStrip.SetSlots(todays, requestedDay);
+                updateBroadcastCards(DateTime.Now, true);
             }
             catch (Exception)
             {
-                nowTiles.Visible = false;
-                nowEmpty.Text = "Today's schedule couldn't be loaded. Open the TV Schedule page to try again.";
+                if (IsDisposed || requestedDay != DateTime.Today) return;
+                clearSchedule("Today's schedule couldn't be loaded. Open the TV Schedule page to try again.");
+                airHeading.Text = "Status unavailable";
+                onAirSummary.Text = "Schedule unavailable";
             }
             finally { loadingOnAir = false; }
         }
 
-        private static Control NowTile(Schedule s, DateTime now, bool live)
+        private void clearSchedule(string message)
         {
-            Panel tile = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 10, 0), BackColor = NavyRaised };
-            Ui.RoundCorners(tile, 10);
-            Label channel = Ui.Label((s.Channel?.ChannelNum.ToString() ?? "") + "  " + (s.Channel?.Name ?? "Channel"), 8, true);
-            channel.ForeColor = NavyText;
-            channel.Location = new Point(14, 10);
-            tile.Controls.Add(channel);
-
-            Badge badge = new Badge(live ? "Live" : "Next", live ? Ui.Red : Color.FromArgb(52, 84, 125))
-            {
-                Size = new Size(42, 18), Font = Ui.SharedFont("Segoe UI", 7, FontStyle.Bold),
-                ForeColor = Color.White, Anchor = AnchorStyles.Top | AnchorStyles.Right
-            };
-            tile.Controls.Add(badge);
-
-            Label programme = Ui.Label(s.Programme?.Title ?? "Untitled programme", 12, true);
-            programme.ForeColor = Color.White;
-            programme.AutoSize = false;
-            programme.AutoEllipsis = true;
-            programme.Location = new Point(13, 27);
-            programme.Size = new Size(240, 24);
-            programme.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            tile.Controls.Add(programme);
-
-            string slot = s.StartTime.ToString(@"hh\:mm") + "–" + s.EndTime.ToString(@"hh\:mm");
-            string when = live
-                ? slot + ", " + (int)Math.Ceiling((s.EndsAt - now).TotalMinutes) + " min left"
-                : slot + ", starts in " + FormatWait(s.StartsAt - now);
-            if (s.Programme?.Genre != null) when += "   " + s.Programme.Genre.Name;
-            Label times = Ui.Label(when, 8, false);
-            times.ForeColor = NavyText;
-            times.Location = new Point(14, 52);
-            tile.Controls.Add(times);
-
-            ProgressMeter? meter = null;
-            if (live)
-            {
-                double elapsed = (now - s.StartsAt).TotalMinutes / Math.Max(1, (s.EndsAt - s.StartsAt).TotalMinutes);
-                meter = new ProgressMeter((float)elapsed, Color.FromArgb(40, 67, 102), Ui.Blue)
-                {
-                    Location = new Point(15, 71), Size = new Size(200, 5),
-                    Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
-                };
-                tile.Controls.Add(meter);
-            }
-            tile.Resize += delegate
-            {
-                badge.Location = new Point(tile.ClientSize.Width - badge.Width - 10, 9);
-                programme.Width = Math.Max(60, tile.ClientSize.Width - 26);
-                if (meter != null) meter.Width = Math.Max(40, tile.ClientSize.Width - 30);
-            };
-            return tile;
+            scheduleAvailable = false;
+            todaysSchedules.Clear();
+            clearTiles();
+            dayStrip.SetSlots(todaysSchedules, DateTime.Today);
+            nowEmpty.Text = message;
+            nowEmpty.Visible = true;
+            nowTiles.Visible = false;
+            updateAirStatus(false, false);
+            airHeading.Text = "Checking schedule";
+            onAirSummary.Text = "Loading schedule...";
         }
 
-        private static string FormatWait(TimeSpan wait)
+        private void clearTiles()
         {
-            if (wait.TotalMinutes < 60) return (int)Math.Ceiling(wait.TotalMinutes) + " min";
-            return (int)wait.TotalHours + " h " + wait.Minutes + " min";
+            displayedTiles.Clear();
+            while (nowTiles.Controls.Count > 0) nowTiles.Controls[0].Dispose();
+        }
+
+        private void updateBroadcastCards(DateTime now, bool forceRebuild)
+        {
+            List<Schedule> live = todaysSchedules.Where(s => s.StartsAt <= now && now < s.EndsAt).Take(3).ToList();
+            List<Schedule> upcoming = todaysSchedules.Where(s => s.StartsAt > now).Take(3 - live.Count).ToList();
+            List<Schedule> selected = live.Concat(upcoming).ToList();
+            bool rebuild = forceRebuild || selected.Count != displayedTiles.Count;
+            if (!rebuild)
+            {
+                for (int index = 0; index < selected.Count; index++)
+                {
+                    if (displayedTiles[index].scheduleId != selected[index].ScheduleId ||
+                        displayedTiles[index].isLive != (index < live.Count))
+                    {
+                        rebuild = true;
+                        break;
+                    }
+                }
+            }
+            if (rebuild)
+            {
+                nowTiles.SuspendLayout();
+                try
+                {
+                    clearTiles();
+                    nowTiles.ColumnStyles.Clear();
+                    nowTiles.ColumnCount = Math.Max(1, selected.Count);
+                    for (int index = 0; index < selected.Count; index++)
+                    {
+                        nowTiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / selected.Count));
+                        broadcastTile tile = new broadcastTile(selected[index], index < live.Count);
+                        if (index == selected.Count - 1) tile.Margin = Padding.Empty;
+                        displayedTiles.Add(tile);
+                        nowTiles.Controls.Add(tile, index, 0);
+                    }
+                }
+                finally { nowTiles.ResumeLayout(); }
+                nowTiles.Visible = selected.Count > 0;
+                nowEmpty.Visible = selected.Count == 0;
+                if (selected.Count == 0)
+                {
+                    if (todaysSchedules.Count == 0)
+                    {
+                        nowEmpty.Text = "No broadcasts are scheduled for today. Add one from the TV Schedule page.";
+                    }
+                    else
+                    {
+                        nowEmpty.Text = "Today's broadcasts have finished. Open the TV Schedule to plan tomorrow.";
+                    }
+                }
+                updateAirStatus(live.Count > 0, upcoming.Count > 0);
+            }
+            foreach (broadcastTile tile in displayedTiles) tile.updateTime(now);
+        }
+
+        private void alignAirHeader()
+        {
+            onAirTime.Location = new Point(airHeading.Right + 16, 12);
+        }
+
+        private void updateAirStatus(bool live, bool upcoming)
+        {
+            hasLiveBroadcast = live;
+            if (live)
+            {
+                airHeading.Text = "On air now";
+                liveDot.setTileColour(ColorTranslator.FromHtml("#EF4444"));
+            }
+            else if (upcoming)
+            {
+                airHeading.Text = "Upcoming";
+                liveDot.setTileColour(ColorTranslator.FromHtml("#F59E0B"));
+            }
+            else
+            {
+                airHeading.Text = "Off air";
+                liveDot.setTileColour(ColorTranslator.FromHtml("#94A3B8"));
+            }
+            updateAirGlow();
+        }
+
+        private void updateAirGlow()
+        {
+            if (IsDisposed || Disposing || liveDot.IsDisposed) return;
+            Form? dashboard = TopLevelControl as Form;
+            bool minimized = dashboard != null && dashboard.WindowState == FormWindowState.Minimized;
+            if (hasLiveBroadcast && Visible && !minimized && SystemInformation.IsMenuAnimationEnabled && !SystemInformation.HighContrast)
+            {
+                liveDot.start();
+                if (!badgeTimer.Enabled)
+                {
+                    badgeClock.Restart();
+                    badgeTimer.Start();
+                }
+            }
+            else
+            {
+                liveDot.stop();
+                badgeTimer.Stop();
+                badgeClock.Reset();
+                foreach (broadcastTile tile in displayedTiles)
+                {
+                    if (!tile.IsDisposed) tile.setPulse(0);
+                }
+            }
+        }
+
+        private sealed class broadcastTile : Panel
+        {
+            private readonly Schedule schedule;
+            private readonly PictureBox channelIcon;
+            private readonly Label channel;
+            private readonly Label programme;
+            private readonly Label genre;
+            private readonly Label slot;
+            private readonly Label remaining;
+            private readonly Badge badge;
+            private readonly ProgressMeter meter;
+            public int scheduleId => schedule.ScheduleId;
+            public bool isLive { get; }
+
+            public broadcastTile(Schedule schedule, bool live)
+            {
+                this.schedule = schedule;
+                isLive = live;
+                Dock = DockStyle.Fill;
+                Margin = new Padding(0, 0, 8, 0);
+                BackColor = NavyRaised;
+                Ui.RoundCorners(this, 10);
+                channelIcon = new PictureBox
+                {
+                    Image = Ui.SmallIcon("tv", "white", 24),
+                    SizeMode = PictureBoxSizeMode.CenterImage,
+                    BackColor = Color.FromArgb(40, 67, 102),
+                    Size = new Size(36, 36),
+                    Location = new Point(12, 34)
+                };
+                Ui.RoundCorners(channelIcon, 8);
+                channel = createLabel((schedule.Channel?.ChannelNum.ToString() ?? "") + "  " + (schedule.Channel?.Name ?? "Channel"), 8, true, NavyText);
+                programme = createLabel(schedule.Programme?.Title ?? "Untitled programme", 12, true, Color.White);
+                genre = createLabel(schedule.Programme?.Genre?.Name ?? "Genre not specified", 8, false, NavyText);
+                slot = createLabel(schedule.StartTime.ToString(@"hh\:mm") + "–" + schedule.EndTime.ToString(@"hh\:mm"), 8, false, NavyText);
+                remaining = createLabel("", 9, true, Color.White);
+                remaining.TextAlign = ContentAlignment.MiddleRight;
+                string badgeText = "Next";
+                Color badgeColour = Color.FromArgb(52, 84, 125);
+                if (live)
+                {
+                    badgeText = "Live";
+                    badgeColour = Ui.Red;
+                }
+                badge = new Badge(badgeText, badgeColour, live)
+                {
+                    Size = new Size(52, 19), Font = Ui.SharedFont("Segoe UI", 7, FontStyle.Bold),
+                    ForeColor = Color.White
+                };
+                meter = new ProgressMeter(0, Color.FromArgb(40, 67, 102), Ui.Blue) { Height = 5, Visible = live };
+                Controls.AddRange(new Control[] { channelIcon, channel, programme, genre, slot, remaining, badge, meter });
+                Resize += delegate { arrangeTile(); };
+                arrangeTile();
+            }
+
+            private static Label createLabel(string text, int size, bool bold, Color colour)
+            {
+                Label label = Ui.Label(text, size, bold);
+                label.AutoSize = false;
+                label.AutoEllipsis = true;
+                label.ForeColor = colour;
+                return label;
+            }
+
+            private void arrangeTile()
+            {
+                int width = Math.Max(0, ClientSize.Width - 24);
+                badge.Location = new Point(Math.Max(12, ClientSize.Width - badge.Width - 12), 7);
+                channel.SetBounds(12, 8, Math.Max(0, badge.Left - 17), 18);
+                bool wide = width >= 440;
+                channelIcon.Visible = wide;
+                if (wide)
+                {
+                    int detailsWidth = Math.Max(0, width - 212);
+                    programme.SetBounds(58, 28, detailsWidth, 24);
+                    genre.SetBounds(58, 52, detailsWidth, 18);
+                    slot.SetBounds(58, 73, detailsWidth, 19);
+                    remaining.Font = Ui.SharedFont("Segoe UI", 15, FontStyle.Bold);
+                    remaining.SetBounds(ClientSize.Width - 174, 39, 162, 34);
+                }
+                else
+                {
+                    programme.SetBounds(12, 28, width, 24);
+                    genre.SetBounds(12, 52, width, 18);
+                    int slotWidth = Math.Max(0, width * 44 / 100);
+                    slot.SetBounds(12, 73, slotWidth, 19);
+                    remaining.Font = Ui.SharedFont("Segoe UI", 8, FontStyle.Bold);
+                    remaining.SetBounds(12 + slotWidth, 71, Math.Max(0, width - slotWidth), 22);
+                }
+                meter.SetBounds(12, 97, width, 5);
+            }
+
+            public void updateTime(DateTime now)
+            {
+                if (isLive)
+                {
+                    remaining.Text = formatWait(schedule.EndsAt - now) + " left";
+                    double totalSeconds = Math.Max(1, (schedule.EndsAt - schedule.StartsAt).TotalSeconds);
+                    meter.setFraction((float)((now - schedule.StartsAt).TotalSeconds / totalSeconds));
+                }
+                else
+                {
+                    remaining.Text = "In " + formatWait(schedule.StartsAt - now);
+                }
+            }
+
+            public void setPulse(float intensity)
+            {
+                if (isLive) badge.setPulse(intensity);
+            }
+
+            private static string formatWait(TimeSpan wait)
+            {
+                TimeSpan remaining = TimeSpan.FromSeconds(Math.Ceiling(Math.Max(0, wait.TotalSeconds)));
+                if (remaining.TotalHours >= 1)
+                {
+                    return (int)remaining.TotalHours + "h " + remaining.Minutes.ToString("00") + "m";
+                }
+                return remaining.Minutes + "m " + remaining.Seconds.ToString("00") + "s";
+            }
         }
     }
 
@@ -365,7 +624,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private static readonly Color Track = Color.FromArgb(24, 48, 81);
         private static readonly Color HourText = Color.FromArgb(163, 185, 215);
         private static readonly Font HourFont = new Font("Segoe UI", 7);
-        private List<(TimeSpan Start, TimeSpan End)> slots = new List<(TimeSpan, TimeSpan)>();
+        private List<Schedule> slots = new List<Schedule>();
+        private DateTime day = DateTime.Today;
+        private readonly ToolTip slotHint = new ToolTip();
+        private string currentHint = "";
 
         public DayStrip()
         {
@@ -374,10 +636,76 @@ namespace TvProgrammeSchedule.WinForms.Forms
             BackColor = Ui.Navy;
         }
 
-        public void SetSlots(IEnumerable<(TimeSpan Start, TimeSpan End)> times)
+        public void SetSlots(IEnumerable<Schedule> schedules, DateTime date)
         {
-            slots = times.ToList();
+            slots = schedules.ToList();
+            day = date.Date;
+            hideHint();
             Invalidate();
+        }
+
+        private Rectangle getSlotBounds(Schedule schedule)
+        {
+            double dayMinutes = TimeSpan.FromDays(1).TotalMinutes;
+            double start = Math.Clamp((schedule.StartsAt - day).TotalMinutes, 0, dayMinutes);
+            double end = Math.Clamp((schedule.EndsAt - day).TotalMinutes, 0, dayMinutes);
+            int x1 = (int)((Width - 1) * start / dayMinutes);
+            int x2 = (int)((Width - 1) * end / dayMinutes);
+            int length = Math.Min(Width - 1 - x1, Math.Max(2, x2 - x1 - 1));
+            if (end <= start || length <= 0) return Rectangle.Empty;
+            return new Rectangle(x1, 2, length, 10);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            List<string> matches = new List<string>();
+            if (Width >= 50 && e.Y >= 0 && e.Y <= 14)
+            {
+                foreach (Schedule slot in slots)
+                {
+                    Rectangle bounds = getSlotBounds(slot);
+                    if (bounds.Width > 0 && e.X >= bounds.Left && e.X < bounds.Right)
+                    {
+                        string title = slot.Programme?.Title ?? "Untitled programme";
+                        string channel = slot.Channel?.Name ?? "Channel";
+                        string times = slot.StartsAt.ToString("HH:mm") + "–" + slot.EndsAt.ToString("HH:mm");
+                        if (slot.StartsAt.Date != slot.EndsAt.Date) times += " (overnight)";
+                        matches.Add(title + " · " + channel + " · " + times);
+                    }
+                }
+            }
+            string hint = string.Join(Environment.NewLine, matches.Take(8));
+            if (matches.Count > 8) hint += Environment.NewLine + "+ " + (matches.Count - 8) + " more broadcasts";
+            if (hint == currentHint) return;
+            hideHint();
+            if (hint.Length > 0)
+            {
+                currentHint = hint;
+                slotHint.Show(hint, this, new Point(e.X, 15), 6000);
+            }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            hideHint();
+            base.OnMouseLeave(e);
+        }
+
+        private void hideHint()
+        {
+            if (currentHint.Length > 0) slotHint.Hide(this);
+            currentHint = "";
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                hideHint();
+                slotHint.Dispose();
+            }
+            base.Dispose(disposing);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -392,11 +720,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     e.Graphics.FillPath(back, track);
                 e.Graphics.SetClip(track);
                 using (SolidBrush block = new SolidBrush(Color.FromArgb(200, Ui.Blue)))
-                    foreach (var slot in slots)
+                    foreach (Schedule slot in slots)
                     {
-                        int x1 = bar.X + (int)(bar.Width * slot.Start.TotalMinutes / day);
-                        int x2 = bar.X + (int)(bar.Width * Math.Min(day, slot.End.TotalMinutes) / day);
-                        e.Graphics.FillRectangle(block, x1, bar.Y, Math.Max(2, x2 - x1 - 1), bar.Height);
+                        Rectangle bounds = getSlotBounds(slot);
+                        if (bounds.Width > 0) e.Graphics.FillRectangle(block, bounds);
                     }
                 e.Graphics.ResetClip();
             }
@@ -423,24 +750,44 @@ namespace TvProgrammeSchedule.WinForms.Forms
     internal class Badge : Control
     {
         private readonly Color fill;
+        private readonly bool live;
+        private float pulse;
 
-        public Badge(string text, Color fillColour)
+        public Badge(string text, Color fillColour, bool live = false)
         {
             Text = text;
             fill = fillColour;
+            this.live = live;
             DoubleBuffered = true;
             ResizeRedraw = true;
             SetStyle(ControlStyles.SupportsTransparentBackColor, true);
             BackColor = Color.Transparent;
         }
 
+        public void setPulse(float intensity)
+        {
+            pulse = Math.Clamp(intensity, 0f, 1f);
+            Invalidate();
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (Width < 2 || Height < 2) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (SolidBrush brush = new SolidBrush(fill))
+            Color badgeColour = fill;
+            if (live) badgeColour = uiMotion.blend(fill, Color.FromArgb(185, 28, 28), pulse);
+            using (SolidBrush brush = new SolidBrush(badgeColour))
             using (GraphicsPath path = Ui.RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), Height / 2))
                 e.Graphics.FillPath(brush, path);
-            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor,
+            Rectangle textArea = ClientRectangle;
+            if (live)
+            {
+                using SolidBrush dot = new SolidBrush(uiMotion.blend(Color.FromArgb(230, 180, 180), Color.White, pulse));
+                e.Graphics.FillEllipse(dot, 7, (Height - 5) / 2, 5, 5);
+                textArea.X += 10;
+                textArea.Width = Math.Max(0, textArea.Width - 10);
+            }
+            TextRenderer.DrawText(e.Graphics, Text, Font, textArea, ForeColor,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
     }
@@ -448,7 +795,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
     // Thin rounded bar showing how much of the permission set the role has.
     internal class ProgressMeter : Control
     {
-        private readonly float value;
+        private float value;
         private readonly Color track;
         private readonly Color fill;
 
@@ -463,8 +810,17 @@ namespace TvProgrammeSchedule.WinForms.Forms
             BackColor = Color.Transparent;
         }
 
+        public void setFraction(float fraction)
+        {
+            float next = Math.Clamp(fraction, 0f, 1f);
+            if (value == next) return;
+            value = next;
+            Invalidate();
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (Width < 2 || Height < 2) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle area = new Rectangle(0, 0, Width - 1, Height - 1);
             using (SolidBrush back = new SolidBrush(track))

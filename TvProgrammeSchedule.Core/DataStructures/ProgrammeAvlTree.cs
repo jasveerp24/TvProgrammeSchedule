@@ -1,10 +1,11 @@
 using System;
 using TvProgrammeSchedulingSystem.Models;
+using TvProgrammeSchedulingSystem.DataStructures;
 
 namespace TvProgrammeSchedule.Core.DataStructures
 {
     // Stores programmes by unique ID in a self-balancing binary search tree.
-    public class ProgrammeAvlTree
+    public class ProgrammeAvlTree : TvProgrammeSchedulingSystem.DataStructures.IIdTable<Programme>
     {
         private ProgrammeNode? root;
         private int count;
@@ -18,6 +19,20 @@ namespace TvProgrammeSchedule.Core.DataStructures
         {
             root = null;
             count = 0;
+        }
+
+        Programme? IIdTable<Programme>.FindById(int id) => SearchProgramme(id);
+
+        bool IIdTable<Programme>.Delete(int id) => DeleteProgramme(id);
+
+        Programme[] IIdTable<Programme>.ToArray() => GetAllProgrammes();
+
+        void IIdTable<Programme>.Put(Programme item)
+        {
+            if (!UpdateProgramme(item.ProgrammeId, item) && !InsertProgramme(item))
+            {
+                throw new ArgumentException("The catalogue contains an invalid programme record.");
+            }
         }
 
         private int GetHeight(ProgrammeNode? node)
