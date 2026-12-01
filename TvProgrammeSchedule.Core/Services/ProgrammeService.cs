@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedule.Core.DataStructures;
 using TvProgrammeSchedulingSystem.Data;
+using TvProgrammeSchedulingSystem.DataStructures;
 using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedulingSystem.Services;
@@ -10,48 +11,37 @@ namespace TvProgrammeSchedulingSystem.Services;
 public class ProgrammeService
 {
     private readonly DbContextOptions<TvScheduleContext> _options;
-    private ProgrammeAvlTree? programmeTree;
+    private readonly SnapshotCache<Programme> cache;
 
     public ProgrammeService(DbContextOptions<TvScheduleContext> options)
     {
         _options = options;
+        cache = new SnapshotCache<Programme>(
+            () => new ProgrammeAvlTree(),
+            LoadAllAsync,
+            programme => programme); // The AVL tree already copies records.
     }
 
-    // Build a complete replacement catalogue before making it available.
-    private async Task<ProgrammeAvlTree> LoadProgrammesAsync()
+    private async Task<List<Programme>> LoadAllAsync()
     {
-        programmeTree = null;
         await using var db = new TvScheduleContext(_options);
 
-        List<Programme> programmes = await db.Programmes
+        return await db.Programmes
             .AsNoTracking()
             .Include(p => p.Genre)
             .Include(p => p.Series)
             .ToListAsync();
-
-        ProgrammeAvlTree newTree = new ProgrammeAvlTree();
-        foreach (Programme programme in programmes)
-        {
-            if (!newTree.InsertProgramme(programme))
-            {
-                throw new InvalidOperationException("The catalogue contains an invalid programme record.");
-            }
-        }
-
-        programmeTree = newTree;
-        return newTree;
     }
 
-    // Reloads the tree every time, so a list always shows changes made on other pages
     public async Task<List<Programme>> GetAllAsync()
     {
-        ProgrammeAvlTree loadedTree = await LoadProgrammesAsync();
+        Programme[] programmes = await cache.GetAllAsync();
+        return programmes.OrderBy(programme => programme.Title).ToList();
+    }
 
-        List<Programme> programmes = loadedTree.GetAllProgrammes()
-            .OrderBy(p => p.Title)
-            .ToList();
-
-        return programmes;
+    public Task RefreshAsync()
+    {
+        return cache.RefreshAsync();
     }
 
     public async Task<List<Programme>> GetByGenreAsync(int genreId)
@@ -85,22 +75,9 @@ public class ProgrammeService
         return programmes;
     }
 
-    // Searches the AVL tree by ID, loading it first if needed
-    public async Task<Programme?> GetByIdAsync(int id)
+    public Task<Programme?> GetByIdAsync(int id)
     {
-        if (id <= 0)
-        {
-            return null;
-        }
-
-        ProgrammeAvlTree? loadedTree = programmeTree;
-
-        if (loadedTree == null)
-        {
-            loadedTree = await LoadProgrammesAsync();
-        }
-
-        return loadedTree.SearchProgramme(id);
+        return cache.GetByIdAsync(id);
     }
 
     public async Task<Programme> AddAsync(Programme programme)
@@ -112,21 +89,24 @@ public class ProgrammeService
             throw new ArgumentException("A new programme must not have an existing ID.");
         }
 
-        await using var db = new TvScheduleContext(_options);
+        return await cache.WriteAsync(async () =>
+        {
+            await using var db = new TvScheduleContext(_options);
 
-        await CheckParentsExistAsync(db, programme);
-        await CheckEpisodeIsFreeAsync(db, programme, 0);
+            await CheckParentsExistAsync(db, programme);
+            await CheckEpisodeIsFreeAsync(db, programme, 0);
 
-        // Save scalar values only so EF does not insert related entities.
-        Programme newProgramme = new Programme();
-        ApplyChanges(newProgramme, programme);
-        db.Programmes.Add(newProgramme);
-        await db.SaveChangesAsync();
+            // Save scalar values only so EF does not insert related entities.
+            Programme newProgramme = new Programme();
+            ApplyChanges(newProgramme, programme);
+            db.Programmes.Add(newProgramme);
+            await SaveAsync(db);
 
-        programme.ProgrammeId = newProgramme.ProgrammeId;
-        await ApplySavedProgrammeAsync(db, newProgramme.ProgrammeId, true);
+            programme.ProgrammeId = newProgramme.ProgrammeId;
+            await PutSavedProgrammeAsync(db, newProgramme.ProgrammeId);
 
-        return programme;
+            return programme;
+        });
     }
 
     public async Task<bool> UpdateAsync(int id, Programme changes)
@@ -143,35 +123,38 @@ public class ProgrammeService
             throw new ArgumentException("The programme ID cannot be changed.");
         }
 
-        await using var db = new TvScheduleContext(_options);
-
-        // FindAsync returns a tracked entity, so changing its properties
-        // and calling SaveChangesAsync sends an UPDATE
-        Programme? programme = await db.Programmes.FindAsync(id);
-
-        if (programme == null)
+        return await cache.WriteAsync(async () =>
         {
-            programmeTree = null;
-            return false;
-        }
+            await using var db = new TvScheduleContext(_options);
 
-        await CheckParentsExistAsync(db, changes);
-        await CheckEpisodeIsFreeAsync(db, changes, id);
+            // FindAsync returns a tracked entity, so changing its properties
+            // and calling SaveChangesAsync sends an UPDATE
+            Programme? programme = await db.Programmes.FindAsync(id);
 
-        bool durationChanged = programme.DurationMinutes != changes.DurationMinutes;
-        ApplyChanges(programme, changes);
+            if (programme == null)
+            {
+                cache.Remove(id);
+                return false;
+            }
 
-        if (durationChanged)
-        {
-            await RecalculateBroadcastEndTimesAsync(db, programme);
-        }
+            await CheckParentsExistAsync(db, changes);
+            await CheckEpisodeIsFreeAsync(db, changes, id);
 
-        // One SaveChanges, so the programme and its broadcasts are updated together or not at all
-        await db.SaveChangesAsync();
+            bool durationChanged = programme.DurationMinutes != changes.DurationMinutes;
+            ApplyChanges(programme, changes);
 
-        await ApplySavedProgrammeAsync(db, id, false);
+            if (durationChanged)
+            {
+                await RecalculateBroadcastEndTimesAsync(db, programme);
+            }
 
-        return true;
+            // One SaveChanges, so the programme and its broadcasts are updated together or not at all
+            await SaveAsync(db);
+
+            await PutSavedProgrammeAsync(db, id);
+
+            return true;
+        });
     }
 
     public async Task<bool> DeleteAsync(int id)
@@ -181,90 +164,94 @@ public class ProgrammeService
             return false;
         }
 
-        await using var db = new TvScheduleContext(_options);
-
-        Programme? programme = await db.Programmes.FindAsync(id);
-
-        if (programme == null)
+        return await cache.WriteAsync(async () =>
         {
-            programmeTree = null;
-            return false;
-        }
+            await using var db = new TvScheduleContext(_options);
 
-        bool scheduled = await db.Schedules.AnyAsync(s => s.ProgrammeId == id);
+            Programme? programme = await db.Programmes.FindAsync(id);
 
-        if (scheduled)
-        {
-            throw new ArgumentException(
-                "This programme is in the schedule. Remove its broadcasts before deleting it.");
-        }
-
-        db.Programmes.Remove(programme);
-        await db.SaveChangesAsync();
-
-        if (programmeTree != null)
-        {
-            try
+            if (programme == null)
             {
-                if (!programmeTree.DeleteProgramme(id))
-                {
-                    programmeTree = null;
-                }
+                cache.Remove(id);
+                return false;
             }
-            catch (Exception exception)
-            {
-                programmeTree = null;
-                Debug.WriteLine(exception);
-            }
-        }
 
-        return true;
+            bool scheduled = await db.Schedules.AnyAsync(s => s.ProgrammeId == id);
+
+            if (scheduled)
+            {
+                throw new ArgumentException(
+                    "This programme is in the schedule. Remove its broadcasts before deleting it.");
+            }
+
+            db.Programmes.Remove(programme);
+            await SaveAsync(db, deleting: true);
+
+            cache.Remove(id);
+
+            return true;
+        });
     }
 
-    // Update the loaded catalogue only after SQL has saved the record.
-    private async Task ApplySavedProgrammeAsync(TvScheduleContext db, int id, bool isNewProgramme)
+    private static async Task SaveAsync(TvScheduleContext db, bool deleting = false)
     {
-        ProgrammeAvlTree? loadedTree = programmeTree;
-
-        if (loadedTree == null)
-        {
-            return;
-        }
-
         try
         {
-            Programme? savedProgramme = await db.Programmes
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw UserFacingErrors.CreateException(
+                "This programme changed or was removed while saving. Refresh and try again.",
+                exception);
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsDuplicate(exception))
+        {
+            throw UserFacingErrors.CreateException(
+                "A programme with that episode position or external identity already exists. Refresh and try again.",
+                exception);
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsInUse(exception))
+        {
+            if (deleting)
+            {
+                throw UserFacingErrors.CreateException(
+                    "This programme is in the schedule. Remove its broadcasts before deleting it.",
+                    exception);
+            }
+            else
+            {
+                throw UserFacingErrors.CreateException(
+                    "The programme could not be saved because a related record changed or a database rule was violated. Refresh and try again.",
+                    exception);
+            }
+        }
+    }
+
+    // Reload the saved record with its related display data.
+    private async Task PutSavedProgrammeAsync(TvScheduleContext db, int id)
+    {
+        try
+        {
+            Programme? saved = await db.Programmes
                 .AsNoTracking()
                 .Include(p => p.Genre)
                 .Include(p => p.Series)
                 .FirstOrDefaultAsync(p => p.ProgrammeId == id);
 
-            if (savedProgramme == null)
+            if (saved == null)
             {
-                programmeTree = null;
-                return;
-            }
-
-            bool success;
-
-            if (isNewProgramme)
-            {
-                success = loadedTree.InsertProgramme(savedProgramme);
+                cache.Remove(id);
             }
             else
             {
-                success = loadedTree.UpdateProgramme(id, savedProgramme);
-            }
-
-            if (!success)
-            {
-                programmeTree = null;
+                cache.Put(saved);
             }
         }
         catch (Exception exception)
         {
-            // SQL has already committed, so discard the stale catalogue.
-            programmeTree = null;
+            // SQL has saved, so reload the cache on the next read.
+            cache.Invalidate();
             Debug.WriteLine(exception);
         }
     }
