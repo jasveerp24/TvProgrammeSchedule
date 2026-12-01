@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using TvProgrammeSchedulingSystem.DataStructures;
@@ -7,6 +9,9 @@ using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedule.Tests;
 
+// The hash tables have no lock of their own. In the app every table sits inside a
+// SnapshotCache, so the concurrency tests below go through SnapshotCache the same way.
+// GenreHashTable is used because it is built on IntHashTable.
 [TestClass]
 public class IntHashTableConcurrencyTests
 {
@@ -24,22 +29,43 @@ public class IntHashTableConcurrencyTests
         Description = genre.Description
     };
 
+    // A cache over a GenreHashTable with the given number of buckets, loading these rows.
+    // The table is returned too, so the tests can check its invariants afterwards.
+    private static (SnapshotCache<Genre> Cache, GenreHashTable Table) NewCache(
+        int capacity, List<Genre> rows)
+    {
+        GenreHashTable table = new GenreHashTable(capacity);
+        SnapshotCache<Genre> cache = new SnapshotCache<Genre>(
+            () => table,
+            () => Task.FromResult(rows.Select(CopyGenre).ToList()),
+            CopyGenre);
+
+        return (cache, table);
+    }
+
+    private static List<Genre> Genres(int total) =>
+        Enumerable.Range(1, total).Select(MakeGenre).ToList();
+
     [TestMethod]
     public async Task ParallelInsertionsResizeSafelyAndKeepEveryEntry()
     {
         const int total = 5_000;
-        var table = new IntHashTable<Genre>(2, CopyGenre);
+        var (cache, table) = NewCache(2, new List<Genre>());
+        await cache.GetAllAsync(); // load the empty table first
 
-        await Task.Run(() => Parallel.For(1, total + 1, id =>
-            table.Insert(id, MakeGenre(id))));
+        await Parallel.ForEachAsync(Enumerable.Range(1, total), async (id, _) =>
+            await cache.WriteAsync(() =>
+            {
+                cache.Put(MakeGenre(id));
+                return Task.CompletedTask;
+            }));
 
-        Assert.AreEqual(total, table.Count);
-        Assert.IsTrue(table.Capacity > 2);
-        Assert.AreEqual(total, table.ToArray().Length);
+        Assert.AreEqual(total, (await cache.GetAllAsync()).Length);
+        Assert.IsTrue(table.Capacity > 2, "The table should have resized many times.");
 
         for (int id = 1; id <= total; id++)
         {
-            Assert.AreEqual($"Genre {id}", table.FindById(id)!.Name);
+            Assert.AreEqual($"Genre {id}", (await cache.GetByIdAsync(id))!.Name);
         }
 
         table.ValidateInvariants();
@@ -49,25 +75,35 @@ public class IntHashTableConcurrencyTests
     public async Task ParallelDeletionsRemoveEachEntryExactlyOnce()
     {
         const int total = 2_000;
-        var table = new IntHashTable<Genre>(4, CopyGenre);
-        for (int id = 1; id <= total; id++)
-        {
-            table.Insert(id, MakeGenre(id));
-        }
+        var (cache, table) = NewCache(4, Genres(total));
+        await cache.GetAllAsync();
 
         int successfulDeletes = 0;
-        await Task.Run(() => Parallel.For(1, total + 1, id =>
+
+        // Find, then delete, inside one WriteAsync: the same pattern the services use
+        await Parallel.ForEachAsync(Enumerable.Range(1, total), async (id, _) =>
         {
-            if (table.Delete(id))
+            bool deleted = await cache.WriteAsync(async () =>
             {
-                System.Threading.Interlocked.Increment(ref successfulDeletes);
+                if (await cache.GetByIdAsync(id) == null)
+                {
+                    return false;
+                }
+
+                cache.Remove(id);
+                return true;
+            });
+
+            if (deleted)
+            {
+                Interlocked.Increment(ref successfulDeletes);
             }
-        }));
+        });
 
         Assert.AreEqual(total, successfulDeletes);
         Assert.AreEqual(0, table.Count);
-        Assert.AreEqual(0, table.ToArray().Length);
-        Assert.IsFalse(table.Delete(1));
+        Assert.AreEqual(0, (await cache.GetAllAsync()).Length);
+        Assert.IsNull(await cache.GetByIdAsync(1));
         table.ValidateInvariants();
     }
 
@@ -75,20 +111,17 @@ public class IntHashTableConcurrencyTests
     public async Task ManyConcurrentSearchesReturnConsistentValues()
     {
         const int total = 1_000;
-        var table = new IntHashTable<Genre>(16, CopyGenre);
-        for (int id = 1; id <= total; id++)
-        {
-            table.Insert(id, MakeGenre(id));
-        }
+        var (cache, table) = NewCache(16, Genres(total));
+        await cache.GetAllAsync();
 
-        await Task.WhenAll(Enumerable.Range(0, 12).Select(worker => Task.Run(() =>
+        await Task.WhenAll(Enumerable.Range(0, 12).Select(worker => Task.Run(async () =>
         {
             for (int pass = 0; pass < 20; pass++)
             {
                 for (int offset = 1; offset <= total; offset++)
                 {
                     int id = ((offset + worker + pass) % total) + 1;
-                    Genre? found = table.FindById(id);
+                    Genre? found = await cache.GetByIdAsync(id);
                     Assert.IsNotNull(found);
                     Assert.AreEqual(id, found.GenreId);
                     Assert.AreEqual($"Genre {id}", found.Name);
@@ -104,31 +137,42 @@ public class IntHashTableConcurrencyTests
     public async Task ConcurrentReadersAndWritersKeepCountAndInvariantsCorrect()
     {
         const int total = 2_500;
-        var table = new IntHashTable<Genre>(2, CopyGenre);
+        var (cache, table) = NewCache(2, new List<Genre>());
+        await cache.GetAllAsync();
 
-        Task writer = Task.Run(() => Parallel.For(1, total + 1, id =>
-        {
-            table.Insert(id, MakeGenre(id));
-            if (id % 3 == 0)
+        Task writer = Parallel.ForEachAsync(Enumerable.Range(1, total), async (id, _) =>
+            await cache.WriteAsync(() =>
             {
-                table.Update(id, new Genre
+                cache.Put(MakeGenre(id));
+                if (id % 3 == 0)
                 {
-                    GenreId = id,
-                    Name = $"Updated {id}"
-                });
-            }
-        }));
+                    cache.Put(new Genre { GenreId = id, Name = $"Updated {id}" });
+                }
 
-        Task[] readers = Enumerable.Range(0, 6).Select(_ => Task.Run(() =>
+                return Task.CompletedTask;
+            }));
+
+        Task[] readers = Enumerable.Range(0, 6).Select(_ => Task.Run(async () =>
         {
             while (!writer.IsCompleted)
             {
-                int currentCount = table.Count;
-                int currentCapacity = table.Capacity;
-                Assert.IsTrue(currentCount >= 0 && currentCount <= total);
-                Assert.IsTrue(currentCapacity > 0);
-                table.ValidateInvariants();
-                table.ToArray();
+                // Readers only ever see a complete, consistent table
+                Genre[] seen = await cache.GetAllAsync();
+                Assert.IsTrue(seen.Length <= total);
+                Assert.AreEqual(seen.Length, seen.Select(g => g.GenreId).Distinct().Count());
+                foreach (Genre genre in seen)
+                {
+                    Assert.IsTrue(
+                        genre.Name == $"Genre {genre.GenreId}" ||
+                        genre.Name == $"Updated {genre.GenreId}");
+                }
+
+                // Checking the table's structure counts as touching it, so it goes through the gate too
+                await cache.WriteAsync(() =>
+                {
+                    table.ValidateInvariants();
+                    return Task.CompletedTask;
+                });
             }
         })).ToArray();
 
@@ -137,8 +181,13 @@ public class IntHashTableConcurrencyTests
         Assert.AreEqual(total, table.Count);
         for (int id = 1; id <= total; id++)
         {
-            string expected = id % 3 == 0 ? $"Updated {id}" : $"Genre {id}";
-            Assert.AreEqual(expected, table.FindById(id)!.Name);
+            string expected = $"Genre {id}";
+            if (id % 3 == 0)
+            {
+                expected = $"Updated {id}";
+            }
+
+            Assert.AreEqual(expected, (await cache.GetByIdAsync(id))!.Name);
         }
 
         table.ValidateInvariants();

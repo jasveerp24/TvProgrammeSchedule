@@ -4,9 +4,8 @@ using System.Collections.Generic;
 namespace TvProgrammeSchedulingSystem.DataStructures
 {
     // A separate-chaining hash table for positive integer keys.
-    // All access to the bucket array and its chains is protected by one
-    // reader/writer lock: searches and snapshots may run together, while
-    // mutations (including resizing) run exclusively.
+    // It has no lock of its own: in the app every table sits inside a SnapshotCache,
+    // whose gate and WriteLock already stop two threads using it at the same time.
     public class IntHashTable<T> where T : class
     {
         private sealed class Node
@@ -25,16 +24,14 @@ namespace TvProgrammeSchedulingSystem.DataStructures
 
         private Node?[] buckets;
         private int count;
-        private readonly WriteLock writeLock = new();
         private readonly Func<T, T>? copyValue;
 
         // Gets the number of entries currently stored in the table.
-        public int Count => writeLock.Read(() => count);
+        public int Count => count;
 
         // Gets the current number of buckets.
-        public int Capacity => writeLock.Read(() => buckets.Length);
+        public int Capacity => buckets.Length;
 
-  
         // Creates a table using the original reference semantics for values.
         // Supply a value-copy function to the overload below when callers
         // should receive defensive copies of stored objects.
@@ -43,11 +40,9 @@ namespace TvProgrammeSchedulingSystem.DataStructures
         {
         }
 
-    
         // Creates a table with an optional function used to copy values both
         // when they enter the table and when they are returned to callers.
         // The one-argument constructor is retained for API compatibility.
-       
         public IntHashTable(int capacity, Func<T, T>? copyValue)
         {
             if (capacity <= 0)
@@ -69,8 +64,6 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             }
         }
 
-        // These bucket helpers are only called while the public operation
-        // holds the appropriate read or write side of writeLock.
         private int GetBucketIndex(int key)
         {
             return key % buckets.Length;
@@ -96,7 +89,12 @@ namespace TvProgrammeSchedulingSystem.DataStructures
 
         private T CopyForBoundary(T value)
         {
-            T result = copyValue == null ? value : copyValue(value);
+            T result = value;
+            if (copyValue != null)
+            {
+                result = copyValue(value);
+            }
+
             if (result == null)
             {
                 throw new InvalidOperationException(
@@ -106,23 +104,21 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             return result;
         }
 
-      
-        // Finds an entry by ID. Multiple searches can execute concurrently.
-       
+        // Finds an entry by ID.
         public T? FindById(int key)
         {
             ValidateKey(key);
 
-            return writeLock.Read(() =>
+            Node? node = FindNode(key);
+            if (node == null)
             {
-                Node? node = FindNode(key);
-                return node == null ? null : CopyForBoundary(node.Value);
-            });
+                return null;
+            }
+
+            return CopyForBoundary(node.Value);
         }
 
-      
         // Adds a new entry. Duplicate IDs are rejected.
-       
         public void Insert(int key, T value)
         {
             ValidateKey(key);
@@ -132,30 +128,25 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                 throw new ArgumentNullException(nameof(value));
             }
 
-            writeLock.Write(() =>
+            if (FindNode(key) != null)
             {
-                if (FindNode(key) != null)
-                {
-                    throw new ArgumentException(
-                        "A record with this ID already exists.");
-                }
+                throw new ArgumentException(
+                    "A record with this ID already exists.");
+            }
 
-                // Grow before the number of records exceeds 75% of buckets.
-                if (((long)count + 1) * 4 > (long)buckets.Length * 3)
-                {
-                    Resize();
-                }
+            // Grow before the number of records exceeds 75% of buckets.
+            if (((long)count + 1) * 4 > (long)buckets.Length * 3)
+            {
+                Resize();
+            }
 
-                int index = GetBucketIndex(key);
-                T storedValue = CopyForBoundary(value);
-                buckets[index] = new Node(key, storedValue, buckets[index]);
-                count++;
-            });
+            int index = GetBucketIndex(key);
+            T storedValue = CopyForBoundary(value);
+            buckets[index] = new Node(key, storedValue, buckets[index]);
+            count++;
         }
 
-   
         // Replaces an existing entry, returning false when the ID is absent.
-      
         public bool Update(int key, T value)
         {
             ValidateKey(key);
@@ -165,158 +156,138 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                 throw new ArgumentNullException(nameof(value));
             }
 
-            return writeLock.Write(() =>
+            Node? node = FindNode(key);
+            if (node == null)
             {
-                Node? node = FindNode(key);
-                if (node == null)
-                {
-                    return false;
-                }
+                return false;
+            }
 
-                node.Value = CopyForBoundary(value);
-                return true;
-            });
+            node.Value = CopyForBoundary(value);
+            return true;
         }
 
-    
         // Removes an entry by ID, returning false when the ID is absent.
-    
         public bool Delete(int key)
         {
             ValidateKey(key);
 
-            return writeLock.Write(() =>
+            int index = GetBucketIndex(key);
+            Node? current = buckets[index];
+            Node? previous = null;
+
+            while (current != null)
             {
-                int index = GetBucketIndex(key);
-                Node? current = buckets[index];
-                Node? previous = null;
-
-                while (current != null)
+                if (current.Key == key)
                 {
-                    if (current.Key == key)
+                    if (previous == null)
                     {
-                        if (previous == null)
-                        {
-                            buckets[index] = current.Next;
-                        }
-                        else
-                        {
-                            previous.Next = current.Next;
-                        }
-
-                        count--;
-                        return true;
+                        buckets[index] = current.Next;
+                    }
+                    else
+                    {
+                        previous.Next = current.Next;
                     }
 
-                    previous = current;
-                    current = current.Next;
+                    count--;
+                    return true;
                 }
 
-                return false;
-            });
+                previous = current;
+                current = current.Next;
+            }
+
+            return false;
         }
 
-   
         // Returns a point-in-time array snapshot. When a copy function was
         // supplied, each returned value is also a defensive copy.
-     
         public T[] ToArray()
         {
-            return writeLock.Read(() =>
+            T[] result = new T[count];
+            int position = 0;
+
+            for (int i = 0; i < buckets.Length; i++)
             {
-                T[] result = new T[count];
-                int position = 0;
-
-                for (int i = 0; i < buckets.Length; i++)
+                Node? current = buckets[i];
+                while (current != null)
                 {
-                    Node? current = buckets[i];
-                    while (current != null)
-                    {
-                        result[position++] = CopyForBoundary(current.Value);
-                        current = current.Next;
-                    }
+                    result[position++] = CopyForBoundary(current.Value);
+                    current = current.Next;
                 }
+            }
 
-                return result;
-            });
+            return result;
         }
 
-  
         // Checks the internal hash-table invariants. Throws
         // InvalidOperationException if a bucket chain is corrupt.
-      
         public void ValidateInvariants()
         {
-            writeLock.Read(() =>
+            if (buckets.Length <= 0)
             {
-                if (buckets.Length <= 0)
-                {
-                    throw new InvalidOperationException(
-                        "The hash table must have at least one bucket.");
-                }
+                throw new InvalidOperationException(
+                    "The hash table must have at least one bucket.");
+            }
 
-                var visitedNodes = new HashSet<Node>();
-                var observedKeys = new HashSet<int>();
-                int observedCount = 0;
+            var visitedNodes = new HashSet<Node>();
+            var observedKeys = new HashSet<int>();
+            int observedCount = 0;
 
-                for (int bucketIndex = 0; bucketIndex < buckets.Length; bucketIndex++)
+            for (int bucketIndex = 0; bucketIndex < buckets.Length; bucketIndex++)
+            {
+                Node? current = buckets[bucketIndex];
+                while (current != null)
                 {
-                    Node? current = buckets[bucketIndex];
-                    while (current != null)
+                    if (!visitedNodes.Add(current))
                     {
-                        if (!visitedNodes.Add(current))
-                        {
-                            throw new InvalidOperationException(
-                                "A bucket chain contains a cycle or a shared node.");
-                        }
-
-                        if (current.Key <= 0)
-                        {
-                            throw new InvalidOperationException(
-                                "The hash table contains a non-positive key.");
-                        }
-
-                        if (GetBucketIndex(current.Key) != bucketIndex)
-                        {
-                            throw new InvalidOperationException(
-                                "An entry is stored in the wrong bucket.");
-                        }
-
-                        if (!observedKeys.Add(current.Key))
-                        {
-                            throw new InvalidOperationException(
-                                "The hash table contains a duplicate key.");
-                        }
-
-                        if (current.Value == null)
-                        {
-                            throw new InvalidOperationException(
-                                "The hash table contains a null value.");
-                        }
-
-                        observedCount++;
-                        current = current.Next;
+                        throw new InvalidOperationException(
+                            "A bucket chain contains a cycle or a shared node.");
                     }
-                }
 
-                if (observedCount != count)
-                {
-                    throw new InvalidOperationException(
-                        "The stored count does not match the number of entries.");
-                }
+                    if (current.Key <= 0)
+                    {
+                        throw new InvalidOperationException(
+                            "The hash table contains a non-positive key.");
+                    }
 
-                if (count < 0)
-                {
-                    throw new InvalidOperationException(
-                        "The hash table count cannot be negative.");
-                }
+                    if (GetBucketIndex(current.Key) != bucketIndex)
+                    {
+                        throw new InvalidOperationException(
+                            "An entry is stored in the wrong bucket.");
+                    }
 
-                return true;
-            });
+                    if (!observedKeys.Add(current.Key))
+                    {
+                        throw new InvalidOperationException(
+                            "The hash table contains a duplicate key.");
+                    }
+
+                    if (current.Value == null)
+                    {
+                        throw new InvalidOperationException(
+                            "The hash table contains a null value.");
+                    }
+
+                    observedCount++;
+                    current = current.Next;
+                }
+            }
+
+            if (observedCount != count)
+            {
+                throw new InvalidOperationException(
+                    "The stored count does not match the number of entries.");
+            }
+
+            if (count < 0)
+            {
+                throw new InvalidOperationException(
+                    "The hash table count cannot be negative.");
+            }
         }
 
-        // Called only while holding the write lock. Constructing fresh nodes
-        // keeps the old bucket chains intact until the replacement is ready.
+        // Constructing fresh nodes keeps the old bucket chains intact
+        // until the replacement is ready.
         private void Resize()
         {
             int newCapacity = checked(buckets.Length * 2);

@@ -54,6 +54,11 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             return table.ToArray();
         }
 
+        public void ValidateInvariants()
+        {
+            table.ValidateInvariants();
+        }
+
         private static void Validate(Genre genre)
         {
             if (genre == null)
