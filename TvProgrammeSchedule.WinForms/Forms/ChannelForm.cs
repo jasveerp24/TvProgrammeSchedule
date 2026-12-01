@@ -27,7 +27,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label editorTitle = Ui.Label("Channel details", 11, true);
         private readonly ListBox associated = new ListBox();
         private readonly Label emptyMessage = Ui.Label("", 9, false);
-        private readonly Label emptyList = Ui.Label("No channels available for these filters.", 10, false);
         private List<Channel> allChannels = new List<Channel>();
         private readonly GenreService genreService;
         private readonly CheckedListBox genreChoices = new CheckedListBox();
@@ -51,10 +50,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel left = Ui.Card();
             left.Padding = new Padding(0);
             left.Controls.Add(grid);
-            emptyList.ForeColor = Ui.Muted;
-            emptyList.Location = new Point(24, 65);
-            left.Controls.Add(emptyList);
-            emptyList.BringToFront();
+            Ui.setEmptyText(grid, "No channels available for these filters.");
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Channels", "Browse and manage your channels",
                 BuildFilterBar(), Ui.TwoColumnContent(left, right), "radio",
@@ -88,12 +84,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (canEdit)
             {
                 Button add = Ui.IconButton("Add Channel", "plus", true, "white");
+                add.Name = "addAction";
                 add.Width = 146;
                 add.Location = new Point(650, 4);
                 add.Anchor = AnchorStyles.Top | AnchorStyles.Right;
                 add.Click += delegate { ClearEditor(); };
                 filter.Controls.Add(add);
-                filter.Resize += delegate { add.Left = filter.ClientSize.Width - add.Width; add.Top = 4; };
             }
             return filter;
         }
@@ -155,6 +151,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private async Task<bool> LoadChannelsAsync(bool refresh = false)
         {
+            using IDisposable loading = Ui.beginGridLoad(grid);
             try
             {
                 if (refresh)
@@ -204,7 +201,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 int row = grid.Rows.Add(c.ChannelNum, c.Name, c.Timezone);
                 grid.Rows[row].Tag = c;
             }
-            emptyList.Visible = channels.Count == 0;
             emptyMessage.Text = channels.Count == 0 ? "No channels match these filters." : "";
             if (channels.Count == 0) ClearEditor();
             else { grid.Rows[0].Selected = true; ShowSelected(); }

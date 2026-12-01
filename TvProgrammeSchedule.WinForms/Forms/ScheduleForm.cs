@@ -24,8 +24,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private int loadVersion;
         private Schedule? selectedEntry;
         private readonly Button changeTimes = Ui.Button("Change times", false);
-        private readonly Button deleteEntry = Ui.Button("Delete", false);
+        private readonly Button deleteEntry = Ui.IconButton("Delete", "trash-2", false, "red");
         private readonly Panel timeline = new Panel();
+        private readonly Label loadingTimeline = Ui.Label("Loading schedule…", 10, true);
         private readonly DateTimePicker date = new DateTimePicker();
         private readonly ComboBox channelFilter = Ui.Combo("All Channels");
         private readonly TextBox search = Ui.TextBox("Search schedule");
@@ -56,6 +57,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             timeline.AutoScroll = true;
             timeline.BackColor = Color.White;
             left.Controls.Add(timeline);
+            loadingTimeline.BackColor = Ui.PaleBlue;
+            loadingTimeline.ForeColor = Ui.Blue;
+            loadingTimeline.AutoSize = false;
+            loadingTimeline.TextAlign = ContentAlignment.MiddleCenter;
+            loadingTimeline.Size = new Size(170, 32);
+            loadingTimeline.Location = new Point(12, 6);
+            loadingTimeline.Visible = false;
+            left.Controls.Add(loadingTimeline);
+            loadingTimeline.BringToFront();
             Panel right = BuildDetails();
             Controls.Add(Ui.PageLayout("Schedule", "Broadcasts for the selected day",
                 BuildFilters(), Ui.TwoColumnContent(left, right), "calendar", () => FillChannelsAsync(true)));
@@ -102,12 +112,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (canManage)
             {
                 Button add = Ui.IconButton("Add Broadcast", "plus", true, "white");
+                add.Name = "addAction";
                 add.Location = new Point(655, 4);
                 add.Width = 155;
                 add.Anchor = AnchorStyles.Top | AnchorStyles.Right;
                 add.Click += delegate { AddBroadcast(); };
                 panel.Controls.Add(add);
-                panel.Resize += delegate { add.Left = panel.ClientSize.Width - add.Width; add.Top = 4; };
             }
             return panel;
         }
@@ -222,6 +232,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (channelFilter.SelectedItem == null) return;
             // Ignore results from an older request if the user changed the filters meanwhile
             int version = ++loadVersion;
+            loadingTimeline.Visible = true;
+            loadingTimeline.BringToFront();
             try
             {
                 List<Schedule> loaded = await scheduleService.GetByDateAsync(date.Value.Date);
@@ -255,14 +267,25 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
                 int width = 154 + (lastHour - firstHour + 1) * 120;
                 int height = 43 + Math.Max(1, channels.Count) * 58;
+                if (entries.Count == 0) height = Math.Max(height, 136);
                 Panel canvas = new Panel { Size = new Size(width, height), BackColor = Color.White };
                 timeline.Controls.Add(canvas);
                 if (entries.Count == 0)
                 {
-                    Label emptyLabel = Ui.Label("No scheduled broadcasts found for the selected filters.", 10, false);
-                    emptyLabel.Location = new Point(165, 85);
-                    emptyLabel.ForeColor = Ui.Muted;
-                    canvas.Controls.Add(emptyLabel);
+                    Panel emptyCard = Ui.Card();
+                    emptyCard.Location = new Point(165, 54);
+                    emptyCard.Size = new Size(390, 68);
+                    PictureBox emptyIcon = new PictureBox { Image = Ui.SmallIcon("calendar", "blue", 26), SizeMode = PictureBoxSizeMode.CenterImage, Location = new Point(10, 13), Size = new Size(42, 42), BackColor = Ui.PaleBlue };
+                    Ui.RoundCorners(emptyIcon, 9);
+                    emptyCard.Controls.Add(emptyIcon);
+                    Label emptyTitle = Ui.Label("No scheduled broadcasts", 11, true);
+                    emptyTitle.Location = new Point(62, 11);
+                    emptyCard.Controls.Add(emptyTitle);
+                    Label emptyHint = Ui.Label("Change the selected date or filters.", 9, false);
+                    emptyHint.ForeColor = Ui.Muted;
+                    emptyHint.Location = new Point(62, 35);
+                    emptyCard.Controls.Add(emptyHint);
+                    canvas.Controls.Add(emptyCard);
                     ShowEmptyDetails();
                 }
 
@@ -314,6 +337,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                             Cursor = Cursors.Hand
                         };
                         item.FlatAppearance.BorderColor = Ui.Border;
+                        item.FlatAppearance.MouseOverBackColor = ColorTranslator.FromHtml("#BFDBFE");
+                        item.FlatAppearance.MouseDownBackColor = ColorTranslator.FromHtml("#93C5FD");
                         Schedule clickedEntry = entry;
                         Programme selectedProgramme = programme;
                         Channel selectedChannel = channel;
@@ -330,6 +355,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
             }
             catch (Exception error) { Feedback.Error(error); }
+            finally
+            {
+                if (version == loadVersion && !IsDisposed) loadingTimeline.Visible = false;
+            }
         }
 
         private void ShowDetails(Schedule entry, Programme programme, Channel channel)
@@ -496,56 +525,101 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             bool editing = existing != null;
             programmeList = programmes;
-            Text = editing ? "ChannelGuru - Change Broadcast Times" : "ChannelGuru - Add Broadcast";
+            string title = "Add broadcast";
+            string subtitle = "Schedule a new programme broadcast.";
+            string windowTitle = "ChannelGuru - Add Broadcast";
+            string headerIcon = "calendar-plus";
+            if (editing)
+            {
+                title = "Change times";
+                subtitle = "Update the start time of a scheduled broadcast.";
+                windowTitle = "ChannelGuru - Change Broadcast Times";
+                headerIcon = "clock";
+            }
+
+            popupStyle.configure(this, windowTitle, new Size(540, 505));
             BackColor = Ui.Background;
-            StartPosition = FormStartPosition.CenterScreen;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            ClientSize = new Size(410, 375);
-            Font = new Font("Segoe UI", 9);
+            DoubleBuffered = true;
 
+            TableLayoutPanel layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Ui.Background,
+                ColumnCount = 1,
+                RowCount = 2,
+                Margin = Padding.Empty
+            };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
+
+            Panel body = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Ui.Background,
+                Padding = new Padding(16, 12, 16, 12),
+                Margin = Padding.Empty,
+                TabIndex = 0
+            };
             Panel card = Ui.Card();
-            card.Location = new Point(15, 15);
-            card.Size = new Size(380, 345);
-            Controls.Add(card);
+            card.Dock = DockStyle.Fill;
+            card.TabIndex = 0;
+            body.Controls.Add(card);
+            layout.Controls.Add(body, 0, 0);
 
-            Label header = Ui.Label(editing ? "Change times" : "Add broadcast", 14, true);
-            header.Location = new Point(15, 10);
-            card.Controls.Add(header);
+            Panel tile = popupStyle.createIconTile(headerIcon, "blue", Ui.PaleBlue);
+            tile.Location = new Point(20, 18);
+            Label header = Ui.Label(title, 19, true);
+            header.Font = Ui.DisplayFont(19);
+            header.ForeColor = Ui.Navy;
+            header.Location = new Point(80, 16);
+            Label description = Ui.Label(subtitle, 9, false);
+            description.ForeColor = Ui.Muted;
+            description.MaximumSize = new Size(406, 0);
+            description.Location = new Point(81, 50);
+            card.Controls.AddRange(new Control[] { tile, header, description });
 
             foreach (Channel c in channels.OrderBy(c => c.ChannelNum))
                 channel.Items.Add(new ListChoice(c.ChannelId, c.ChannelNum + "  " + c.Name));
             foreach (Programme p in programmes.OrderBy(p => p.Title))
                 programme.Items.Add(new ListChoice(p.ProgrammeId, p.Title + " (" + Ui.DurationText(p.DurationMinutes) + ")"));
 
-            Ui.FieldLabel(card, "Channel", 52);
-            Ui.Field(card, channel, 71);
-            Ui.FieldLabel(card, "Programme", 106);
-            Ui.Field(card, programme, 125);
-            Ui.FieldLabel(card, "Date", 160);
             day.Format = DateTimePickerFormat.Custom;
             day.CustomFormat = "ddd dd MMM yyyy";
-            Ui.Field(card, day, 179);
-
-            Ui.FieldLabel(card, "Start time", 214);
             start.Format = DateTimePickerFormat.Custom;
             start.CustomFormat = "HH:mm";
             start.ShowUpDown = true;
-            start.Location = new Point(14, 233);
-            start.Width = 160;
-            card.Controls.Add(start);
-            endLabel.ForeColor = Ui.Muted;
-            endLabel.Location = new Point(190, 214);
-            card.Controls.Add(endLabel);
-            // Shown only: the end time is the start time plus the programme's duration
             end.Format = DateTimePickerFormat.Custom;
             end.CustomFormat = "HH:mm";
             end.ShowUpDown = true;
-            end.Location = new Point(190, 233);
-            end.Width = 160;
             end.Enabled = false;
-            card.Controls.Add(end);
+
+            addBroadcastField(card, channel, Ui.Label("Channel", 10, true), "radio", 20, 86, 468, 0);
+            addBroadcastField(card, programme, Ui.Label("Programme", 10, true), "clapperboard", 20, 156, 468, 1);
+            addBroadcastField(card, day, Ui.Label("Date", 10, true), "calendar", 20, 226, 468, 2);
+            addBroadcastField(card, start, Ui.Label("Start time", 10, true), "clock", 20, 296, 226, 3);
+            endLabel.Font = Ui.SharedFont("Segoe UI", 9, FontStyle.Bold);
+            addBroadcastField(card, end, endLabel, "clock", 262, 296, 226, 4);
+            end.TabStop = false;
+
+            string hint = "End time is calculated automatically from the programme duration.";
+            if (editing)
+            {
+                hint = "Only the start time can be changed. End time follows the duration.";
+            }
+            PictureBox hintIcon = new PictureBox
+            {
+                Location = new Point(22, 376),
+                Size = new Size(16, 16),
+                Image = Ui.SmallIcon("info", "muted", 15),
+                SizeMode = PictureBoxSizeMode.CenterImage,
+                TabStop = false
+            };
+            Label hintLabel = Ui.Label(hint, 9, false);
+            hintLabel.Location = new Point(44, 375);
+            hintLabel.MaximumSize = new Size(444, 0);
+            hintLabel.ForeColor = Ui.Muted;
+            card.Controls.AddRange(new Control[] { hintIcon, hintLabel });
 
             day.Value = initialDate.Date;
             if (existing != null)
@@ -568,18 +642,56 @@ namespace TvProgrammeSchedule.WinForms.Forms
             start.ValueChanged += delegate { ShowEndTime(); };
             ShowEndTime();
 
-            Button save = Ui.Button("Save", true);
-            save.Location = new Point(15, 285);
-            save.Size = new Size(135, 31);
+            FlowLayoutPanel footer = popupStyle.createFooter();
+            footer.TabIndex = 1;
+            Button save = Ui.IconButton("Save", "check", true);
             save.Click += Save;
-            card.Controls.Add(save);
-            Button cancel = Ui.Button("Cancel", false);
-            cancel.Location = new Point(164, 285);
-            cancel.Size = new Size(120, 31);
+            popupStyle.addAction(footer, save, 1);
+            save.Width = 144;
+            Button cancel = Ui.IconButton("Cancel", "x", false, "muted");
             cancel.DialogResult = DialogResult.Cancel;
-            card.Controls.Add(cancel);
+            popupStyle.addAction(footer, cancel, 0);
+            layout.Controls.Add(footer, 0, 1);
+            Controls.Add(layout);
             AcceptButton = save;
             CancelButton = cancel;
+
+            Shown += delegate
+            {
+                if (editing)
+                {
+                    start.Focus();
+                }
+                else
+                {
+                    channel.Focus();
+                }
+            };
+        }
+
+        private static void addBroadcastField(Panel card, Control field, Label label, string iconName,
+            int left, int top, int width, int tabIndex)
+        {
+            PictureBox icon = new PictureBox
+            {
+                Location = new Point(left + 2, top + 1),
+                Size = new Size(18, 18),
+                Image = Ui.SmallIcon(iconName, "blue", 16),
+                SizeMode = PictureBoxSizeMode.CenterImage,
+                TabStop = false
+            };
+            label.Location = new Point(left + 26, top);
+            label.ForeColor = Ui.LabelInk;
+            field.Font = Ui.SharedFont("Segoe UI", 10);
+            field.AccessibleName = label.Text;
+            field.TabIndex = 0;
+            InputShell shell = new InputShell(field)
+            {
+                Location = new Point(left, top + 22),
+                Size = new Size(width, 42),
+                TabIndex = tabIndex
+            };
+            card.Controls.AddRange(new Control[] { icon, label, shell });
         }
 
         private static void SelectChoice(ComboBox combo, int id)
