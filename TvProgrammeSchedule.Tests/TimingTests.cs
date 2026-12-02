@@ -142,12 +142,10 @@ public class TimingTests
         Assert.AreEqual(0, table.Count);
     }
 
-    // ChannelHashTable checks the channel number is free by scanning every channel,
-    // so each insert and update is O(n) and filling the table is O(n^2). Smaller sizes keep the run short.
     [TestMethod]
-    public void ChannelHashTable_AllOperationsShowNumberCheckCost()
+    public void ChannelHashTable_AllOperations()
     {
-        ChannelHashTable table = TimeAllOperations("ChannelHashTable", new[] { 1_000, 5_000, 10_000 },
+        ChannelHashTable table = TimeAllOperations("ChannelHashTable", Sizes,
             () => new ChannelHashTable(),
             (t, i, name) => t.Insert(Ch(i, name)),
             (t, i) => t.FindById(i)?.Name,
@@ -262,7 +260,7 @@ public class TimingTests
             int id = i;
             await cache.WriteAsync(() =>
             {
-                cache.Put(Ch(id, "Updated " + id)); // replaces: the number check still scans every channel
+                cache.Put(Ch(id, "Updated " + id)); // replaces the existing channel
                 return Task.CompletedTask;
             });
         }
