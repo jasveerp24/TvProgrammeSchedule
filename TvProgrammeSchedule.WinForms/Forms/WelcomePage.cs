@@ -23,7 +23,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label onAirSummary = Ui.Label("", 9, false);
         private readonly DayStrip dayStrip = new DayStrip();
         private readonly ToolTip hints = new ToolTip();
-        private readonly DbContextOptions<TvScheduleContext> options;
+        // One service for the page, instead of a new one on every 30-second check
+        private readonly ScheduleService scheduleService;
         private bool loadingOnAir;
         private bool hasLiveBroadcast;
         private bool scheduleAvailable;
@@ -41,7 +42,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             DbContextOptions<TvScheduleContext> options)
         {
             Permissions.Require(Permissions.CanView(authentication));
-            this.options = options;
+            scheduleService = new ScheduleService(options);
             Disposed += delegate { hints.Dispose(); };
             var user = authentication.CurrentUser!;
             BackColor = Ui.Background;
@@ -338,7 +339,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             lastRequestedDay = requestedDay;
             try
             {
-                List<Schedule> todays = await new ScheduleService(options).GetByDateAsync(requestedDay);
+                // Runs on load and every 30 seconds: reload the tree so other users' changes show
+                await scheduleService.RefreshAsync();
+                List<Schedule> todays = await scheduleService.GetByDateAsync(requestedDay);
                 if (IsDisposed || requestedDay != DateTime.Today) return;
                 todaysSchedules = todays;
                 loadedDay = requestedDay;

@@ -185,13 +185,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     new Point(w * 3 / 5, h - 17), new Point(w, h - 35), new Point(w, h) });
         }
 
-        // refresh = true rebuilds the channel hash table from SQL first.
+        // refresh = true (the Refresh button) reloads the channel hash table and the schedule tree
+        // from SQL first, both at the same time, to pick up changes made by other users.
         // Re-selecting the channel fires SelectedIndexChanged, which reloads the timeline.
         private async Task FillChannelsAsync(bool refresh = false)
         {
             try
             {
-                if (refresh) await channelService.RefreshAsync();
+                if (refresh) await Task.WhenAll(channelService.RefreshAsync(), scheduleService.RefreshAsync());
                 allChannels = await channelService.GetAllAsync();
             }
             catch (Exception error)
