@@ -3,7 +3,9 @@ using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedulingSystem.DataStructures
 {
-    // Stores channels by ID while enforcing unique channel numbers.
+    // Stores channels by ID. Unique channel numbers are enforced by ChannelService
+    // (a SQL check inside the SnapshotCache gate) and the database's UQ_channels_num,
+    // so the table does not scan for them and every operation stays O(1).
     // It has no lock of its own: in the app it sits inside a SnapshotCache,
     // whose gate and WriteLock already stop two threads using it at the same time.
     public class ChannelHashTable : IIdTable<Channel>
@@ -29,7 +31,6 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                     "A channel with this ID already exists.");
             }
 
-            CheckNumberIsFree(channel.ChannelNum, 0);
             table.Insert(channel.ChannelId, channel);
         }
 
@@ -56,7 +57,6 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                 return false;
             }
 
-            CheckNumberIsFree(changes.ChannelNum, changes.ChannelId);
             return table.Update(changes.ChannelId, changes);
         }
 
@@ -68,21 +68,6 @@ namespace TvProgrammeSchedulingSystem.DataStructures
         public Channel[] ToArray()
         {
             return table.ToArray();
-        }
-
-        private void CheckNumberIsFree(int channelNumber, int ignoredId)
-        {
-            Channel[] records = table.ToArray();
-
-            for (int i = 0; i < records.Length; i++)
-            {
-                if (records[i].ChannelNum == channelNumber &&
-                    records[i].ChannelId != ignoredId)
-                {
-                    throw new ArgumentException(
-                        "Another channel uses this channel number.");
-                }
-            }
         }
 
         private static void Validate(Channel channel)

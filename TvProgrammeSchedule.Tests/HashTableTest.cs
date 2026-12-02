@@ -95,19 +95,26 @@ namespace TvProgrammeSchedule.Tests
             Assert.AreEqual(1, table.Count);
         }
 
+        // Unique channel numbers are checked by ChannelService and the database
+        // (see ChannelManagementTest and ChannelGenreDuplicateIntegrationTests), not by the table.
         [TestMethod]
-        public void ChannelNumberMustBeUnique()
+        public void ChannelTableAddsUpdatesAndDeletes()
         {
             ChannelHashTable channels = new ChannelHashTable();
             channels.Insert(MakeChannel(1, "MBC1", 1));
+            channels.Insert(MakeChannel(2, "MBC2", 2));
 
-            ArgumentException error = Assert.ThrowsExactly<ArgumentException>(() =>
-                channels.Insert(MakeChannel(2, "MBC2", 1)));
-            Assert.AreEqual("Another channel uses this channel number.", error.Message);
-
-            // A channel keeping its own number is not a clash
-            Assert.IsTrue(channels.Update(MakeChannel(1, "MBC 1", 1)));
+            // Renaming and renumbering a channel replaces it
+            Assert.IsTrue(channels.Update(MakeChannel(1, "MBC 1", 5)));
             Assert.AreEqual("MBC 1", channels.FindById(1)!.Name);
+            Assert.AreEqual(5, channels.FindById(1)!.ChannelNum);
+            Assert.IsFalse(channels.Update(MakeChannel(9, "Missing", 9)));
+
+            Assert.ThrowsExactly<ArgumentException>(() => channels.Insert(MakeChannel(2, "Same ID", 7)));
+
+            Assert.IsTrue(channels.Delete(2));
+            Assert.IsNull(channels.FindById(2));
+            Assert.AreEqual(1, channels.Count);
         }
 
         // The tables hand out copies, so changing a returned record doesn't change the stored one
