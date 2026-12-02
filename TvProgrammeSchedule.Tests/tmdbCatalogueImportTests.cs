@@ -8,6 +8,7 @@ using TvProgrammeSchedule.Core.Api;
 using TvProgrammeSchedule.Core.Services;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
+using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.Tests;
 
@@ -189,6 +190,56 @@ public class tmdbCatalogueImportTests
         Assert.AreEqual(1, await verification.SeriesList.CountAsync());
         Assert.AreEqual(1, await verification.Genres.CountAsync());
         Assert.AreEqual(1, await verification.Programmes.CountAsync());
+    }
+
+    [TestMethod]
+    public async Task programmeCatalogueReloadIncludesImportedTmdbMetadata()
+    {
+        DbContextOptions<TvScheduleContext> options = createTestOptions();
+        ProgrammeService programmeService = new ProgrammeService(options);
+
+        Assert.AreEqual(0, (await programmeService.GetAllAsync()).Count);
+
+        tmdbDatasetPreview preview = createSamplePreview();
+        preview.movies[0].voteAverage = 8.25m;
+        preview.movies[0].voteCount = 100;
+        preview.series[0].series.voteAverage = 7.50m;
+        preview.series[0].series.voteCount = 80;
+        preview.series[0].episodes[0].voteAverage = 9.10m;
+        preview.series[0].episodes[0].voteCount = 40;
+
+        tmdbCatalogueImportService importService = new tmdbCatalogueImportService(options);
+        await importService.importAsync(preview, minimumDate, maximumDate);
+
+        // External imports become visible to a loaded snapshot after an explicit refresh.
+        Assert.AreEqual(0, (await programmeService.GetAllAsync()).Count);
+
+        await programmeService.RefreshAsync();
+        List<Programme> programmes = await programmeService.GetAllAsync();
+        Assert.AreEqual(4, programmes.Count);
+
+        Programme movie = programmes.Single(programme =>
+            programme.ExternalId == 400 && programme.SeriesId == null);
+        Programme episode = programmes.Single(programme =>
+            programme.ExternalId == 400 && programme.SeriesId != null);
+
+        Assert.AreEqual("tmdb", movie.ExternalSource);
+        Assert.AreEqual(new DateTime(2021, 6, 10), movie.OriginalReleaseDate);
+        Assert.AreEqual(8.25m, movie.AudienceRating);
+        Assert.AreEqual(100, movie.VoteCount);
+        Assert.AreEqual("Action", movie.Genre!.Name);
+
+        Programme? cachedEpisode = await programmeService.GetByIdAsync(episode.ProgrammeId);
+        Assert.IsNotNull(cachedEpisode);
+        Assert.AreEqual("tmdb", cachedEpisode.ExternalSource);
+        Assert.AreEqual(400, cachedEpisode.ExternalId);
+        Assert.AreEqual(new DateTime(2021, 1, 5), cachedEpisode.OriginalReleaseDate);
+        Assert.AreEqual(9.10m, cachedEpisode.AudienceRating);
+        Assert.AreEqual(40, cachedEpisode.VoteCount);
+        Assert.AreEqual(600, cachedEpisode.Series!.ExternalId);
+        Assert.AreEqual(new DateTime(2019, 8, 1), cachedEpisode.Series.OriginalFirstAirDate);
+        Assert.AreEqual(7.50m, cachedEpisode.Series.AudienceRating);
+        Assert.AreEqual(80, cachedEpisode.Series.VoteCount);
     }
 
     private static tmdbDatasetPreview createSamplePreview()

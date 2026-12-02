@@ -170,7 +170,7 @@ namespace TvProgrammeSchedule.Tests
 
         [TestMethod]
         [Timeout(120000)]
-        [Description("8 passwords are hashed at the same time, at least twice as fast on 4 or more cores")]
+        [Description("32 passwords are hashed at the same time, at least twice as fast on 4 or more cores")]
         public async Task upgradeHashesPasswordsInParallel()
         {
             // this test only makes sense on a computer with at least 4 cores
@@ -179,14 +179,21 @@ namespace TvProgrammeSchedule.Tests
                 Assert.Inconclusive("This computer has only " + Environment.ProcessorCount + " cores, 4 are needed.");
             }
 
+            // 32 passwords, so hashing is most of the work and the database reads and save are small next to it
+            const int userCount = 32;
+
             DbContextOptions<TvScheduleContext> options = makeTestDatabase();
-            await addPlainTextUsers(options, 8);
+            await addPlainTextUsers(options, userCount);
             UserService service = new UserService(options);
 
-            // time hashing 8 passwords one at a time
+            // warm up first, so the one-off start-up cost of the database and the hasher is not timed
+            await service.GetAllAsync();
+            PasswordHasher.HashPassword("WarmUp#1");
+
+            // time hashing the passwords one at a time
             Stopwatch oneAtATime = Stopwatch.StartNew();
 
-            for (int i = 1; i <= 8; i++)
+            for (int i = 1; i <= userCount; i++)
             {
                 PasswordHasher.HashPassword("PlainPass" + i + "!");
             }
@@ -202,10 +209,10 @@ namespace TvProgrammeSchedule.Tests
             Console.WriteLine("One at a time: " + oneAtATime.ElapsedMilliseconds + " ms");
             Console.WriteLine("Upgrade: " + upgradeTimer.ElapsedMilliseconds + " ms");
 
-            Assert.AreEqual(8, upgraded);
+            Assert.AreEqual(userCount, upgraded);
 
-            // all 8 should now be hashes
-            for (int id = 1; id <= 8; id++)
+            // all of them should now be hashes
+            for (int id = 1; id <= userCount; id++)
             {
                 string stored = await getPasswordFromDatabase(options, id);
                 Assert.IsTrue(PasswordHasher.IsHash(stored), "user " + id + " was not upgraded");

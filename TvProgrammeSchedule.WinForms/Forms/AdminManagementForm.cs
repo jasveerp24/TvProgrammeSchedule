@@ -19,13 +19,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly AuthenticationService session;
         private readonly UserService userService;
         private readonly DataGridView grid = Ui.Grid();
-        private readonly TextBox search = Ui.TextBox("Search by username...");
+        private readonly TextBox search = Ui.TextBox("Search users");
         private readonly ComboBox roleFilter = Ui.Combo("All Roles", "Admin", "Scheduler", "Viewer");
         private readonly ComboBox statusFilter = Ui.Combo("All Statuses", "Active", "Disabled");
         private readonly Label totalCount = Ui.Label("0", 20, true);
         private readonly Label activeCount = Ui.Label("0", 20, true);
         private readonly Label disabledCount = Ui.Label("0", 20, true);
-        private readonly Label emptyMessage = Ui.Label("No users match your search or filters.", 10, false);
         // Scrolls only if the window is shrunk below the usable minimum; the grid scrolls its own rows.
         private readonly Panel scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, AutoScrollMinSize = new Size(700, 480) };
         private readonly TableLayoutPanel layout = new TableLayoutPanel();
@@ -85,12 +84,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
             add.Location = new Point(700, 25);
             add.Click += delegate { AddUser(); };
             header.Controls.Add(add);
-            Button refresh = Ui.Button("Refresh", false);
-            refresh.Size = new Size(95, 42);
-            refresh.Click += async delegate { await LoadUsersAsync(true); };
+            Button refresh = Ui.RefreshButton(() => LoadUsersAsync(true));
+            refresh.Size = new Size(42, 42);
             header.Controls.Add(refresh);
-            header.Resize += delegate { refresh.Left = header.ClientSize.Width - add.Width - refresh.Width - 12; refresh.Top = 25; };
-            header.Resize += delegate { add.Left = header.ClientSize.Width - add.Width - 2; };
+            void positionActions()
+            {
+                add.Left = Math.Max(0, header.ClientSize.Width - add.Width - 2);
+                refresh.Location = new Point(add.Left - refresh.Width - 10, 25);
+            }
+            header.Resize += delegate { positionActions(); };
+            positionActions();
             layout.Controls.Add(header, 0, 0);
 
             TableLayoutPanel stats = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1 };
@@ -122,10 +125,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             listCard.Margin = new Padding(0);
             listCard.Padding = new Padding(1);
             listCard.Controls.Add(grid);
-            emptyMessage.ForeColor = Ui.Muted;
-            emptyMessage.Location = new Point(24, 72);
-            listCard.Controls.Add(emptyMessage);
-            emptyMessage.BringToFront();
+            Ui.setEmptyText(grid, "No users match your search or filters.");
             Ui.AddTextColumn(grid, "Username", "Username", 34);
             Ui.AddTextColumn(grid, "Role", "Role", 16);
             Ui.AddTextColumn(grid, "Status", "Status", 16);
@@ -195,6 +195,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private async Task LoadUsersAsync(bool refresh = false)
         {
+            using IDisposable loading = Ui.beginGridLoad(grid);
             try
             {
                 Permissions.Require(Permissions.CanManageUsers(session));
@@ -222,7 +223,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 int n = grid.Rows.Add(a.Username, a.Role, GetUserStatus(a), a.CreationDate.ToString("dd MMM yyyy"));
                 grid.Rows[n].Tag = a;
             }
-            emptyMessage.Visible = grid.Rows.Count == 0;
         }
 
         private void PaintSpecialCell(object? sender, DataGridViewCellPaintingEventArgs e)
@@ -230,9 +230,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (e.Graphics == null) return;
             if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
             string column = grid.Columns[e.ColumnIndex].Name;
+            if (column == "Role")
+            {
+                Ui.PaintPillCell(sender, e);
+                return;
+            }
             if (column != "Status" && column != "Edit" && column != "Account" && column != "Delete") return;
             if (grid.Rows[e.RowIndex].Tag is not UserRecord account) return;
-            e.PaintBackground(e.CellBounds, true);
+            Ui.paintGridCellBackground(e);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             string text;
             Color fill;
@@ -269,7 +274,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 else
                 {
                     text = "Delete";
-                    glyph = "minus";
+                    glyph = "trash-2";
                     fill = ColorTranslator.FromHtml("#FFF1F2");
                     foreground = Ui.Red;
                 }
@@ -300,6 +305,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
             }
 
+            if (column != "Status" && text != "Locked" && Ui.isCellHovered(grid, e))
+            {
+                if (foreground == Ui.Red) fill = ColorTranslator.FromHtml("#FECACA");
+                else if (foreground == Ui.Blue) fill = ColorTranslator.FromHtml("#BFDBFE");
+                else if (foreground == Ui.Green) fill = ColorTranslator.FromHtml("#BBF7D0");
+            }
             int width = Math.Min(e.CellBounds.Width - 8, 90);
             Rectangle rect = new Rectangle(e.CellBounds.X + (e.CellBounds.Width - width) / 2,
                 e.CellBounds.Y + 10, width, e.CellBounds.Height - 20);
@@ -327,29 +338,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     iconColour = "red";
                 }
                 Image? icon = Ui.Icon(glyph, iconColour);
-                if (icon != null) e.Graphics.DrawImage(icon, rect.X + 6, rect.Y + 5, 15, 15);
+                if (icon != null) e.Graphics.DrawImage(icon, rect.X + 6, rect.Y + (rect.Height - 15) / 2, 15, 15);
             }
-            int textLeftOffset = 0;
-            int textWidthOffset = 0;
-            StringAlignment horizontalAlignment = StringAlignment.Center;
-            if (glyph != null)
-            {
-                textLeftOffset = 19;
-                textWidthOffset = 25;
-                horizontalAlignment = StringAlignment.Far;
-            }
-            using (Font font = new Font("Segoe UI", 8, FontStyle.Bold))
-            using (SolidBrush brush = new SolidBrush(foreground))
-            using (StringFormat format = new StringFormat
-            {
-                Alignment = horizontalAlignment,
-                LineAlignment = StringAlignment.Center
-            })
-            {
-                RectangleF target = new RectangleF(rect.X + textLeftOffset, rect.Y,
-                    rect.Width - textWidthOffset, rect.Height);
-                e.Graphics.DrawString(text, font, brush, target, format);
-            }
+            Rectangle textArea = rect;
+            if (glyph != null) textArea = new Rectangle(rect.X + 23, rect.Y, Math.Max(1, rect.Width - 25), rect.Height);
+            TextRenderer.DrawText(e.Graphics, text, Ui.SharedFont("Segoe UI", 8, FontStyle.Bold), textArea, foreground,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis |
+                TextFormatFlags.PreserveGraphicsClipping);
             e.Handled = true;
         }
 
@@ -457,61 +452,246 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public UserEditorDialog(UserRecord? existing)
         {
             creating = existing == null;
-            Text = creating ? "ChannelGuru - Add User" : "ChannelGuru - Edit User";
-            BackColor = Ui.Background;
-            StartPosition = FormStartPosition.CenterScreen;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            int dialogHeight = creating ? 345 : 235;
-            ClientSize = new Size(410, dialogHeight);
-            Font = new Font("Segoe UI", 9);
-
-            Panel card = Ui.Card();
-            card.Location = new Point(15, 15);
-            card.Size = new Size(380, dialogHeight - 30);
-            Controls.Add(card);
-
-            Label header = Ui.Label(creating ? "Create user" : "Edit user", 14, true);
-            header.Location = new Point(15, 10);
-            card.Controls.Add(header);
-            Ui.FieldLabel(card, "Username", 57);
-            Ui.Field(card, username, 76);
-            username.MaxLength = UserValidator.maxUsernameLength;
-            Ui.FieldLabel(card, "Role", 111);
-            Ui.Field(card, role, 130);
-
-            int buttonTop;
+            string title = "Edit user";
+            string subtitle = "Update account details and access level.";
+            string headerIcon = "user-pen";
+            int bodyHeight = 280;
             if (creating)
             {
-                Ui.FieldLabel(card, "Password (" + PasswordValidator.RulesSummary + ")", 165);
-                Ui.Field(card, password, 184);
-                password.UseSystemPasswordChar = true;
-                Ui.FieldLabel(card, "Confirm password", 219);
-                Ui.Field(card, confirmPassword, 238);
-                confirmPassword.UseSystemPasswordChar = true;
-                buttonTop = 275;
+                title = "Create a user";
+                subtitle = "Add a team member and assign their access level.";
+                headerIcon = "user-plus";
+                bodyHeight = 566;
+            }
+            popupStyle.configure(this, "ChannelGuru - " + title, new Size(556, bodyHeight + 78));
+            BackColor = Ui.Background;
+            DoubleBuffered = true;
+            TableLayoutPanel layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2,
+                BackColor = Ui.Background, Margin = Padding.Empty
+            };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
+            Panel body = new Panel
+            {
+                Dock = DockStyle.Fill, AutoScroll = true, BackColor = Ui.Background,
+                Margin = Padding.Empty, AutoScrollMinSize = new Size(0, bodyHeight + 12), TabIndex = 0
+            };
+            Panel card = Ui.Card();
+            card.Location = new Point(16, 12);
+            card.Size = new Size(508, bodyHeight);
+            card.TabIndex = 0;
+            body.Controls.Add(card);
+            layout.Controls.Add(body, 0, 0);
+
+            Panel tile = popupStyle.createIconTile(headerIcon, "blue", Ui.PaleBlue);
+            tile.Location = new Point(18, 18);
+            Label header = Ui.Label(title, 19, true);
+            header.Font = Ui.DisplayFont(19);
+            header.ForeColor = Ui.Navy;
+            header.Location = new Point(80, 16);
+            Label description = Ui.Label(subtitle, 9, false);
+            description.ForeColor = Ui.Muted;
+            description.MaximumSize = new Size(406, 0);
+            description.Location = new Point(81, 49);
+            card.Controls.AddRange(new Control[] { tile, header, description });
+
+            username.PlaceholderText = "e.g. alex.smith";
+            username.AccessibleName = "Username";
+            username.MaxLength = UserValidator.maxUsernameLength;
+            addFieldLabel(card, "Username", 82);
+            authInputStyle usernameShell = addInput(card, username, "user", 104, 0);
+            username.TextChanged += delegate
+            {
+                usernameShell.Tag = false;
+                usernameShell.Invalidate();
+            };
+            addFieldLabel(card, "User role", 158);
+            role.AccessibleName = "User role";
+            addInput(card, role, "shield-check", 180, 1);
+            Label roleHelp = addHint(card, 232, "info", "muted");
+            role.SelectedIndexChanged += delegate { updateRoleHelp(roleHelp); };
+
+            if (creating)
+            {
+                Panel separator = new Panel
+                {
+                    BackColor = Ui.Border, Location = new Point(20, 266), Size = new Size(468, 1), TabStop = false
+                };
+                card.Controls.Add(separator);
+                password.PlaceholderText = "Create a password";
+                password.AccessibleName = "Password";
+                confirmPassword.PlaceholderText = "Repeat password";
+                confirmPassword.AccessibleName = "Confirm password";
+                addFieldLabel(card, "Password", 280);
+                authInputStyle passwordShell = addInput(card, password, "lock", 302, 2,
+                    authInputStyle.createPasswordToggle(password));
+                PictureBox ruleIcon = new PictureBox
+                {
+                    Location = new Point(22, 355), Size = new Size(16, 16), TabStop = false,
+                    Image = Ui.SmallIcon("info", "muted", 15), SizeMode = PictureBoxSizeMode.CenterImage
+                };
+                Label rules = Ui.Label(PasswordValidator.RulesSummary, 9, false);
+                rules.AutoSize = false;
+                rules.Size = new Size(440, 94);
+                rules.Location = new Point(44, 352);
+                rules.ForeColor = Ui.Muted;
+                card.Controls.AddRange(new Control[] { ruleIcon, rules });
+                addFieldLabel(card, "Confirm password", 453);
+                authInputStyle confirmationShell = addInput(card, confirmPassword, "lock", 475, 3,
+                    authInputStyle.createPasswordToggle(confirmPassword));
+                Label match = Ui.Label("Re-enter the password to confirm it.", 9, false);
+                match.ForeColor = Ui.Muted;
+                match.Location = new Point(21, 528);
+                card.Controls.Add(match);
+                password.TextChanged += delegate
+                {
+                    updatePasswordFeedback(rules, ruleIcon, passwordShell);
+                    updateMatchFeedback(match, confirmationShell);
+                };
+                confirmPassword.TextChanged += delegate { updateMatchFeedback(match, confirmationShell); };
             }
             else
             {
                 username.Text = existing!.Username;
-                string currentRole = Enum.TryParse(existing.Role, true, out UserRole parsed) ? parsed.ToString() : "Viewer";
-                role.SelectedItem = currentRole;
-                buttonTop = 167;
+                if (Enum.TryParse(existing.Role, true, out UserRole parsed) && role.Items.Contains(parsed.ToString()))
+                {
+                    role.SelectedItem = parsed.ToString();
+                }
+                else
+                {
+                    role.SelectedItem = "Viewer";
+                }
             }
+            updateRoleHelp(roleHelp);
 
-            Button save = Ui.Button("Save", true);
-            save.Location = new Point(15, buttonTop);
-            save.Size = new Size(135, 31);
+            FlowLayoutPanel footer = popupStyle.createFooter();
+            footer.TabIndex = 1;
+            string action = "Save changes";
+            string actionIcon = "check";
+            if (creating)
+            {
+                action = "Create user";
+                actionIcon = "user-plus";
+            }
+            Button save = Ui.IconButton(action, actionIcon, true);
             save.Click += Save;
-            card.Controls.Add(save);
+            popupStyle.addAction(footer, save, 1);
+            save.Width = 156;
             Button cancel = Ui.Button("Cancel", false);
-            cancel.Location = new Point(164, buttonTop);
-            cancel.Size = new Size(120, 31);
             cancel.DialogResult = DialogResult.Cancel;
-            card.Controls.Add(cancel);
+            popupStyle.addAction(footer, cancel, 0);
+            layout.Controls.Add(footer, 0, 1);
+            Controls.Add(layout);
             AcceptButton = save;
             CancelButton = cancel;
+            Shown += delegate { username.Focus(); };
+        }
+
+        private static void addFieldLabel(Panel card, string text, int top)
+        {
+            Label label = Ui.Label(text, 10, true);
+            label.Location = new Point(20, top);
+            card.Controls.Add(label);
+        }
+
+        private static authInputStyle addInput(Panel card, Control input, string icon, int top,
+            int tabIndex, Button? toggle = null)
+        {
+            authInputStyle shell = new authInputStyle(input, icon, toggle)
+            {
+                Location = new Point(20, top), Size = new Size(468, 46), TabIndex = tabIndex
+            };
+            card.Controls.Add(shell);
+            return shell;
+        }
+
+        private static Label addHint(Panel card, int top, string icon, string colour)
+        {
+            PictureBox image = new PictureBox
+            {
+                Location = new Point(22, top + 2), Size = new Size(16, 16), TabStop = false,
+                Image = Ui.SmallIcon(icon, colour, 15), SizeMode = PictureBoxSizeMode.CenterImage
+            };
+            Label hint = Ui.Label("", 9, false);
+            hint.ForeColor = Ui.Muted;
+            hint.AutoSize = false;
+            hint.Size = new Size(440, 34);
+            hint.Location = new Point(44, top);
+            card.Controls.AddRange(new Control[] { image, hint });
+            return hint;
+        }
+
+        private void updateRoleHelp(Label hint)
+        {
+            if (role.Text == "Admin")
+            {
+                hint.Text = "Full administrative access to the system.";
+            }
+            else if (role.Text == "Scheduler")
+            {
+                hint.Text = "Manage schedules and programmes; no user or channel administration.";
+            }
+            else
+            {
+                hint.Text = "View permitted programme and schedule information.";
+            }
+        }
+
+        private void updatePasswordFeedback(Label rules, PictureBox icon, authInputStyle shell)
+        {
+            if (password.TextLength == 0)
+            {
+                rules.Text = PasswordValidator.RulesSummary;
+                rules.ForeColor = Ui.Muted;
+                icon.Image = Ui.SmallIcon("info", "muted", 15);
+                shell.Tag = false;
+            }
+            else
+            {
+                try
+                {
+                    PasswordValidator.validatePassword(password.Text);
+                    rules.Text = "Password meets all requirements.";
+                    rules.ForeColor = Ui.Green;
+                    icon.Image = Ui.SmallIcon("check", "green", 15);
+                    shell.Tag = false;
+                }
+                catch (ArgumentException error)
+                {
+                    // Display the actual validator's messages rather than duplicating the rules.
+                    rules.Text = error.Message.Replace("Invalid password: \n", "").Replace(" \n", Environment.NewLine);
+                    rules.ForeColor = Ui.Red;
+                    icon.Image = Ui.SmallIcon("x", "red", 15);
+                    shell.Tag = true;
+                }
+            }
+            shell.Invalidate();
+        }
+
+        private void updateMatchFeedback(Label match, authInputStyle shell)
+        {
+            if (confirmPassword.TextLength == 0)
+            {
+                match.Text = "Re-enter the password to confirm it.";
+                match.ForeColor = Ui.Muted;
+                shell.Tag = false;
+            }
+            else if (password.Text == confirmPassword.Text)
+            {
+                match.Text = "Passwords match.";
+                match.ForeColor = Ui.Green;
+                shell.Tag = false;
+            }
+            else
+            {
+                match.Text = "Passwords do not match.";
+                match.ForeColor = Ui.Red;
+                shell.Tag = true;
+            }
+            shell.Invalidate();
         }
 
         private void Save(object? sender, EventArgs e)
@@ -523,6 +703,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             catch (ArgumentException ex)
             {
                 Feedback.Warning(ex.Message);
+                if (username.Parent is authInputStyle shell) shell.shakeInvalid();
                 return;
             }
             if (creating)
@@ -534,12 +715,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 catch (ArgumentException ex)
                 {
                     Feedback.Warning(ex.Message);
+                    if (password.Parent is authInputStyle shell) shell.shakeInvalid();
                     return;
                 }
             }
             if (creating && password.Text != confirmPassword.Text)
             {
                 Feedback.Warning("The passwords do not match.");
+                if (confirmPassword.Parent is authInputStyle shell) shell.shakeInvalid();
                 return;
             }
 

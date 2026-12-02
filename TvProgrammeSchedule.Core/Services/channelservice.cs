@@ -52,7 +52,7 @@ public class ChannelService
         }
         catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
         {
-            throw new ArgumentException(
+            throw UserFacingErrors.CreateException(
                 "Another channel already uses that name or channel number. " +
                 "Refresh and try again.", ex);
         }
@@ -87,7 +87,7 @@ public class ChannelService
         }
         catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
         {
-            throw new ArgumentException(
+            throw UserFacingErrors.CreateException(
                 "Another channel already uses that name or channel number. " +
                 "Refresh and try again.", ex);
         }
@@ -131,7 +131,7 @@ public class ChannelService
         }
         catch (DbUpdateException ex) when (DbErrors.IsInUse(ex))
         {
-            throw new ArgumentException(
+            throw UserFacingErrors.CreateException(
                 "This channel has scheduled broadcasts. " +
                 "Remove them before deleting the channel. " +
                 "Refresh and try again.", ex);
@@ -258,7 +258,7 @@ public class ChannelService
         }
         catch (DbUpdateConcurrencyException ex)
         {
-            throw new ArgumentException(
+            throw UserFacingErrors.CreateException(
                 "This channel or its genre assignments changed or were " +
                 "removed while saving. Refresh and try again.", ex);
         }
@@ -481,15 +481,14 @@ public class ChannelService
             catch (DbUpdateException ex)
                 when (DbErrors.IsDuplicate(ex))
             {
-                throw new ArgumentException(
-                    "The channel name, number or selected genres " +
-                    "conflict with an existing record. " +
+                throw UserFacingErrors.CreateException(
+                    "Another channel already uses that name or channel number. " +
                     "Refresh and try again.", ex);
             }
             catch (DbUpdateException ex)
                 when (DbErrors.IsInUse(ex))
             {
-                throw new ArgumentException(
+                throw UserFacingErrors.CreateException(
                     "A selected genre no longer exists. " +
                     "Refresh and try again.", ex);
             }

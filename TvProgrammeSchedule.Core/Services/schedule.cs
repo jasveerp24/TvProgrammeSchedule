@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
 
@@ -6,6 +7,10 @@ namespace TvProgrammeSchedulingSystem.Services;
 
 public class ScheduleService
 {
+    // Shown for an overlap found by our check and for a duplicate slot rejected by SQL
+    private const string OverlapMessage =
+        "This channel already has a programme scheduled in that time slot.";
+
     private readonly DbContextOptions<TvScheduleContext> _options;
 
     public ScheduleService(DbContextOptions<TvScheduleContext> options)
@@ -96,19 +101,30 @@ public class ScheduleService
 
         await using var db = new TvScheduleContext(_options);
 
-        Programme programme = await CheckParentsExistAsync(db, schedule);
-        schedule.EndTime = EndTimeFor(programme, schedule.StartTime);
+        // Only one schedule change at a time, across every PC (see ScheduleDbLock)
+        await using (IDbContextTransaction? transaction = await ScheduleDbLock.BeginAsync(db))
+        {
+            Programme programme = await CheckParentsExistAsync(db, schedule);
+            schedule.EndTime = EndTimeFor(programme, schedule.StartTime);
 
-        await CheckOverlapAsync(
-            db,
-            schedule.ChannelId,
-            schedule.BroadcastDate,
-            schedule.StartTime,
-            schedule.EndTime,
-            0);
+            // Checked inside the lock, so nobody can book the slot between this check and the save
+            await CheckOverlapAsync(
+                db,
+                schedule.ChannelId,
+                schedule.BroadcastDate,
+                schedule.StartTime,
+                schedule.EndTime,
+                0);
 
-        db.Schedules.Add(schedule);
-        await db.SaveChangesAsync();
+            db.Schedules.Add(schedule);
+            await SaveAsync(db);
+
+            // Committing saves the row and lets go of the lock
+            if (transaction != null)
+            {
+                await transaction.CommitAsync();
+            }
+        }
 
         return schedule;
     }
@@ -120,36 +136,47 @@ public class ScheduleService
 
         await using var db = new TvScheduleContext(_options);
 
-        // FindAsync returns a tracked entity, so changing its properties
-        // and calling SaveChangesAsync sends an UPDATE
-        Schedule? schedule = await db.Schedules.FindAsync(id);
-
-        if (schedule == null)
+        // Only one schedule change at a time, across every PC (see ScheduleDbLock)
+        await using (IDbContextTransaction? transaction = await ScheduleDbLock.BeginAsync(db))
         {
-            return false;
+            // Read inside the lock, so another user cannot move it before we save.
+            // FindAsync returns a tracked entity, so changing its properties
+            // and calling SaveChangesAsync sends an UPDATE
+            Schedule? schedule = await db.Schedules.FindAsync(id);
+
+            if (schedule == null)
+            {
+                return false;
+            }
+
+            Programme? programme = await db.Programmes.FindAsync(schedule.ProgrammeId);
+
+            if (programme == null)
+            {
+                throw new ArgumentException("Programme not found.");
+            }
+
+            TimeSpan endTime = EndTimeFor(programme, startTime);
+
+            // Checked inside the lock, so nobody can book the slot between this check and the save
+            await CheckOverlapAsync(
+                db,
+                schedule.ChannelId,
+                schedule.BroadcastDate,
+                startTime,
+                endTime,
+                schedule.ScheduleId);
+
+            schedule.StartTime = startTime;
+            schedule.EndTime = endTime;
+
+            await SaveAsync(db);
+
+            if (transaction != null)
+            {
+                await transaction.CommitAsync();
+            }
         }
-
-        Programme? programme = await db.Programmes.FindAsync(schedule.ProgrammeId);
-
-        if (programme == null)
-        {
-            throw new ArgumentException("Programme not found.");
-        }
-
-        TimeSpan endTime = EndTimeFor(programme, startTime);
-
-        await CheckOverlapAsync(
-            db,
-            schedule.ChannelId,
-            schedule.BroadcastDate,
-            startTime,
-            endTime,
-            schedule.ScheduleId);
-
-        schedule.StartTime = startTime;
-        schedule.EndTime = endTime;
-
-        await db.SaveChangesAsync();
 
         return true;
     }
@@ -158,6 +185,7 @@ public class ScheduleService
     {
         await using var db = new TvScheduleContext(_options);
 
+        // No ScheduleDbLock here: removing a broadcast can never create an overlap
         Schedule? schedule = await db.Schedules.FindAsync(id);
 
         if (schedule == null)
@@ -169,6 +197,28 @@ public class ScheduleService
         await db.SaveChangesAsync();
 
         return true;
+    }
+
+    // Saves a new or moved broadcast. SQL's UQ_schedule_slot rejects a second broadcast
+    // with the same channel, date and start time. Inside the lock our own overlap check stops
+    // that first, so this only happens when a row was added without the lock (for example in SSMS).
+    // The user sees the same message as a normal overlap.
+    private static async Task SaveAsync(TvScheduleContext db)
+    {
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException error)
+        {
+            // Delete does not take the lock, so another user can delete a broadcast while it is being moved
+            throw new ArgumentException(
+                "This broadcast was removed by another user. Refresh and try again.", error);
+        }
+        catch (DbUpdateException error) when (DbErrors.IsDuplicate(error))
+        {
+            throw new ArgumentException(OverlapMessage, error);
+        }
     }
 
     
@@ -237,8 +287,7 @@ public class ScheduleService
 
         if (overlaps)
         {
-            throw new ArgumentException(
-                "This channel already has a programme scheduled in that time slot.");
+            throw new ArgumentException(OverlapMessage);
         }
     }
 

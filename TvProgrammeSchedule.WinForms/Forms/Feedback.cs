@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
+using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
@@ -26,19 +27,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         public static void Error(Exception error)
         {
-            string message;
-            if (error is UnauthorizedAccessException)
-            {
-                message = error.Message;
-            }
-            else if (error is ArgumentException)
-            {
-                message = error.Message;
-            }
-            else
-            {
-                message = "Something went wrong. Please try again or contact an administrator.";
-            }
+            // UserFacingErrors exposes only validated application messages. Raw SQL/EF
+            // provider messages are replaced with a generic notice before reaching the UI.
+            string message = UserFacingErrors.GetMessage(error);
 
             Debug.WriteLine(error.GetType().Name + ": " + error.Message);
             showNotice("Action not completed", message, true);
@@ -55,13 +46,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public static bool Confirm(IWin32Window owner, string heading, string message, string action, bool danger,
             string? icon = null)
         {
-            using (Form dialog = createDialog(heading, message, danger, icon))
+            using (Form dialog = createDialog(heading, message, danger, getConfirmationIcon(action, icon), out FlowLayoutPanel footer))
             {
                 Button confirmButton = Ui.Button(action, true);
                 if (danger)
                 {
                     confirmButton.BackColor = Ui.Red;
                     confirmButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(185, 28, 28);
+                    confirmButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(153, 27, 27);
                     if (icon != null)
                     {
                         confirmButton.Image = Ui.SmallIcon(icon, "white", 15);
@@ -76,16 +68,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     confirmButton.FlatAppearance.MouseOverBackColor = Ui.HoverBlue;
                 }
 
-                confirmButton.Size = new Size(118, 39);
-                confirmButton.Location = new Point(288, dialog.ClientSize.Height - 60);
                 confirmButton.DialogResult = DialogResult.Yes;
-                dialog.Controls.Add(confirmButton);
+                popupStyle.addAction(footer, confirmButton, 1);
 
                 Button cancelButton = Ui.Button("Cancel", false);
-                cancelButton.Size = new Size(118, 39);
-                cancelButton.Location = new Point(159, dialog.ClientSize.Height - 60);
                 cancelButton.DialogResult = DialogResult.No;
-                dialog.Controls.Add(cancelButton);
+                popupStyle.addAction(footer, cancelButton, 0);
                 dialog.AcceptButton = cancelButton;
                 dialog.CancelButton = cancelButton;
 
@@ -94,6 +82,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 {
                     if (owner == null)
                     {
+                        dialog.StartPosition = FormStartPosition.CenterScreen;
                         return dialog.ShowDialog() == DialogResult.Yes;
                     }
                     else
@@ -110,13 +99,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private static void showNotice(string heading, string message, bool danger)
         {
-            using (Form dialog = createDialog(heading, message, danger, null))
+            using (Form dialog = createDialog(heading, message, danger, null, out FlowLayoutPanel footer))
             {
                 Button okButton = Ui.Button("OK", true);
-                okButton.Size = new Size(113, 39);
-                okButton.Location = new Point(293, dialog.ClientSize.Height - 60);
                 okButton.DialogResult = DialogResult.OK;
-                dialog.Controls.Add(okButton);
+                popupStyle.addAction(footer, okButton, 0);
                 dialog.AcceptButton = okButton;
 
                 closeOpenDialog(dialog);
@@ -127,6 +114,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 {
                     if (owner == null)
                     {
+                        dialog.StartPosition = FormStartPosition.CenterScreen;
                         dialog.ShowDialog();
                     }
                     else
@@ -153,39 +141,55 @@ namespace TvProgrammeSchedule.WinForms.Forms
             openDialog = next;
         }
 
-        private static Form createDialog(string heading, string message, bool danger, string? icon)
+        private static string? getConfirmationIcon(string action, string? icon)
         {
-            Form dialog = new Form
+            if (!string.IsNullOrWhiteSpace(icon))
             {
-                Text = "ChannelGuru",
-                BackColor = Color.White,
-                FormBorderStyle = FormBorderStyle.FixedDialog,
-                StartPosition = FormStartPosition.CenterScreen,
-                ClientSize = new Size(426, 238),
-                MaximizeBox = false,
-                MinimizeBox = false,
-                ShowInTaskbar = false,
-                Font = new Font("Segoe UI", 10)
-            };
+                return icon;
+            }
+            else if (string.Equals(action, "Disable", StringComparison.OrdinalIgnoreCase))
+            {
+                return "user-x";
+            }
+            else if (string.Equals(action, "Delete", StringComparison.OrdinalIgnoreCase))
+            {
+                return "trash-2";
+            }
+            else if (string.Equals(action, "Enable", StringComparison.OrdinalIgnoreCase))
+            {
+                return "user-check";
+            }
+            return null;
+        }
 
-            Panel headerPanel = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 52,
-                BackColor = Ui.Navy
-            };
-            Label brandLabel = Ui.Label("ChannelGuru", 11, true);
-            brandLabel.ForeColor = Color.White;
-            brandLabel.Location = new Point(20, 14);
-            headerPanel.Controls.Add(brandLabel);
-            dialog.Controls.Add(headerPanel);
+        private static Form createDialog(string heading, string message, bool danger, string? icon,
+            out FlowLayoutPanel footer)
+        {
+            const int dialogWidth = 480;
+            const int textWidth = 350;
+            Label headingLabel = Ui.Label(heading, 15, true);
+            headingLabel.Font = Ui.DisplayFont(15);
+            headingLabel.AutoSize = false;
+            headingLabel.Location = new Point(88, 22);
+            headingLabel.Size = new Size(textWidth, measureTextHeight(headingLabel, textWidth));
+
+            Label messageLabel = Ui.Label(message, 10, false);
+            messageLabel.ForeColor = Ui.LabelInk;
+            messageLabel.AutoSize = false;
+            messageLabel.Location = new Point(88, headingLabel.Bottom + 10);
+            messageLabel.Size = new Size(textWidth, measureTextHeight(messageLabel, textWidth));
+
+            int contentHeight = Math.Max(138, messageLabel.Bottom + 24);
+            int visibleHeight = Math.Min(contentHeight, 360);
+            Form dialog = new Form();
+            popupStyle.configure(dialog, "ChannelGuru", new Size(dialogWidth, 64 + visibleHeight + 68));
 
             string iconName;
             string iconColour;
             Color iconBackground;
             if (danger)
             {
-                iconName = icon ?? "info";
+                iconName = "info";
                 iconColour = "red";
                 iconBackground = Ui.LightRed;
             }
@@ -195,35 +199,57 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 iconColour = "green";
                 iconBackground = Ui.LightGreen;
             }
-
-            PictureBox symbol = new PictureBox
+            if (icon != null && Ui.Icon(icon, iconColour) != null)
             {
-                Image = Ui.SmallIcon(iconName, iconColour, 24),
-                Location = new Point(20, 77),
-                Size = new Size(44, 44),
-                BackColor = iconBackground,
-                SizeMode = PictureBoxSizeMode.CenterImage
+                iconName = icon;
+            }
+
+            Panel body = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Margin = Padding.Empty,
+                BackColor = Color.White,
+                AutoScroll = contentHeight > visibleHeight
             };
-            Ui.RoundCorners(symbol, 12);
-            dialog.Controls.Add(symbol);
+            if (body.AutoScroll)
+            {
+                body.AutoScrollMinSize = new Size(0, contentHeight);
+            }
+            Panel symbol = popupStyle.createIconTile(iconName, iconColour, iconBackground);
+            if (!danger && iconName == "check")
+            {
+                symbol.Size = new Size(56, 56);
+                foreach (Control child in symbol.Controls.Cast<Control>().ToArray()) child.Dispose();
+                checkmarkAnimation checkmark = new checkmarkAnimation { Dock = DockStyle.Fill };
+                symbol.Controls.Add(checkmark);
+                dialog.Shown += delegate { checkmark.start(); };
+            }
+            symbol.Location = new Point(22, 22);
+            body.Controls.AddRange(new Control[] { symbol, headingLabel, messageLabel });
 
-            Label headingLabel = Ui.Label(heading, 15, true);
-            headingLabel.ForeColor = Ui.Ink;
-            headingLabel.Location = new Point(78, 75);
-            dialog.Controls.Add(headingLabel);
-
-            Label messageLabel = Ui.Label(message, 10, false);
-            messageLabel.ForeColor = Ui.Muted;
-            messageLabel.Location = new Point(78, 119);
-            messageLabel.AutoSize = false;
-            // Taller dialog for long messages so the last line is not cut off; buttons sit 60px from the bottom
-            int textHeight = TextRenderer.MeasureText(message, messageLabel.Font, new Size(321, int.MaxValue),
-                TextFormatFlags.WordBreak).Height;
-            int extra = Math.Max(0, textHeight - 53);
-            messageLabel.Size = new Size(321, 53 + extra);
-            dialog.ClientSize = new Size(426, 238 + extra);
-            dialog.Controls.Add(messageLabel);
+            TableLayoutPanel layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                Margin = Padding.Empty,
+                ColumnCount = 1,
+                RowCount = 3
+            };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
+            footer = popupStyle.createFooter();
+            layout.Controls.Add(popupStyle.createHeader("ChannelGuru"), 0, 0);
+            layout.Controls.Add(body, 0, 1);
+            layout.Controls.Add(footer, 0, 2);
+            dialog.Controls.Add(layout);
             return dialog;
+        }
+
+        private static int measureTextHeight(Label label, int width)
+        {
+            return TextRenderer.MeasureText(label.Text, label.Font, new Size(width, int.MaxValue),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + 6;
         }
     }
 }

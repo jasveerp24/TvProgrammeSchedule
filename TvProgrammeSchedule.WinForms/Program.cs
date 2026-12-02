@@ -43,16 +43,9 @@ internal static class Program
 
         // Hash any password still saved as plain text (e.g. a user inserted by hand in SSMS).
         // Rows already hashed are skipped, so this is safe on every start.
-        try
-        {
-            new UserService(options).UpgradeLegacyPasswordsAsync().GetAwaiter().GetResult();
-        }
-        catch (Exception error)
-        {
-            // Not fatal: sign-in still works for users whose passwords are already hashed
-            System.Diagnostics.Debug.WriteLine("Password upgrade skipped: " + error.Message);
-        }
+        // It runs in the background so the login window opens at once; the login button waits for it.
+        Task passwordUpgrade = Task.Run(() => new UserService(options).UpgradeLegacyPasswordsAsync());
 
-        Application.Run(new LoginForm(options));
+        Application.Run(new LoginForm(options, passwordUpgrade));
     }
 }

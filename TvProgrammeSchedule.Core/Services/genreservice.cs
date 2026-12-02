@@ -43,7 +43,7 @@ public class GenreService
         }
         catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
         {
-            throw new ArgumentException(
+            throw UserFacingErrors.CreateException(
                 "Another genre already uses that name. " +
                 "Refresh and try again.", ex);
         }
@@ -76,7 +76,7 @@ public class GenreService
         }
         catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
         {
-            throw new ArgumentException(
+            throw UserFacingErrors.CreateException(
                 "Another genre already uses that name. " +
                 "Refresh and try again.", ex);
         }
@@ -120,7 +120,7 @@ public class GenreService
         }
         catch (DbUpdateException ex) when (DbErrors.IsInUse(ex))
         {
-            throw new ArgumentException(
+            throw UserFacingErrors.CreateException(
                 "This genre is used by one or more programmes. " +
                 "Change or delete those programmes first. " +
                 "Refresh and try again.", ex);
@@ -156,7 +156,7 @@ public class GenreService
         }
         catch (DbUpdateConcurrencyException ex)
         {
-            throw new ArgumentException(
+            throw UserFacingErrors.CreateException(
                 "This genre or its channel assignments changed or were " +
                 "removed while saving. Refresh and try again.", ex);
         }

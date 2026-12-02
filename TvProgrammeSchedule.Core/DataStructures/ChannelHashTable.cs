@@ -3,6 +3,9 @@ using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedulingSystem.DataStructures
 {
+    // Stores channels by ID while enforcing unique channel numbers.
+    // It has no lock of its own: in the app it sits inside a SnapshotCache,
+    // whose gate and WriteLock already stop two threads using it at the same time.
     public class ChannelHashTable : IIdTable<Channel>
     {
         private readonly IntHashTable<Channel> table;
@@ -13,7 +16,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
 
         public ChannelHashTable(int capacity = 8)
         {
-            table = new IntHashTable<Channel>(capacity);
+            table = new IntHashTable<Channel>(capacity, Copy);
         }
 
         public void Insert(Channel channel)
@@ -27,15 +30,12 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             }
 
             CheckNumberIsFree(channel.ChannelNum, 0);
-
-            table.Insert(channel.ChannelId, Copy(channel));
+            table.Insert(channel.ChannelId, channel);
         }
 
         public Channel? FindById(int channelId)
         {
-            Channel? channel = table.FindById(channelId);
-
-            return channel == null ? null : Copy(channel);
+            return table.FindById(channelId);
         }
 
         // Used by SnapshotCache: replace if the ID exists, otherwise add
@@ -56,11 +56,8 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                 return false;
             }
 
-            CheckNumberIsFree(
-                changes.ChannelNum, changes.ChannelId);
-
-            return table.Update(
-                changes.ChannelId, Copy(changes));
+            CheckNumberIsFree(changes.ChannelNum, changes.ChannelId);
+            return table.Update(changes.ChannelId, changes);
         }
 
         public bool Delete(int channelId)
@@ -70,18 +67,10 @@ namespace TvProgrammeSchedulingSystem.DataStructures
 
         public Channel[] ToArray()
         {
-            Channel[] records = table.ToArray();
-
-            for (int i = 0; i < records.Length; i++)
-            {
-                records[i] = Copy(records[i]);
-            }
-
-            return records;
+            return table.ToArray();
         }
 
-        private void CheckNumberIsFree(
-            int channelNumber, int ignoredId)
+        private void CheckNumberIsFree(int channelNumber, int ignoredId)
         {
             Channel[] records = table.ToArray();
 

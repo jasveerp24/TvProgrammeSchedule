@@ -96,6 +96,75 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return new RoundedCard { BackColor = Color.White, Padding = new Padding(14) };
         }
 
+        internal static void animateCardHover(Panel card, Color normal, Color hover)
+        {
+            uiMotion motion = new uiMotion(card);
+            void change(Color target)
+            {
+                Color initial = card.BackColor;
+                motion.start(165, fraction =>
+                {
+                    card.BackColor = uiMotion.blend(initial, target, fraction);
+                    card.Invalidate();
+                });
+            }
+            EventHandler enter = delegate { change(hover); };
+            EventHandler leave = delegate
+            {
+                if (!card.ClientRectangle.Contains(card.PointToClient(Cursor.Position))) change(normal);
+            };
+            card.MouseEnter += enter;
+            card.MouseLeave += leave;
+            card.Paint += (sender, e) =>
+            {
+                if (card.BackColor == normal || card.Width < 10 || card.Height < 10 || SystemInformation.HighContrast) return;
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (Pen edge = new Pen(Color.FromArgb(150, 147, 197, 253), 1.5f))
+                using (GraphicsPath path = RoundedPath(new Rectangle(1, 1, card.Width - 3, card.Height - 3), 8))
+                {
+                    e.Graphics.DrawPath(edge, path);
+                }
+            };
+            foreach (Control child in card.Controls)
+            {
+                child.MouseEnter += enter;
+                child.MouseLeave += leave;
+            }
+        }
+
+        internal static void makeInteractiveCard(Panel card, Color normal, Color hover, Action open)
+        {
+            animateCardHover(card, normal, hover);
+            card.Cursor = Cursors.Hand;
+            card.AccessibleRole = AccessibleRole.PushButton;
+            card.AccessibleName = "Open My Profile";
+            card.TabStop = true;
+            card.Click += delegate { open(); };
+            card.KeyDown += (sender, e) =>
+            {
+                if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space)
+                {
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    open();
+                }
+            };
+            card.Enter += delegate { card.Invalidate(); };
+            card.Leave += delegate { card.Invalidate(); };
+            card.Paint += (sender, e) =>
+            {
+                if (card.Focused && card.Width > 6 && card.Height > 6)
+                {
+                    ControlPaint.DrawFocusRectangle(e.Graphics, new Rectangle(3, 3, card.Width - 6, card.Height - 6), Color.White, card.BackColor);
+                }
+            };
+            foreach (Control child in card.Controls)
+            {
+                child.Cursor = Cursors.Hand;
+                child.Click += delegate { open(); };
+            }
+        }
+
         public static Button Button(string text, bool primary)
         {
             FontStyle fontStyle;
@@ -135,21 +204,45 @@ namespace TvProgrammeSchedule.WinForms.Forms
             };
             button.FlatAppearance.BorderSize = borderSize;
             button.FlatAppearance.BorderColor = primary ? Border : InputBorder;
-            button.FlatAppearance.MouseOverBackColor = primary ? hoverColour : RowHover;
+            if (primary) button.FlatAppearance.MouseOverBackColor = hoverColour;
+            else button.FlatAppearance.MouseOverBackColor = PaleBlue;
             button.FlatAppearance.MouseDownBackColor = primary ? ColorTranslator.FromHtml("#1E40AF") : PaleBlue;
             return button;
         }
 
-        // Refresh button for a page header. Disabled while reloading, so repeated clicks cannot stack up reloads.
+        public static Button iconOnlyButton(string icon, string colour, string description, int size = 34)
+        {
+            Button button = Button(string.Empty, false);
+            button.Size = new Size(size, size);
+            button.Image = SmallIcon(icon, colour, 18);
+            button.ImageAlign = ContentAlignment.MiddleCenter;
+            button.AccessibleName = description;
+            button.AccessibleDescription = description;
+            ToolTip hint = new ToolTip();
+            hint.SetToolTip(button, description);
+            button.Disposed += delegate { hint.Dispose(); };
+            return button;
+        }
+
+        // Disable refresh until the reload and its final visual rotation finish.
         public static Button RefreshButton(Func<Task> reload)
         {
-            Button refresh = Button("Refresh", false);
-            refresh.Width = 95;
+            Button refresh = iconOnlyButton("refresh-cw", "blue", "Refresh data");
+            refresh.Image = SmallIcon("refresh-cw", "blue", 22);
             refresh.Click += async delegate
             {
                 refresh.Enabled = false;
+                RoundedButton? animated = refresh as RoundedButton;
+                if (animated != null) animated.startRotation();
                 try { await reload(); }
-                finally { refresh.Enabled = true; }
+                finally
+                {
+                    if (!refresh.IsDisposed)
+                    {
+                        if (animated != null) await animated.finishRotationAsync();
+                        if (!refresh.IsDisposed && !refresh.Disposing) refresh.Enabled = true;
+                    }
+                }
             };
             return refresh;
         }
@@ -218,15 +311,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return new TextBox
             {
                 PlaceholderText = placeholder,
+                AccessibleName = placeholder,
                 Height = 31,
-                Font = SharedFont("Segoe UI", 9),
+                Font = SharedFont("Segoe UI", 10),
                 BorderStyle = BorderStyle.FixedSingle,
                 ForeColor = Ink,
                 BackColor = Color.White
             };
         }
 
-        // The icon is inside the same search area as the TextBox.
         public static Panel SearchBox(TextBox input, int width)
         {
             Panel panel = new Panel { Size = new Size(width, 34), BackColor = Color.White };
@@ -239,17 +332,69 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Size = new Size(18, 18)
             };
             input.BorderStyle = BorderStyle.None;
-            input.Location = new Point(35, 8);
-            input.Width = width - 44;
-            input.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+            input.Font = SharedFont("Segoe UI", 10);
+            input.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            input.TabIndex = 0;
+            if (string.IsNullOrEmpty(input.AccessibleName)) input.AccessibleName = input.PlaceholderText;
+
+            Button clear = iconOnlyButton("x", "muted", "Clear search", 26);
+            clear.Image = SmallIcon("x", "muted", 15);
+            clear.FlatAppearance.BorderSize = 0;
+            clear.Location = new Point(width - 30, 4);
+            clear.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            clear.TabIndex = 1;
+            clear.Click += delegate { input.Focus(); input.Clear(); };
             panel.Controls.Add(image);
             panel.Controls.Add(input);
+            panel.Controls.Add(clear);
+            void arrangeSearch()
+            {
+                bool hasText = input.TextLength > 0;
+                clear.Enabled = hasText;
+                clear.Visible = hasText;
+                int rightInset = 12;
+                if (hasText) rightInset = 34;
+                int height = input.PreferredHeight;
+                input.SetBounds(35, Math.Max(0, (panel.ClientSize.Height - height) / 2),
+                    Math.Max(1, panel.ClientSize.Width - 35 - rightInset), height);
+                clear.Location = new Point(panel.ClientSize.Width - clear.Width - 4,
+                    Math.Max(0, (panel.ClientSize.Height - clear.Height) / 2));
+                image.Top = Math.Max(0, (panel.ClientSize.Height - image.Height) / 2);
+            }
+            input.TextChanged += delegate { arrangeSearch(); };
+            panel.Resize += delegate { arrangeSearch(); };
+            input.FontChanged += delegate { arrangeSearch(); };
+            arrangeSearch();
+            uiMotion searchFocus = new uiMotion(panel);
+            float searchFocusAmount = 0;
+            void updateSearchFocus()
+            {
+                if (panel.IsDisposed || !panel.IsHandleCreated) return;
+                panel.BeginInvoke(new Action(() =>
+                {
+                    if (panel.IsDisposed) return;
+                    float initial = searchFocusAmount;
+                    float target = 0;
+                    if (panel.ContainsFocus) target = 1;
+                    searchFocus.start(120, fraction =>
+                    {
+                        searchFocusAmount = initial + (target - initial) * fraction;
+                        panel.Invalidate();
+                    });
+                }));
+            }
             panel.Paint += (sender, e) =>
             {
-                using (Pen pen = new Pen(Border))
-                using (GraphicsPath p = RoundedPath(new Rectangle(0, 0, panel.Width - 1, panel.Height - 1), 7))
-                    e.Graphics.DrawPath(pen, p);
+                Color edge = uiMotion.blend(InputBorder, Blue, searchFocusAmount);
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (Pen pen = new Pen(edge))
+                using (GraphicsPath path = RoundedPath(new Rectangle(0, 0, panel.Width - 1, panel.Height - 1), 7))
+                    e.Graphics.DrawPath(pen, path);
             };
+            input.Enter += delegate { updateSearchFocus(); };
+            input.Leave += delegate { updateSearchFocus(); };
+            clear.Enter += delegate { updateSearchFocus(); };
+            clear.Leave += delegate { updateSearchFocus(); };
             panel.Click += (sender, e) => input.Focus();
             image.Click += (sender, e) => input.Focus();
             return panel;
@@ -272,7 +417,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         public static DataGridView Grid()
         {
-            DataGridView grid = new DataGridView
+            DataGridView grid = new styledGrid
             {
                 Dock = DockStyle.Fill,
                 BackgroundColor = Color.White,
@@ -289,42 +434,116 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 EnableHeadersVisualStyles = false,
                 ColumnHeadersHeight = 42,
                 ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
-                // Single uses the light GridColor; the default (Raised) draws dark 3D lines
-                ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single,
+                ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None,
                 GridColor = Border,
-                CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
+                CellBorderStyle = DataGridViewCellBorderStyle.None,
                 Font = SharedFont("Segoe UI", 9),
                 RowTemplate = { Height = 46 }
             };
+            grid.AdvancedCellBorderStyle.All = DataGridViewAdvancedCellBorderStyle.None;
+            grid.AdvancedColumnHeadersBorderStyle.All = DataGridViewAdvancedCellBorderStyle.None;
             grid.ColumnHeadersDefaultCellStyle.BackColor = PaleBlue;
+            grid.ColumnHeadersDefaultCellStyle.Padding = new Padding(6, 0, 4, 0);
+            grid.DefaultCellStyle.Padding = new Padding(5, 0, 4, 0);
+            grid.RowPostPaint += drawGridDivider;
             grid.ColumnHeadersDefaultCellStyle.ForeColor = Ink;
             grid.ColumnHeadersDefaultCellStyle.Font = SharedFont("Segoe UI", 9, FontStyle.Bold);
-            grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = PaleBlue;
+            grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = grid.ColumnHeadersDefaultCellStyle.BackColor;
             grid.DefaultCellStyle.BackColor = Color.White;
             grid.DefaultCellStyle.ForeColor = Ink;
-            grid.DefaultCellStyle.SelectionBackColor = RowHover;
+            grid.DefaultCellStyle.SelectionBackColor = ColorTranslator.FromHtml("#E5EFFF");
             grid.DefaultCellStyle.SelectionForeColor = Ink;
             grid.AlternatingRowsDefaultCellStyle.BackColor = ColorTranslator.FromHtml("#F8FAFC");
             grid.CellMouseEnter += (sender, e) =>
             {
-                if (e.RowIndex < 0) return;
-                grid.Rows[e.RowIndex].DefaultCellStyle.BackColor = RowHover;
+                if (e.RowIndex < 0 || e.RowIndex >= grid.Rows.Count) return;
+                grid.Rows[e.RowIndex].DefaultCellStyle.BackColor = ColorTranslator.FromHtml("#EDF4FF");
                 grid.Cursor = e.ColumnIndex >= 0 && grid.Columns[e.ColumnIndex] is DataGridViewButtonColumn ? Cursors.Hand : Cursors.Default;
             };
             grid.CellMouseLeave += (sender, e) =>
             {
                 if (e.RowIndex < 0 || e.RowIndex >= grid.Rows.Count) return;
-                if (e.RowIndex % 2 == 0)
-                {
-                    grid.Rows[e.RowIndex].DefaultCellStyle.BackColor = Color.White;
-                }
-                else
-                {
-                    grid.Rows[e.RowIndex].DefaultCellStyle.BackColor = ColorTranslator.FromHtml("#F8FAFC");
-                }
+                grid.Rows[e.RowIndex].DefaultCellStyle.BackColor = Color.Empty;
             };
+            grid.MouseLeave += delegate
+            {
+                grid.Cursor = Cursors.Default;
+                foreach (DataGridViewRow row in grid.Rows)
+                {
+                    if (row.DefaultCellStyle.BackColor == ColorTranslator.FromHtml("#EDF4FF")) row.DefaultCellStyle.BackColor = Color.Empty;
+                }
+                grid.Invalidate();
+            };
+            grid.CellMouseEnter += (sender, e) =>
+            {
+                if (e.RowIndex >= 0 && e.ColumnIndex >= 0) grid.InvalidateCell(e.ColumnIndex, e.RowIndex);
+            };
+            grid.CellMouseLeave += (sender, e) =>
+            {
+                if (e.RowIndex >= 0 && e.RowIndex < grid.Rows.Count && e.ColumnIndex >= 0 && e.ColumnIndex < grid.Columns.Count)
+                    grid.InvalidateCell(e.ColumnIndex, e.RowIndex);
+            };
+            grid.RowsAdded += delegate { grid.Invalidate(); };
+            grid.RowsRemoved += delegate { grid.Invalidate(); };
+            grid.DataBindingComplete += delegate { grid.Invalidate(); };
+            grid.Paint += paintEmptyGrid;
             grid.CellPainting += PaintPillCell;
             return grid;
+        }
+
+        private static void drawGridDivider(object? sender, DataGridViewRowPostPaintEventArgs e)
+        {
+            if (sender is not DataGridView grid || grid.Columns.Count == 0) return;
+            int right = Math.Min(grid.ClientSize.Width, e.RowBounds.Right);
+            if (right <= e.RowBounds.Left) return;
+            using (Pen pen = new Pen(Border))
+            {
+                e.Graphics.DrawLine(pen, e.RowBounds.Left, e.RowBounds.Bottom - 1, right - 1, e.RowBounds.Bottom - 1);
+            }
+        }
+
+        private static void paintEmptyGrid(object? sender, PaintEventArgs e)
+        {
+            if (sender is not styledGrid grid || grid.Rows.Count != 0) return;
+            int top = grid.ColumnHeadersVisible ? grid.ColumnHeadersHeight : 0;
+            Rectangle area = new Rectangle(0, top, grid.ClientSize.Width, grid.ClientSize.Height - top);
+            if (area.Height < 90 || area.Width < 120) return;
+            int middle = area.Top + area.Height / 2;
+            Image? image = SmallIcon("search", "muted", 28);
+            if (image != null) e.Graphics.DrawImage(image, (area.Width - 28) / 2, middle - 40, 28, 28);
+            TextRenderer.DrawText(e.Graphics, grid.emptyTitle, SharedFont("Segoe UI", 11, FontStyle.Bold),
+                new Rectangle(6, middle - 6, area.Width - 12, 24), Ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(e.Graphics, grid.emptySubtitle, SharedFont("Segoe UI", 9),
+                new Rectangle(6, middle + 22, area.Width - 12, 24), Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
+        }
+
+        internal static IDisposable beginGridLoad(DataGridView grid)
+        {
+            return new gridLoadScope(grid);
+        }
+
+        internal static void setEmptyText(DataGridView grid, string title)
+        {
+            if (grid is styledGrid styled)
+            {
+                styled.defaultTitle = title;
+                grid.Invalidate();
+            }
+        }
+
+        internal static void paintGridCellBackground(DataGridViewCellPaintingEventArgs e)
+        {
+            if (e.Graphics == null) return;
+            Color background = e.CellStyle.BackColor;
+            if (e.RowIndex >= 0 && (e.State & DataGridViewElementStates.Selected) != 0)
+                background = e.CellStyle.SelectionBackColor;
+            using (SolidBrush brush = new SolidBrush(background))
+                e.Graphics.FillRectangle(brush, e.CellBounds);
+        }
+
+        internal static bool isCellHovered(DataGridView grid, DataGridViewCellPaintingEventArgs e)
+        {
+            return grid.Enabled && e.CellBounds.Contains(grid.PointToClient(Cursor.Position));
         }
 
         // Action buttons become rounded pills with icons and "Status" text becomes a coloured chip.
@@ -346,7 +565,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 text = button.Text ?? "";
                 if (column.Name == "Delete")
                 {
-                    glyph = "minus"; glyphColour = "red";
+                    glyph = "trash-2"; glyphColour = "red";
                     fill = ColorTranslator.FromHtml("#FFF1F2"); foreground = Red;
                 }
                 else
@@ -358,14 +577,29 @@ namespace TvProgrammeSchedule.WinForms.Forms
             else if (column.Name == "Status" && e.Value is string status && status.Length > 0)
             {
                 text = "●  " + status;
-                bool active = status == "Active";
-                fill = active ? LightGreen : Background;
-                foreground = active ? Green : Muted;
-                maxWidth = 100;
+                fill = Background;
+                foreground = Muted;
+                if (status == "Active") { fill = LightGreen; foreground = Green; }
+                else if (status == "Upcoming") { fill = ColorTranslator.FromHtml("#FEF3C7"); foreground = ColorTranslator.FromHtml("#92400E"); }
+                maxWidth = 110;
+            }
+            else if ((column.Name == "Genre" || column.Name == "Role") && e.Value is string category && category.Length > 0)
+            {
+                text = category;
+                fill = Background;
+                foreground = LabelInk;
+                if (category == "Admin" || category == "Administrator") { fill = PaleBlue; foreground = HoverBlue; }
+                else if (category == "Scheduler") { fill = ColorTranslator.FromHtml("#EDE9FE"); foreground = ColorTranslator.FromHtml("#6D28D9"); }
+                maxWidth = Math.Max(40, TextRenderer.MeasureText(text, pillFont).Width + 20);
             }
             else return;
+            if (column is DataGridViewButtonColumn && isCellHovered(grid, e))
+            {
+                if (foreground == Red) fill = ColorTranslator.FromHtml("#FECACA");
+                else fill = ColorTranslator.FromHtml("#BFDBFE");
+            }
 
-            e.PaintBackground(e.CellBounds, true);
+            paintGridCellBackground(e);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             int width = Math.Min(e.CellBounds.Width - 8, maxWidth);
             Rectangle pill = new Rectangle(e.CellBounds.X + (e.CellBounds.Width - width) / 2,
@@ -377,11 +611,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Rectangle textArea = pill;
             if (glyph != null && Icon(glyph, glyphColour) is Image image)
             {
-                e.Graphics.DrawImage(image, pill.X + 9, pill.Y + (pill.Height - 15) / 2, 15, 15);
-                textArea = new Rectangle(pill.X + 20, pill.Y, pill.Width - 20, pill.Height);
+                e.Graphics.DrawImage(image, pill.X + 6, pill.Y + (pill.Height - 15) / 2, 15, 15);
+                textArea = new Rectangle(pill.X + 23, pill.Y, Math.Max(1, pill.Width - 25), pill.Height);
             }
             TextRenderer.DrawText(e.Graphics, text, pillFont, textArea, foreground,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis |
+                TextFormatFlags.PreserveGraphicsClipping);
             e.Handled = true;
         }
 
@@ -407,12 +642,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Text = title,
                 UseColumnTextForButtonValue = true,
                 FillWeight = 11,
-                MinimumWidth = 66,
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
+                Width = 86,
+                MinimumWidth = 86,
                 FlatStyle = FlatStyle.Flat,
                 SortMode = DataGridViewColumnSortMode.NotSortable
             };
-            col.DefaultCellStyle.BackColor = Color.White;
             col.DefaultCellStyle.ForeColor = Blue;
+            col.ToolTipText = title;
             grid.Columns.Add(col);
         }
 
@@ -451,17 +688,58 @@ namespace TvProgrammeSchedule.WinForms.Forms
             sub.Location = new Point(textLeft, 40);
             heading.Controls.Add(h);
             heading.Controls.Add(sub);
-            if (refresh != null)
-            {
-                // Top right of the header, like the Users and My Profile pages, so it never meets the filter bar
-                Button refreshButton = RefreshButton(refresh);
-                heading.Controls.Add(refreshButton);
-                heading.Resize += delegate { refreshButton.Location = new Point(heading.ClientSize.Width - refreshButton.Width, 14); };
-            }
             page.Controls.Add(heading, 0, 0);
             page.Controls.Add(filterBar, 0, 1);
             page.Controls.Add(mainContent, 0, 2);
+            if (refresh != null)
+            {
+                placePageActions(page, filterBar, refresh);
+            }
             return page;
+        }
+
+        private static void placePageActions(TableLayoutPanel page, Control filterBar, Func<Task> reload)
+        {
+            Button refresh = RefreshButton(reload);
+            Control? add = filterBar.Controls["addAction"];
+            FlowLayoutPanel actions = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.LeftToRight, WrapContents = false,
+                Padding = Padding.Empty, Margin = Padding.Empty, Height = 34
+            };
+            refresh.Margin = Padding.Empty;
+            actions.Controls.Add(refresh);
+            int width = refresh.Width;
+            if (add != null)
+            {
+                add.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+                add.Height = 34;
+                add.Margin = new Padding(10, 0, 0, 0);
+                actions.Controls.Add(add);
+                width += add.Width + 10;
+            }
+            actions.Width = width;
+            filterBar.Controls.Add(actions);
+            void positionActions()
+            {
+                int filtersRight = 0;
+                foreach (Control control in filterBar.Controls)
+                {
+                    if (control != actions) filtersRight = Math.Max(filtersRight, control.Right);
+                }
+                int left = Math.Max(0, filterBar.ClientSize.Width - actions.Width);
+                int rowHeight = 46;
+                int top = 4;
+                if (left < filtersRight + 12)
+                {
+                    rowHeight = 84;
+                    top = 42;
+                }
+                actions.Location = new Point(left, top);
+                if (page.RowStyles[1].Height != rowHeight) page.RowStyles[1].Height = rowHeight;
+            }
+            filterBar.Resize += delegate { positionActions(); };
+            positionActions();
         }
 
         public static TableLayoutPanel TwoColumnContent(Control left, Control right)
@@ -583,6 +861,100 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
     // Rounded input frame: white field, slate border, darker on hover, blue border with a pale-blue ring on focus.
     // The real input control lives inside unchanged, so form code keeps reading and writing it directly.
+    internal sealed class interactiveCard : Panel
+    {
+        public interactiveCard()
+        {
+            SetStyle(ControlStyles.Selectable | ControlStyles.OptimizedDoubleBuffer, true);
+            TabStop = true;
+        }
+    }
+
+    internal sealed class styledGrid : DataGridView
+    {
+        internal int loadingCount;
+        internal string defaultTitle = "No records to display";
+        internal string emptyTitle
+        {
+            get
+            {
+                if (loadingCount > 0) return "Loading records…";
+                return defaultTitle;
+            }
+        }
+        internal string emptySubtitle
+        {
+            get
+            {
+                if (loadingCount > 0) return "Retrieving the existing catalogue.";
+                return "Check your filters or refresh the list.";
+            }
+        }
+        public styledGrid() { DoubleBuffered = true; }
+
+        protected override void OnCellPainting(DataGridViewCellPaintingEventArgs e)
+        {
+            if (e.Graphics == null || e.ColumnIndex < 0)
+            {
+                base.OnCellPainting(e);
+                return;
+            }
+
+            // Keep custom badges and actions, but never ask native cells to draw their borders.
+            Graphics graphics = e.Graphics;
+            GraphicsState state = graphics.Save();
+            try
+            {
+                graphics.SetClip(Rectangle.Intersect(e.CellBounds, e.ClipBounds), CombineMode.Intersect);
+                base.OnCellPainting(e);
+                if (e.Handled) return;
+                Ui.paintGridCellBackground(e);
+                Padding padding = e.CellStyle.Padding;
+                Rectangle textArea = new Rectangle(e.CellBounds.Left + padding.Left,
+                    e.CellBounds.Top + padding.Top,
+                    Math.Max(0, e.CellBounds.Width - padding.Horizontal),
+                    Math.Max(0, e.CellBounds.Height - padding.Vertical));
+                Color foreground = e.CellStyle.ForeColor;
+                if (e.RowIndex >= 0 && (e.State & DataGridViewElementStates.Selected) != 0)
+                    foreground = e.CellStyle.SelectionForeColor;
+                string text = Convert.ToString(e.FormattedValue) ?? "";
+                if (e.RowIndex < 0) text = Columns[e.ColumnIndex].HeaderText;
+                if (textArea.Width > 0 && textArea.Height > 0)
+                {
+                    TextRenderer.DrawText(graphics, text, e.CellStyle.Font ?? Font, textArea, foreground,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                        TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
+                }
+                e.Handled = true;
+            }
+            finally
+            {
+                graphics.Restore(state);
+            }
+        }
+    }
+
+    internal sealed class gridLoadScope : IDisposable
+    {
+        private readonly styledGrid? grid;
+        private bool disposed;
+        public gridLoadScope(DataGridView control)
+        {
+            grid = control as styledGrid;
+            if (grid == null || grid.IsDisposed) return;
+            grid.loadingCount++;
+            grid.Invalidate();
+        }
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            if (grid == null || grid.IsDisposed) return;
+            grid.loadingCount = Math.Max(0, grid.loadingCount - 1);
+            grid.Invalidate();
+        }
+    }
+
     internal class InputShell : Panel
     {
         private const int Ring = 2;
@@ -590,10 +962,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Panel? clip;
         private readonly Button? passwordToggle;
         private bool hovered;
+        private float focusAmount;
+        private readonly uiMotion focusMotion;
 
         public InputShell(Control field, bool showPasswordToggle = false)
         {
             input = field;
+            focusMotion = new uiMotion(this);
             DoubleBuffered = true;
             ResizeRedraw = true;
             Cursor = Cursors.IBeam;
@@ -665,16 +1040,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 {
                     toggle.Enabled = passwordBox.Enabled;
                 };
-                toggle.Enter += delegate { Invalidate(); };
-                toggle.Leave += delegate { Invalidate(); };
+                toggle.Enter += delegate { animateFocus(); };
+                toggle.Leave += delegate { animateFocus(); };
                 passwordBox.UseSystemPasswordChar = true;
                 toggle.Enabled = passwordBox.Enabled;
                 UpdatePasswordEye();
                 PerformLayout();
             }
 
-            input.Enter += delegate { Invalidate(); };
-            input.Leave += delegate { Invalidate(); };
+            input.Enter += delegate { animateFocus(); };
+            input.Leave += delegate { animateFocus(); };
             input.EnabledChanged += delegate { if (clip != null) clip.BackColor = Fill; Invalidate(); };
             EventHandler hoverOn = delegate { hovered = true; Invalidate(); };
             EventHandler hoverOff = delegate { hovered = ClientRectangle.Contains(PointToClient(MousePosition)); Invalidate(); };
@@ -683,6 +1058,23 @@ namespace TvProgrammeSchedule.WinForms.Forms
             input.MouseEnter += hoverOn;
             input.MouseLeave += hoverOff;
             Click += delegate { input.Focus(); };
+        }
+
+        private void animateFocus()
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            BeginInvoke(new Action(() =>
+            {
+                if (IsDisposed) return;
+                float initial = focusAmount;
+                float target = 0;
+                if (ContainsFocus) target = 1;
+                focusMotion.start(120, fraction =>
+                {
+                    focusAmount = initial + (target - initial) * fraction;
+                    Invalidate();
+                });
+            }));
         }
 
         public void HidePassword()
@@ -723,9 +1115,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
             else if (input is TextBox box && !box.Multiline)
             {
-                int reservedWidth = passwordToggle == null ? 0 : 34;
-                input.SetBounds(Ring + 10, (Height - input.Height) / 2,
-                    Math.Max(20, inner - 20 - reservedWidth), input.Height);
+                int reservedWidth = 0;
+                if (passwordToggle != null) reservedWidth = 34;
+                int height = box.PreferredHeight;
+                input.SetBounds(Ring + 10, Math.Max(0, (Height - height) / 2),
+                    Math.Max(1, inner - 20 - reservedWidth), height);
                 if (passwordToggle != null)
                 {
                     passwordToggle.SetBounds(Width - Ring - 36, Ring + 3, 30,
@@ -743,10 +1137,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             base.OnPaint(e);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            bool focused = input.ContainsFocus || passwordToggle?.Focused == true;
-            if (focused)
+            if (Width < 12 || Height < 12) return;
+            if (focusAmount > 0)
             {
-                using (SolidBrush halo = new SolidBrush(Ui.PaleBlue))
+                using (SolidBrush halo = new SolidBrush(Color.FromArgb((int)(focusAmount * 255), Ui.PaleBlue)))
                 using (GraphicsPath outer = Ui.RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), 10))
                     e.Graphics.FillPath(halo, outer);
             }
@@ -755,8 +1149,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 using (SolidBrush fill = new SolidBrush(Fill))
                     e.Graphics.FillPath(fill, path);
-                Color edge = focused ? Ui.Blue : hovered && input.Enabled ? Ui.InputHover : Ui.InputBorder;
-                using (Pen pen = new Pen(edge, focused ? 1.6f : 1f))
+                Color edge = Ui.InputBorder;
+                if (hovered && input.Enabled) edge = Ui.Blue;
+                edge = uiMotion.blend(edge, Ui.Blue, focusAmount);
+                using (Pen pen = new Pen(edge, 1f + focusAmount * 1.1f))
                     e.Graphics.DrawPath(pen, path);
             }
         }
@@ -769,17 +1165,92 @@ namespace TvProgrammeSchedule.WinForms.Forms
     {
         private bool hovered;
         private bool pressed;
+        private float hoverAmount;
+        private readonly uiMotion hoverMotion;
+        private const int rotationMilliseconds = 700;
+        private readonly System.Windows.Forms.Timer rotationTimer = new() { Interval = 16 };
+        private readonly System.Diagnostics.Stopwatch rotationClock = new();
+        private float rotationAngle;
+        private double rotationEnd = double.PositiveInfinity;
+        private double rotationElapsed;
+        private TaskCompletionSource<bool>? rotationCompletion;
 
         public RoundedButton()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             FlatStyle = FlatStyle.Flat;
+            hoverMotion = new uiMotion(this);
+            rotationTimer.Tick += delegate
+            {
+                if (!Visible)
+                {
+                    stopRotation();
+                    return;
+                }
+                // Avoid skipping the entire visual cycle if a reload briefly blocks the UI thread.
+                rotationElapsed += Math.Min(50, rotationClock.Elapsed.TotalMilliseconds);
+                rotationClock.Restart();
+                if (rotationElapsed >= rotationEnd)
+                {
+                    stopRotation();
+                    return;
+                }
+                rotationAngle = (float)(rotationElapsed % rotationMilliseconds / rotationMilliseconds * 360);
+                Invalidate();
+            };
+            Disposed += delegate
+            {
+                stopRotation();
+                rotationTimer.Dispose();
+            };
         }
 
-        protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { hovered = false; pressed = false; Invalidate(); base.OnMouseLeave(e); }
-        protected override void OnMouseDown(MouseEventArgs e) { pressed = true; Invalidate(); base.OnMouseDown(e); }
+        private void animateHover(float target)
+        {
+            float initial = hoverAmount;
+            hoverMotion.start(165, fraction =>
+            {
+                hoverAmount = initial + (target - initial) * fraction;
+                Invalidate();
+            });
+        }
+
+        public void startRotation()
+        {
+            if (!Visible || !SystemInformation.IsMenuAnimationEnabled || SystemInformation.HighContrast) return;
+            rotationEnd = double.PositiveInfinity;
+            rotationElapsed = 0;
+            rotationAngle = 0;
+            rotationClock.Restart();
+            rotationTimer.Start();
+            Invalidate();
+        }
+
+        public Task finishRotationAsync()
+        {
+            if (IsDisposed || !rotationTimer.Enabled) return Task.CompletedTask;
+            rotationEnd = Math.Max(rotationMilliseconds,
+                Math.Ceiling(rotationElapsed / rotationMilliseconds) * rotationMilliseconds);
+            rotationCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            return rotationCompletion.Task;
+        }
+
+        public void stopRotation()
+        {
+            rotationTimer.Stop();
+            rotationClock.Reset();
+            rotationEnd = double.PositiveInfinity;
+            rotationElapsed = 0;
+            rotationAngle = 0;
+            if (!IsDisposed) Invalidate();
+            rotationCompletion?.TrySetResult(true);
+            rotationCompletion = null;
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { hovered = true; animateHover(1); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hovered = false; pressed = false; animateHover(0); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) pressed = true; Invalidate(); base.OnMouseDown(e); }
         protected override void OnMouseUp(MouseEventArgs e) { pressed = false; Invalidate(); base.OnMouseUp(e); }
 
         private Color SurroundColour()
@@ -792,25 +1263,64 @@ namespace TvProgrammeSchedule.WinForms.Forms
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
+            if (Width < 12 || Height < 12) return;
             g.Clear(SurroundColour());
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
             Color fill = BackColor;
-            if (!Enabled) fill = Ui.Border;
+            if (!Enabled)
+            {
+                fill = Ui.Border;
+                if (Text.Length == 0 && !rotationTimer.Enabled && FlatAppearance.BorderSize == 0) fill = SurroundColour();
+            }
             else if (pressed && !FlatAppearance.MouseDownBackColor.IsEmpty) fill = FlatAppearance.MouseDownBackColor;
-            else if (hovered && !FlatAppearance.MouseOverBackColor.IsEmpty) fill = FlatAppearance.MouseOverBackColor;
+            else if (!FlatAppearance.MouseOverBackColor.IsEmpty) fill = uiMotion.blend(BackColor, FlatAppearance.MouseOverBackColor, hoverAmount);
 
-            // Half-pixel inset keeps the 1px border crisp on every side.
-            RectangleF shape = new RectangleF(0.5f, 0.5f, Width - 2f, Height - 2f);
+            bool primary = BackColor == Ui.Blue;
+            bool motionEnabled = SystemInformation.IsMenuAnimationEnabled && !SystemInformation.HighContrast;
+            float lift = 0;
+            if (Enabled && Text.Length > 0 && motionEnabled)
+            {
+                lift = hoverAmount * 2.5f;
+                if (pressed) lift = -1.5f;
+            }
+            if (Enabled && hoverAmount > 0 && !SystemInformation.HighContrast)
+            {
+                Color accent = Ui.Blue;
+                if (BackColor == Ui.Red) accent = Ui.Red;
+                using (GraphicsPath halo = RoundedPathF(new RectangleF(0.5f, 0.5f, Width - 2f, Height - 2f), 9))
+                using (SolidBrush glow = new SolidBrush(Color.FromArgb((int)(hoverAmount * 145), accent)))
+                {
+                    g.FillPath(glow, halo);
+                }
+            }
+            RectangleF shape = new RectangleF(2.5f, 3.5f - lift, Width - 6f, Height - 6.5f);
+            if (Text.Length == 0) shape = new RectangleF(1.5f, 1.5f, Width - 4f, Height - 4f);
             using (GraphicsPath path = RoundedPathF(shape, 8))
             {
-                using (SolidBrush brush = new SolidBrush(fill))
-                    g.FillPath(brush, path);
-                if (FlatAppearance.BorderSize > 0)
+                if (primary && Enabled && hoverAmount > 0 && !SystemInformation.HighContrast)
                 {
-                    Color edge = hovered && Enabled ? Ui.InputHover : FlatAppearance.BorderColor;
-                    using (Pen pen = new Pen(edge, 1f))
+                    fill = uiMotion.blend(fill, ColorTranslator.FromHtml("#1747C5"), hoverAmount);
+                    if (pressed) fill = ColorTranslator.FromHtml("#1E3A8A");
+                }
+                using (SolidBrush brush = new SolidBrush(fill))
+                {
+                    g.FillPath(brush, path);
+                }
+                if (FlatAppearance.BorderSize > 0 || (Enabled && hoverAmount > 0 && !SystemInformation.HighContrast))
+                {
+                    Color edge = FlatAppearance.BorderColor;
+                    if (Enabled && hoverAmount > 0 && !SystemInformation.HighContrast)
+                    {
+                        Color highlight = Ui.Blue;
+                        if (primary) highlight = ColorTranslator.FromHtml("#93C5FD");
+                        else if (BackColor == Ui.Red) highlight = ColorTranslator.FromHtml("#FCA5A5");
+                        edge = uiMotion.blend(edge, highlight, hoverAmount);
+                    }
+                    using (Pen pen = new Pen(edge, 1f + hoverAmount * 0.5f))
+                    {
                         g.DrawPath(pen, path);
+                    }
                 }
             }
             if (Focused && ShowFocusCues)
@@ -822,6 +1332,24 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
             // Icon and text are centred together as one group.
             string label = Text.Trim();
+            if (label.Length == 0 && Image != null)
+            {
+                int iconX = (Width - Image.Width) / 2;
+                int iconY = (Height - Image.Height) / 2;
+                if (rotationTimer.Enabled)
+                {
+                    GraphicsState state = g.Save();
+                    g.TranslateTransform(Width / 2f, Height / 2f);
+                    g.RotateTransform(rotationAngle);
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    g.DrawImage(Image, -Image.Width / 2f, -Image.Height / 2f, Image.Width, Image.Height);
+                    g.Restore(state);
+                }
+                else if (Enabled) g.DrawImage(Image, iconX, iconY, Image.Width, Image.Height);
+                else ControlPaint.DrawImageDisabled(g, Image, iconX, iconY, fill);
+                return;
+            }
             Color textColour = Enabled ? ForeColor : Ui.Muted;
             Size textSize = TextRenderer.MeasureText(g, label, Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             int imageWidth = Image == null ? 0 : Image.Width;
@@ -833,9 +1361,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (Image != null)
             {
                 int imageX = textFirst ? x + textSize.Width + spacing : x;
-                g.DrawImage(Image, imageX, (Height - Image.Height) / 2, Image.Width, Image.Height);
+                if (textFirst && Enabled && SystemInformation.IsMenuAnimationEnabled && !SystemInformation.HighContrast) imageX += (int)Math.Round(hoverAmount * 5);
+                g.DrawImage(Image, imageX, (Height - Image.Height) / 2 - (int)Math.Round(lift), Image.Width, Image.Height);
             }
-            TextRenderer.DrawText(g, label, Font, new Point(textX, (Height - textSize.Height) / 2), textColour,
+            TextRenderer.DrawText(g, label, Font, new Point(textX, (Height - textSize.Height) / 2 - (int)Math.Round(lift)), textColour,
                 TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
 
@@ -859,6 +1388,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             DoubleBuffered = true;
             ResizeRedraw = true;
+            Ui.RoundCorners(this, 10);
         }
 
         // Windows scrolls by copying pixels, which would move the border drawn below; redraw it instead
