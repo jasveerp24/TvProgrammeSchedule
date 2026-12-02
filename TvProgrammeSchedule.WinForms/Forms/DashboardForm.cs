@@ -99,8 +99,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Ui.animateCardHover(brandPanel, Ui.Navy, Color.FromArgb(34, 67, 107));
             sidebarRows.Controls.Add(brandPanel, 0, 0);
 
-            Panel navArea = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(11, 4, 11, 0) };
-            sidebarRows.Controls.Add(navArea, 0, 1);
+            // The scrolling panel is wider than its host by one scrollbar, so the bar is clipped off-screen; mouse wheel still scrolls.
+            Panel navHost = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, BackColor = Ui.Navy };
+            sidebarRows.Controls.Add(navHost, 0, 1);
+            Panel navArea = new Panel { Location = Point.Empty, AutoScroll = true, Padding = new Padding(11, 4, 11, 0) };
+            navHost.Controls.Add(navArea);
+            navHost.Resize += delegate
+            {
+                navArea.Size = new Size(navHost.ClientSize.Width + SystemInformation.VerticalScrollBarWidth, navHost.ClientSize.Height);
+            };
             int y = 4;
             Label mainLabel = Ui.Label("MAIN MENU", 8, true);
             mainLabel.ForeColor = Color.FromArgb(145, 166, 194);
