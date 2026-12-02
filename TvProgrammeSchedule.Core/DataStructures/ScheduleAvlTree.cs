@@ -10,8 +10,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
     //   - a channel's day is one walk through a small part of the tree (GetRange, GetDay)
     //   - the overlap check only has to look at one broadcast (FindOverlap)
     // The tree has no lock of its own. Like the hash tables, it is protected by the one
-    // WriteLock held by the SnapshotCache that will hold it.
-    public class ScheduleAvlTree
+    // WriteLock held by the SnapshotCache that holds it (IIdTable is what the cache needs).
+    public class ScheduleAvlTree : IIdTable<Schedule>
     {
         private ScheduleNode? root;
         private int count;
@@ -579,6 +579,50 @@ namespace TvProgrammeSchedule.Core.DataStructures
             schedules[position] = CopySchedule(node.Schedule);
             position++;
             InOrderTraversal(node.Right, schedules, ref position);
+        }
+
+        // ---------- What the shared cache needs (IIdTable) ----------
+
+        // Returns a copy of the broadcast with this ID, or null.
+        Schedule? IIdTable<Schedule>.FindById(int id)
+        {
+            if (id <= 0)
+            {
+                return null;
+            }
+
+            Schedule? stored = recordsById.FindById(id);
+            if (stored == null)
+            {
+                return null;
+            }
+
+            return CopySchedule(stored);
+        }
+
+        // Adds the broadcast, or replaces the one with the same ID (a move takes it out and puts it back
+        // in its new place). Throws if it cannot be stored, so the cache throws away a bad table.
+        void IIdTable<Schedule>.Put(Schedule item)
+        {
+            if (recordsById.FindById(item.ScheduleId) != null)
+            {
+                DeleteSchedule(item.ScheduleId);
+            }
+
+            if (!InsertSchedule(item))
+            {
+                throw new ArgumentException("The schedule contains an invalid or clashing broadcast.");
+            }
+        }
+
+        bool IIdTable<Schedule>.Delete(int id)
+        {
+            return DeleteSchedule(id);
+        }
+
+        Schedule[] IIdTable<Schedule>.ToArray()
+        {
+            return GetAllSchedules();
         }
 
         // ---------- Self-check for the tests ----------

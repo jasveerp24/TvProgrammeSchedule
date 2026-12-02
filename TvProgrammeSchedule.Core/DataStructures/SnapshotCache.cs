@@ -94,6 +94,38 @@ public sealed class SnapshotCache<T> where T : class
         }
     }
 
+    // Runs a read-only question on the table (for example a day or overlap search on the
+    // schedule tree), under the read lock, loading the table first if needed.
+    // The query must return copies and must never change the table.
+    public async Task<TResult> QueryAsync<TResult>(Func<IIdTable<T>, TResult> query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        while (true)
+        {
+            bool loaded = false;
+            TResult result = default!;
+
+            tableLock.Read(() =>
+            {
+                if (table != null)
+                {
+                    loaded = true;
+                    result = query(table);
+                }
+
+                return true;
+            });
+
+            if (loaded)
+            {
+                return result;
+            }
+
+            await EnsureLoadedAsync();
+        }
+    }
+
     // Runs one change while holding the gate. Save to SQL first, then call Put/Remove.
     public async Task<TResult> WriteAsync<TResult>(Func<Task<TResult>> work)
     {

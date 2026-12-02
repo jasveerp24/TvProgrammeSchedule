@@ -210,4 +210,31 @@ public class SnapshotCacheTests
 
         Assert.AreEqual("amy", (await cache.GetByIdAsync(1))!.Username);
     }
+
+    [TestMethod]
+    public async Task QueryLoadsOnceThenAnswersFromMemory()
+    {
+        rows = new() { User(1, "amy"), User(2, "ben") };
+        var cache = NewCache();
+
+        int first = await cache.QueryAsync(table => table.ToArray().Length);
+        int second = await cache.QueryAsync(table => table.ToArray().Length);
+
+        Assert.AreEqual(2, first);
+        Assert.AreEqual(2, second);
+        Assert.AreEqual(1, loadCount);
+    }
+
+    [TestMethod]
+    public async Task QueryInsideWriteOnEmptyCacheLoadsWithoutDeadlock()
+    {
+        rows = new() { User(1, "amy") };
+        var cache = NewCache();
+
+        // Rule 4: the write already holds the gate, so the query loads the table directly
+        string? name = await WithinTimeout(cache.WriteAsync(() =>
+            cache.QueryAsync(table => table.FindById(1)!.Username)));
+
+        Assert.AreEqual("amy", name);
+    }
 }
