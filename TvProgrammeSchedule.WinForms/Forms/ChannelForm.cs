@@ -41,6 +41,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private bool saving;
         private TimeSpan lastLoadDuration;
         private int editingId;
+        private editorTransition editorMotion = null!;
+        private bool editorInitialized;
+        private bool refreshing;
 
         public ChannelForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
@@ -76,11 +79,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Ui.AddActionColumn(grid, "Edit", "Edit");
                 Ui.AddActionColumn(grid, "Delete", "Delete");
             }
-            grid.SelectionChanged += delegate { ShowSelected(); };
+            grid.CurrentCellChanged += delegate { if (!refreshing) ShowSelected(); };
             grid.CellContentClick += GridAction;
             search.TextChanged += delegate { RefreshGrid(); };
             timezoneFilter.SelectedIndexChanged += delegate { RefreshGrid(); };
 
+            ClearEditor();
             Load += async delegate { await LoadChannelsAsync(); };
         }
 
@@ -100,7 +104,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 addChannelButton.Width = 146;
                 addChannelButton.Location = new Point(650, 4);
                 addChannelButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-                addChannelButton.Click += delegate { if (!loading && !saving) ClearEditor(); };
+                addChannelButton.Click += delegate { if (!loading && !saving) startAdding(); };
                 filter.Controls.Add(addChannelButton);
             }
             return filter;
@@ -112,7 +116,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Width = 260;
             card.AutoScroll = true;
             card.Controls.Add(editorTitle);
-            Ui.EditorPanel(card, editorTitle, "radio");
+            editorMotion = Ui.createEditorPanel(card, editorTitle, "radio");
             number.Minimum = 1;
             number.Maximum = 9999;
             number.Value = 1;
@@ -137,7 +141,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 saveButton = Ui.IconButton("Save", "check", true, "white");
                 saveButton.Click += Save;
                 clearButton = Ui.Button("Clear", false);
-                clearButton.Click += delegate { if (!loading && !saving) ClearEditor(); };
+                clearButton.Click += delegate { if (!loading && !saving) startAdding(); };
                 y = Ui.ButtonRow(card, y + 6, saveButton, clearButton);
             }
 
@@ -179,12 +183,19 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 // Apply both collections only after both concurrent operations succeed.
                 // This prevents the page showing channels with a stale/empty genre list.
                 allChannels = result.Channels;
+                HashSet<int> checkedGenreIds = new HashSet<int>();
+                if (editingId == 0)
+                {
+                    foreach (Genre checkedGenre in genreChoices.CheckedItems) checkedGenreIds.Add(checkedGenre.GenreId);
+                }
                 genreChoices.Items.Clear();
                 foreach (Genre genre in result.Genres)
-                    genreChoices.Items.Add(genre);
+                    genreChoices.Items.Add(genre, checkedGenreIds.Contains(genre.GenreId));
 
-                FillTimezones();
-                RefreshGrid();
+                refreshing = true;
+                try { FillTimezones(); }
+                finally { refreshing = false; }
+                RefreshGrid(true);
 
                 lastLoadDuration = result.Elapsed;
                 Debug.WriteLine(
@@ -239,7 +250,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             timezoneFilter.SelectedItem = chosen != null && values.Contains(chosen) ? chosen : "All Timezones";
         }
 
-        private void RefreshGrid()
+        private void RefreshGrid(bool reloadEditor = false)
         {
             if (timezoneFilter.SelectedItem == null) return;
             string term = search.Text.Trim();
@@ -251,15 +262,37 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 (chosenTimezone == "All Timezones" || c.Timezone == chosenTimezone))
                 .OrderBy(c => c.ChannelNum).ToList();
 
-            grid.Rows.Clear();
-            foreach (Channel c in channels)
+            if (refreshing) return;
+            refreshing = true;
+            try
             {
-                int row = grid.Rows.Add(c.ChannelNum, c.Name, c.Timezone);
-                grid.Rows[row].Tag = c;
+                grid.Rows.Clear();
+                foreach (Channel c in channels)
+                {
+                    int row = grid.Rows.Add(c.ChannelNum, c.Name, c.Timezone);
+                    grid.Rows[row].Tag = c;
+                }
+                editorTransition.restoreSelection<Channel>(grid, editingId, canEdit, record => record.ChannelId);
             }
-            emptyMessage.Text = channels.Count == 0 ? "No channels match these filters." : "";
-            if (channels.Count == 0) ClearEditor();
-            else { grid.Rows[0].Selected = true; ShowSelected(); }
+            finally { refreshing = false; }
+
+            if (!canEdit)
+            {
+                if (grid.CurrentRow == null) ClearEditor();
+                else ShowSelected();
+                return;
+            }
+            if (editingId != 0)
+            {
+                Channel? record = allChannels.FirstOrDefault(item => item.ChannelId == editingId);
+                if (record == null) ClearEditor();
+                else if (reloadEditor) showRecord(record);
+            }
+            else if (!editorInitialized && reloadEditor)
+            {
+                ClearEditor();
+            }
+            if (reloadEditor) editorInitialized = true;
         }
 
         private Channel? Selected()
@@ -271,8 +304,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             Channel? channel = Selected();
             if (channel == null) return;
+            if (canEdit && editingId == channel.ChannelId) return;
+            showRecord(channel);
+        }
+
+        private void showRecord(Channel channel)
+        {
             editingId = channel.ChannelId;
-            editorTitle.Text = canEdit ? "Edit channel" : "Channel details";
+            if (canEdit) editorMotion.setMode("Edit", "Edit channel");
+            else editorMotion.setMode("Details", "Channel details");
             name.Text = channel.Name;
             number.Value = Math.Max(number.Minimum, Math.Min(number.Maximum, channel.ChannelNum));
             timezone.Text = channel.Timezone;
@@ -283,13 +323,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private async void FillBroadcasts(int channelId)
         {
             associated.Items.Clear();
+            emptyMessage.Text = "";
             try
             {
                 // Today's broadcasts, including one carried over from last night that runs past midnight
                 List<Schedule> entries = await scheduleService.GetByDateAsync(DateTime.Today, channelId);
 
                 // The user may have selected another channel while this was loading
-                if (editingId != channelId) return;
+                if (editingId != channelId || IsDisposed || Disposing) return;
 
                 associated.Items.Clear();
                 foreach (Schedule item in entries)
@@ -302,19 +343,39 @@ namespace TvProgrammeSchedule.WinForms.Forms
             catch (Exception error) { Feedback.Error(error); }
         }
 
+        private void startAdding()
+        {
+            ClearEditor();
+            name.Focus();
+        }
+
         private void ClearEditor()
         {
+            bool wasRefreshing = refreshing;
+            refreshing = true;
+            try
+            {
+                grid.CurrentCell = null;
+                grid.ClearSelection();
+            }
+            finally { refreshing = wasRefreshing; }
             selectionVersion++;
             genresLoading = false;
             for (int i = 0; i < genreChoices.Items.Count; i++) genreChoices.SetItemChecked(i, false);
             editingId = 0;
-            editorTitle.Text = canEdit ? "Add channel" : "Channel details";
+            if (canEdit) editorMotion.setMode("Add", "Add channel");
+            else editorMotion.setMode("Details", "Channel details");
             name.Text = "";
-            number.Value = allChannels.Count == 0
-                ? 1
-                : Math.Min(number.Maximum, allChannels.Max(c => c.ChannelNum) + 1);
-            timezone.Text = allChannels.Count > 0 ? allChannels[0].Timezone : "UTC+0";
+            number.Value = 1;
+            timezone.Text = "UTC+0";
+            if (allChannels.Count > 0)
+            {
+                number.Value = Math.Min(number.Maximum, allChannels.Max(c => c.ChannelNum) + 1);
+                timezone.Text = allChannels[0].Timezone;
+            }
             associated.Items.Clear();
+            if (canEdit) emptyMessage.Text = "Save the channel to view scheduled programmes.";
+            else emptyMessage.Text = "Select a channel to view scheduled programmes.";
             UpdateBusyState();
         }
 
@@ -341,10 +402,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 var genreIds = new int[genreChoices.CheckedItems.Count];
                 for (int i = 0; i < genreIds.Length; i++)
                     genreIds[i] = ((Genre)genreChoices.CheckedItems[i]!).GenreId; // the list only holds genres
+                bool creating = editingId == 0;
                 await channelService.SaveWithGenresAsync(editingId, channelName,
                     channelNumber, channelTimezone, genreIds, session);
 
                 bool refreshed = await LoadChannelsAsync();
+                if (creating) ClearEditor();
                 Feedback.Success(refreshed ? "Channel saved."
                     : "Channel saved, but the screen could not refresh. Click Refresh.");
             }
@@ -389,7 +452,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private async void GridAction(object? sender, DataGridViewCellEventArgs e)
         {
-            if (e.RowIndex < 0 || !canEdit || loading || saving) return;
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || !canEdit || loading || saving) return;
             if (grid.Rows[e.RowIndex].Tag is not Channel c) return;
             if (grid.Columns[e.ColumnIndex].Name == "Edit")
             {
