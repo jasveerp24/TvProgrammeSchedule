@@ -778,6 +778,17 @@ namespace TvProgrammeSchedule.WinForms.Forms
         // Turns an editor card into the shared editor style: navy title bar (as on Home) over a slate surface.
         public static void EditorPanel(Panel card, Label title, string icon)
         {
+            buildEditorPanel(card, title, icon);
+        }
+
+        internal static editorTransition createEditorPanel(Panel card, Label title, string icon)
+        {
+            var header = buildEditorPanel(card, title, icon);
+            return new editorTransition(card, header.bar, title, header.tile);
+        }
+
+        private static (Panel bar, PictureBox tile) buildEditorPanel(Panel card, Label title, string icon)
+        {
             const int barHeight = 54;
             card.BackColor = Surface;
             PictureBox tile = new PictureBox { Image = SmallIcon(icon, "white", 18), SizeMode = PictureBoxSizeMode.CenterImage,
@@ -802,6 +813,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             };
             card.Controls.Add(bar);
             bar.SendToBack();
+            return (bar, tile);
         }
 
         // Lays out one row of labelled inputs (one or more columns) and returns the y for the next row.
@@ -963,6 +975,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Button? passwordToggle;
         private bool hovered;
         private float focusAmount;
+        private float modeHighlight;
         private readonly uiMotion focusMotion;
 
         public InputShell(Control field, bool showPasswordToggle = false)
@@ -1077,6 +1090,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }));
         }
 
+        internal void setModeHighlight(float amount)
+        {
+            modeHighlight = Math.Clamp(amount, 0f, 1f);
+            Invalidate();
+        }
+
         public void HidePassword()
         {
             if (passwordToggle == null || input is not TextBox passwordBox) return;
@@ -1151,8 +1170,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     e.Graphics.FillPath(fill, path);
                 Color edge = Ui.InputBorder;
                 if (hovered && input.Enabled) edge = Ui.Blue;
-                edge = uiMotion.blend(edge, Ui.Blue, focusAmount);
-                using (Pen pen = new Pen(edge, 1f + focusAmount * 1.1f))
+                float highlight = focusAmount;
+                if (input.Enabled && !SystemInformation.HighContrast) highlight = Math.Max(highlight, modeHighlight * 0.65f);
+                edge = uiMotion.blend(edge, Ui.Blue, highlight);
+                using (Pen pen = new Pen(edge, 1f + highlight * 1.1f))
                     e.Graphics.DrawPath(pen, path);
             }
         }

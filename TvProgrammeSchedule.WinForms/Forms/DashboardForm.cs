@@ -208,24 +208,25 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private void AddNav(Panel area, string caption, string icon, string page, ref int y)
         {
-            Button button = new Button
-            {
-                Text = "  " + caption,
-                Image = Ui.SmallIcon(icon, "white", 21),
-                ImageAlign = ContentAlignment.MiddleLeft,
-                TextImageRelation = TextImageRelation.ImageBeforeText,
-                Size = new Size(205, 40),
-                Location = new Point(0, y),
-                Padding = new Padding(11, 0, 0, 0),
-                TextAlign = ContentAlignment.MiddleLeft,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 10),
-                ForeColor = Color.FromArgb(214, 226, 242),
-                BackColor = Ui.Navy,
-                Cursor = Cursors.Hand,
-                Tag = page,
-                UseVisualStyleBackColor = false
-            };
+            Button button;
+            if (page == "catalogue" || page == "credits") button = new popupNavigationButton();
+            else button = new Button();
+            button.Text = "  " + caption;
+            button.AccessibleName = caption;
+            button.Image = Ui.SmallIcon(icon, "white", 21);
+            button.ImageAlign = ContentAlignment.MiddleLeft;
+            button.TextImageRelation = TextImageRelation.ImageBeforeText;
+            button.Size = new Size(205, 40);
+            button.Location = new Point(0, y);
+            button.Padding = new Padding(11, 0, 0, 0);
+            button.TextAlign = ContentAlignment.MiddleLeft;
+            button.FlatStyle = FlatStyle.Flat;
+            button.Font = new Font("Segoe UI", 10);
+            button.ForeColor = Color.FromArgb(214, 226, 242);
+            button.BackColor = Ui.Navy;
+            button.Cursor = Cursors.Hand;
+            button.Tag = page;
+            button.UseVisualStyleBackColor = false;
             button.FlatAppearance.BorderSize = 0;
             button.FlatAppearance.MouseOverBackColor = Color.FromArgb(34, 75, 126);
             uiMotion iconMotion = new uiMotion(button);
@@ -238,9 +239,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     button.Padding = new Padding(initial + (int)Math.Round((target - initial) * fraction), 0, 0, 0);
                 });
             }
-            button.MouseEnter += delegate { moveIcon(16); };
-            button.MouseLeave += delegate { moveIcon(11); };
-            Ui.RoundCorners(button, 8);
+            if (button is not popupNavigationButton)
+            {
+                button.MouseEnter += delegate { moveIcon(16); };
+                button.MouseLeave += delegate { moveIcon(11); };
+            }
+            else
+            {
+                hints.SetToolTip(button, "Open " + caption + " dialog");
+            }
+            if (button is not popupNavigationButton) Ui.RoundCorners(button, 8);
             // White accent bar marks the page that is open.
             button.Paint += (sender, e) =>
             {
@@ -273,7 +281,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 if (!Permissions.CanManageUsers(session)) return;
                 using catalogueManagerForm manager = new catalogueManagerForm(session, options);
-                manager.ShowDialog(this);
+                showSidebarPopup(manager, page);
                 if (manager.catalogueChanged)
                 {
                     // Recreate the active page so its services read the committed catalogue.
@@ -284,7 +292,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (page == "credits")
             {
                 using aboutCreditsForm credits = new aboutCreditsForm();
-                credits.ShowDialog(this);
+                showSidebarPopup(credits, page);
                 return;
             }
 
@@ -316,6 +324,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             activeNavigationPage = page;
             foreach (Button button in menuButtons)
             {
+                if (button is popupNavigationButton) continue;
                 bool selected = (button.Tag as string) == page;
                 Color target = Ui.Navy;
                 Color hoverColour = Color.FromArgb(34, 75, 126);
@@ -344,6 +353,28 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        private void showSidebarPopup(Form dialog, string page)
+        {
+            popupNavigationButton? shortcut = null;
+            foreach (Button button in menuButtons)
+            {
+                if (button is popupNavigationButton popup && (string?)popup.Tag == page)
+                {
+                    shortcut = popup;
+                    break;
+                }
+            }
+            shortcut?.setPopupOpen(true);
+            try
+            {
+                dialog.ShowDialog(this);
+            }
+            finally
+            {
+                if (shortcut != null && !shortcut.IsDisposed) shortcut.setPopupOpen(false);
+            }
+        }
+
         // Used by the Series page: opens Programmes with one of the series' episodes already selected
         private void OpenProgramme(int programmeId)
         {
@@ -364,9 +395,24 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private void Logout()
         {
-            if (!Feedback.ConfirmLogout(this)) return;
             Close();
-            // The login form becomes visible when this dialog closes.
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            base.OnFormClosing(e);
+
+            if (e.Cancel || e.CloseReason != CloseReason.UserClosing)
+            {
+                return;
+            }
+
+            // Use the same confirmation for the window close button and Log Out.
+            if (!Feedback.ConfirmLogout(this))
+            {
+                e.Cancel = true;
+                DialogResult = DialogResult.None;
+            }
         }
     }
 }

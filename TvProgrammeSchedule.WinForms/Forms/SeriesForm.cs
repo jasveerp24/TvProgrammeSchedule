@@ -35,6 +35,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private List<Series> allSeries = new List<Series>();
         private List<Programme> allEpisodes = new List<Programme>();
         private int editingId;
+        private editorTransition editorMotion = null!;
+        private bool editorInitialized;
+        private bool refreshing;
 
         // openProgramme is given by the dashboard so an episode can be opened on the Programmes page
         public SeriesForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options,
@@ -69,11 +72,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Ui.AddActionColumn(grid, "Edit", "Edit");
                 Ui.AddActionColumn(grid, "Delete", "Delete");
             }
-            grid.SelectionChanged += delegate { ShowSelected(); };
+            grid.CurrentCellChanged += delegate { if (!refreshing) ShowSelected(); };
             grid.CellContentClick += GridAction;
             search.TextChanged += delegate { RefreshGrid(); };
             statusFilter.SelectedIndexChanged += delegate { RefreshGrid(); };
 
+            ClearEditor();
             Load += async delegate { await LoadSeriesAsync(); };
         }
 
@@ -93,7 +97,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 add.Width = 140;
                 add.Location = new Point(650, 4);
                 add.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-                add.Click += delegate { ClearEditor(); };
+                add.Click += delegate { startAdding(); };
                 filter.Controls.Add(add);
             }
             return filter;
@@ -105,7 +109,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Width = 260;
             card.AutoScroll = true;
             card.Controls.Add(editorTitle);
-            Ui.EditorPanel(card, editorTitle, "sparkle");
+            editorMotion = Ui.createEditorPanel(card, editorTitle, "sparkle");
             description.Multiline = true;
             description.ScrollBars = ScrollBars.Vertical;
             description.Height = 44;
@@ -135,7 +139,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Button save = Ui.IconButton("Save", "check", true, "white");
                 save.Click += Save;
                 Button clear = Ui.Button("Clear", false);
-                clear.Click += delegate { ClearEditor(); };
+                clear.Click += delegate { startAdding(); };
                 footerTop = Ui.ButtonRow(card, y, save, clear);
             }
 
@@ -179,7 +183,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 allSeries = await seriesService.GetAllAsync();
                 // Episodes are programmes that belong to a series; films have no series
                 allEpisodes = (await programmeService.GetAllAsync()).Where(p => p.SeriesId != null).ToList();
-                RefreshGrid();
+                RefreshGrid(true);
             }
             catch (Exception error) { Feedback.Error(error); }
         }
@@ -196,7 +200,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return value.HasValue ? value.Value.ToString("dd MMM yyyy") : "";
         }
 
-        private void RefreshGrid()
+        private void RefreshGrid(bool reloadEditor = false)
         {
             if (statusFilter.SelectedItem == null) return;
             string term = search.Text.Trim();
@@ -207,23 +211,52 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 (chosenStatus == "All Statuses" || StatusText(s) == chosenStatus))
                 .OrderBy(s => s.SeriesName).ToList();
 
-            grid.Rows.Clear();
-            foreach (Series s in list)
+            if (refreshing) return;
+            refreshing = true;
+            try
             {
-                int episodeCount = allEpisodes.Count(p => p.SeriesId == s.SeriesId);
-                int row = grid.Rows.Add(s.SeriesName, DateText(s.StartDate), DateText(s.EndDate), episodeCount, StatusText(s), audienceRatingDisplay.gridValue(s.AudienceRating));
-                grid.Rows[row].Tag = s;
+                grid.Rows.Clear();
+                foreach (Series s in list)
+                {
+                    int episodeCount = allEpisodes.Count(p => p.SeriesId == s.SeriesId);
+                    int row = grid.Rows.Add(s.SeriesName, DateText(s.StartDate), DateText(s.EndDate), episodeCount, StatusText(s), audienceRatingDisplay.gridValue(s.AudienceRating));
+                    grid.Rows[row].Tag = s;
+                }
+                editorTransition.restoreSelection<Series>(grid, editingId, canEdit, record => record.SeriesId);
             }
+            finally { refreshing = false; }
             footer.Text = list.Count + " series displayed";
-            if (list.Count == 0) ClearEditor();
-            else { grid.Rows[0].Selected = true; ShowSelected(); }
+            if (!canEdit)
+            {
+                if (grid.CurrentRow == null) ClearEditor();
+                else ShowSelected();
+                return;
+            }
+            if (editingId != 0)
+            {
+                Series? record = allSeries.FirstOrDefault(item => item.SeriesId == editingId);
+                if (record == null) ClearEditor();
+                else if (reloadEditor) showRecord(record);
+            }
+            else if (!editorInitialized && reloadEditor)
+            {
+                ClearEditor();
+            }
+            if (reloadEditor) editorInitialized = true;
         }
 
         private void ShowSelected()
         {
             if (grid.CurrentRow?.Tag is not Series series) return;
+            if (canEdit && editingId == series.SeriesId) return;
+            showRecord(series);
+        }
+
+        private void showRecord(Series series)
+        {
             editingId = series.SeriesId;
-            editorTitle.Text = canEdit ? "Edit series" : "Series details";
+            if (canEdit) editorMotion.setMode("Edit", "Edit series");
+            else editorMotion.setMode("Details", "Series details");
             name.Text = series.SeriesName;
             description.Text = series.Description ?? "";
             SetDate(startDate, series.StartDate);
@@ -278,10 +311,25 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return picker.Checked ? picker.Value.Date : null;
         }
 
+        private void startAdding()
+        {
+            ClearEditor();
+            name.Focus();
+        }
+
         private void ClearEditor()
         {
+            bool wasRefreshing = refreshing;
+            refreshing = true;
+            try
+            {
+                grid.CurrentCell = null;
+                grid.ClearSelection();
+            }
+            finally { refreshing = wasRefreshing; }
             editingId = 0;
-            editorTitle.Text = canEdit ? "Add series" : "Series details";
+            if (canEdit) editorMotion.setMode("Add", "Add series");
+            else editorMotion.setMode("Details", "Series details");
             name.Text = "";
             description.Text = "";
             SetDate(startDate, null);
@@ -304,7 +352,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     EndDate = GetDate(endDate)
                 };
 
-                if (editingId == 0)
+                bool creating = editingId == 0;
+                if (creating)
                 {
                     await seriesService.AddAsync(series);
                 }
@@ -314,6 +363,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
 
                 await LoadSeriesAsync();
+                if (creating) ClearEditor();
                 Feedback.Success("Series saved.");
             }
             catch (Exception error) { Feedback.Error(error); }
@@ -321,7 +371,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private async void GridAction(object? sender, DataGridViewCellEventArgs e)
         {
-            if (e.RowIndex < 0 || !canEdit) return;
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || !canEdit) return;
             if (grid.Rows[e.RowIndex].Tag is not Series series) return;
             string column = grid.Columns[e.ColumnIndex].Name;
             if (column == "Edit")
