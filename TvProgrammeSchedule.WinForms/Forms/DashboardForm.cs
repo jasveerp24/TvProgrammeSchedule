@@ -20,7 +20,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Panel pageHost = new Panel();
         private readonly List<Button> menuButtons = new List<Button>();
         private readonly Dictionary<Button, uiMotion> navigationMotion = new();
-        private string activeNavigationPage = string.Empty;
         private readonly ToolStripStatusLabel statusText = new ToolStripStatusLabel("Workspace ready");
         private readonly ToolStripStatusLabel clockText = new ToolStripStatusLabel();
         private readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 1000 };
@@ -80,7 +79,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             sidebar.Controls.Add(sidebarRows);
 
             brandPanel = new Panel { Dock = DockStyle.Fill, Cursor = Cursors.Hand, BackColor = Ui.Navy };
-            PictureBox logo = new PictureBox { Image = Ui.SmallIcon("tv", "white", 26), SizeMode = PictureBoxSizeMode.CenterImage,
+            PictureBox logo = new roundedSurfacePictureBox { Image = Ui.SmallIcon("tv", "white", 26), SizeMode = PictureBoxSizeMode.CenterImage,
                 BackColor = Ui.Blue, Size = new Size(40, 40), Location = new Point(19, 20) };
             Ui.RoundCorners(logo, 9);
             Label brand = Ui.Label("ChannelGuru", 13, true);
@@ -115,11 +114,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             navArea.Controls.Add(mainLabel);
             y += 26;
             AddNav(navArea, "Home", "house", "welcome", ref y);
-            AddNav(navArea, "TV Schedule", "calendar", "schedule", ref y);
+            AddNav(navArea, "TV Schedule", "calendar-days", "schedule", ref y);
             AddNav(navArea, "Programmes", "clapperboard", "programmes", ref y);
-            AddNav(navArea, "Genres", "filter", "genres", ref y);
-            AddNav(navArea, "Series", "sparkle", "series", ref y);
-            AddNav(navArea, "Channels", "radio", "channels", ref y);
+            AddNav(navArea, "Genres", "tags", "genres", ref y);
+            AddNav(navArea, "Series", "list-video", "series", ref y);
+            AddNav(navArea, "Channels", "radio-tower", "channels", ref y);
             AddNav(navArea, "My Profile", "user", "profile", ref y);
             // Keep the menu item visible for everyone, with a lock for non-admin users.
             y += 10;
@@ -156,7 +155,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             sidebarRows.Controls.Add(footer, 0, 2);
             Panel separator = new Panel { BackColor = Color.FromArgb(58, 79, 108), Height = 1, Left = 18, Top = 3, Width = 210 };
             footer.Controls.Add(separator);
-            PictureBox avatar = new PictureBox { Location = new Point(22, 22), Size = new Size(39, 39),
+            PictureBox avatar = new roundedSurfacePictureBox { Location = new Point(22, 22), Size = new Size(39, 39),
                 BackColor = Color.FromArgb(40, 67, 102), Image = Ui.SmallIcon("user", "white", 22), SizeMode = PictureBoxSizeMode.CenterImage };
             Ui.RoundCorners(avatar, 19);
             footer.Controls.Add(avatar);
@@ -216,8 +215,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private void AddNav(Panel area, string caption, string icon, string page, ref int y)
         {
             Button button;
-            if (page == "catalogue" || page == "credits") button = new popupNavigationButton();
-            else button = new Button();
+            if (page == "catalogue") button = new popupNavigationButton();
+            else button = new pageNavigationButton();
             button.Text = "  " + caption;
             button.AccessibleName = caption;
             button.Image = Ui.SmallIcon(icon, "white", 21);
@@ -255,16 +254,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 hints.SetToolTip(button, "Open " + caption + " dialog");
             }
-            if (button is not popupNavigationButton) Ui.RoundCorners(button, 8);
-            // White accent bar marks the page that is open.
-            button.Paint += (sender, e) =>
-            {
-                if (activeNavigationPage != page) return;
-                using (SolidBrush halo = new SolidBrush(Color.FromArgb(70, 191, 219, 254)))
-                    e.Graphics.FillRectangle(halo, 1, 7, 7, button.Height - 14);
-                using (SolidBrush accent = new SolidBrush(Color.FromArgb(219, 234, 254)))
-                    e.Graphics.FillRectangle(accent, 2, 9, 3, button.Height - 18);
-            };
+            // The normal navigation control draws its own rounded focus and selection indicators.
             button.Click += delegate
             {
                 // Non-admin users can hover/click the locked item, but it opens nothing.
@@ -296,13 +286,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
                 return;
             }
-            if (page == "credits")
-            {
-                using aboutCreditsForm credits = new aboutCreditsForm();
-                showSidebarPopup(credits, page);
-                return;
-            }
-
             Form control;
             switch (page)
             {
@@ -313,6 +296,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 case "series": control = new SeriesForm(session, options, OpenProgramme); break;
                 case "channels": control = new ChannelForm(session, options); break;
                 case "profile": control = new MyProfileForm(session, options); break;
+                case "credits": control = new aboutCreditsForm(); break;
                 case "users": control = new AdminManagementForm(session, options); break;
                 default: return;
             }
@@ -328,11 +312,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             control.Dock = DockStyle.Fill;
             pageHost.Controls.Add(control);
             control.Show();
-            activeNavigationPage = page;
             foreach (Button button in menuButtons)
             {
                 if (button is popupNavigationButton) continue;
                 bool selected = (button.Tag as string) == page;
+                if (button is pageNavigationButton navigation) navigation.setSelected(selected);
                 Color target = Ui.Navy;
                 Color hoverColour = Color.FromArgb(34, 75, 126);
                 if (selected)

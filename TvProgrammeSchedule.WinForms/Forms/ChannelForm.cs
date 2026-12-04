@@ -63,12 +63,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             BackColor = Ui.Background;
 
             Panel left = Ui.Card();
-            left.Padding = new Padding(0);
+            left.Padding = new Padding(5);
             left.Controls.Add(grid);
             Ui.setEmptyText(grid, "No channels available for these filters.");
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Channels", "Browse and manage your channels",
-                BuildFilterBar(), Ui.TwoColumnContent(left, right), "radio",
+                BuildFilterBar(), Ui.TwoColumnContent(left, right), "radio-tower",
                 async () => { if (!saving && !loading) await LoadChannelsAsync(true); }));
 
             Ui.AddTextColumn(grid, "Number", "#", 12);
@@ -116,7 +116,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Width = 260;
             card.AutoScroll = true;
             card.Controls.Add(editorTitle);
-            editorMotion = Ui.createEditorPanel(card, editorTitle, "radio");
+            editorMotion = Ui.createEditorPanel(card, editorTitle, "radio-tower");
             number.Minimum = 1;
             number.Maximum = 9999;
             number.Value = 1;
@@ -140,7 +140,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 saveButton = Ui.IconButton("Save", "check", true, "white");
                 saveButton.Click += Save;
-                clearButton = Ui.Button("Clear", false);
+                clearButton = Ui.IconButton("Clear", "rotate-ccw", false, "muted");
                 clearButton.Click += delegate { if (!loading && !saving) startAdding(); };
                 y = Ui.ButtonRow(card, y + 6, saveButton, clearButton);
             }
@@ -160,7 +160,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Controls.Add(emptyMessage);
             int listTop = y + 12;
             Ui.FieldRow(card, listTop, ("Today's scheduled programmes", associated));
-            emptyMessage.Location = new Point(28, listTop + 32);
+            emptyMessage.Location = new Point(58, listTop + 32);
+            PictureBox emptyIcon = new() { Image = Ui.SmallIcon("calendar-clock", "blue", 22), Size = new Size(25, 25),
+                SizeMode = PictureBoxSizeMode.CenterImage, BackColor = Color.White, Location = new Point(27, listTop + 32) };
+            emptyIcon.Visible = !string.IsNullOrEmpty(emptyMessage.Text);
+            emptyMessage.TextChanged += delegate { emptyIcon.Visible = !string.IsNullOrEmpty(emptyMessage.Text); };
+            card.Controls.Add(emptyIcon);
+            emptyIcon.BringToFront();
             emptyMessage.BringToFront();
             return card;
         }
@@ -338,7 +344,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     string title = item.Programme?.Title ?? "Unknown programme";
                     associated.Items.Add(DateTime.Today.Add(item.StartTime).ToString("HH:mm") + "  " + title);
                 }
-                if (entries.Count == 0) associated.Items.Add("No broadcasts scheduled today.");
+                if (entries.Count == 0) emptyMessage.Text = "No broadcasts scheduled today.";
             }
             catch (Exception error) { Feedback.Error(error); }
         }

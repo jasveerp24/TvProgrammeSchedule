@@ -71,7 +71,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 Dock = DockStyle.Fill, BackColor = Ui.Navy, Margin = Padding.Empty,
                 FlowDirection = FlowDirection.TopDown, WrapContents = false,
-                AutoScroll = true, Padding = new Padding(26, 18, 12, 12), TabStop = false
+                AutoScroll = true, Padding = new Padding(27, 30, 12, 16), TabStop = false
             };
             branding.Paint += delegate(object? sender, PaintEventArgs args)
             {
@@ -82,7 +82,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             glowAnimation logo = new glowAnimation(Ui.SmallIcon("tv", "white", 44), Ui.Blue,
                 ColorTranslator.FromHtml("#3B82F6"), 64, 1400, 0)
             {
-                BackColor = Ui.Navy, Margin = new Padding(0, 0, 0, 4),
+                BackColor = Ui.Navy, Margin = new Padding(0, 0, 0, 10),
                 AccessibleName = "ChannelGuru television logo"
             };
             branding.Controls.Add(logo);
@@ -111,13 +111,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 FlowDirection = FlowDirection.LeftToRight, WrapContents = false,
-                Margin = new Padding(0, 0, 0, 10), BackColor = Ui.Navy
+                Margin = new Padding(0, 0, 0, 12), BackColor = Ui.Navy
             };
-            Label name = Ui.Label("ChannelGuru", 26, true);
-            name.Font = Ui.DisplayFont(26);
+            Label name = Ui.Label("ChannelGuru", 27, true);
+            name.Font = Ui.DisplayFont(27);
             name.ForeColor = Color.White;
             name.Margin = Padding.Empty;
-            Label dot = Ui.Label(".", 26, true);
+            Label dot = Ui.Label(".", 27, true);
             dot.Font = name.Font;
             dot.ForeColor = ColorTranslator.FromHtml("#60A5FA");
             dot.Margin = new Padding(-3, 0, 0, 0);
@@ -126,12 +126,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
             Label tagline = Ui.Label("Smarter scheduling.\nSmoother broadcasting.", 12, false);
             tagline.ForeColor = ColorTranslator.FromHtml("#CBD5E1");
-            tagline.Margin = new Padding(0, 0, 0, 20);
+            tagline.Margin = new Padding(0, 0, 0, 35);
             branding.Controls.Add(tagline);
             branding.Controls.Add(createHighlights());
             Label footer = Ui.Label("PLAN · ORGANISE · BROADCAST", 9, false);
             footer.ForeColor = ColorTranslator.FromHtml("#CBD5E1");
-            footer.Margin = new Padding(0, 17, 0, 0);
+            footer.AutoSize = false;
+            footer.Size = new Size(316, 30);
+            footer.TextAlign = ContentAlignment.MiddleCenter;
+            footer.Margin = new Padding(0, 22, 0, 0);
             branding.Controls.Add(footer);
 
             TableLayoutPanel right = new TableLayoutPanel
@@ -250,37 +253,36 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private static Panel createHighlights()
         {
-            Panel card = new Panel
+            roundedSurfacePanel card = new roundedSurfacePanel
             {
-                Size = new Size(316, 246), BackColor = ColorTranslator.FromHtml("#1D304D"),
+                Size = new Size(316, 252), BackColor = ColorTranslator.FromHtml("#1D304D"),
                 Margin = Padding.Empty, TabStop = false
             };
             Ui.RoundCorners(card, 12);
+            card.cornerBorder = ColorTranslator.FromHtml("#405572");
             card.Paint += delegate(object? sender, PaintEventArgs args)
             {
                 args.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 using Pen pen = new Pen(ColorTranslator.FromHtml("#405572"));
-                using var outline = Ui.RoundedPath(new Rectangle(0, 0, card.Width - 1, card.Height - 1), 12);
-                args.Graphics.DrawPath(pen, outline);
-                args.Graphics.DrawLine(pen, 16, 110, card.Width - 16, 110);
-                args.Graphics.DrawLine(pen, 16, 172, card.Width - 16, 172);
+                args.Graphics.DrawLine(pen, 16, 113, card.Width - 16, 113);
+                args.Graphics.DrawLine(pen, 16, 178, card.Width - 16, 178);
             };
-            Label title = Ui.Label("Why ChannelGuru?", 13, true);
+            Label title = Ui.Label("Why ChannelGuru?", 14, true);
             title.ForeColor = Color.White;
-            title.Location = new Point(16, 13);
+            title.Location = new Point(16, 15);
             card.Controls.Add(title);
-            addHighlight(card, 48, "calendar", "Plan schedules", "Build and manage TV schedules with ease.");
-            addHighlight(card, 118, "layers", "Manage catalogue", "Keep programmes, series and genres organised.");
-            addHighlight(card, 180, "shield-check", "Secure access", "Role-based access for your team and workspace.");
+            addHighlight(card, 51, "calendar-days", "Plan schedules", "Build and manage TV schedules with ease.");
+            addHighlight(card, 121, "layers", "Manage catalogue", "Keep programmes, series and genres organised.");
+            addHighlight(card, 186, "shield-check", "Secure access", "Role-based access for your team and workspace.");
             return card;
         }
 
         private static void addHighlight(Panel card, int top, string iconName, string title, string description)
         {
-            PictureBox icon = new PictureBox
+            PictureBox icon = new roundedSurfacePictureBox
             {
-                Location = new Point(16, top + 7), Size = new Size(32, 32),
-                Image = Ui.SmallIcon(iconName, "white", 29), SizeMode = PictureBoxSizeMode.CenterImage,
+                Location = new Point(16, top + 7), Size = new Size(36, 36), BackColor = ColorTranslator.FromHtml("#284366"),
+                Image = Ui.SmallIcon(iconName, "white", 23), SizeMode = PictureBoxSizeMode.CenterImage,
                 TabStop = false
             };
             Label heading = Ui.Label(title, 10, true);
@@ -290,6 +292,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             text.MaximumSize = new Size(238, 0);
             text.Location = new Point(62, top + 22);
             text.ForeColor = ColorTranslator.FromHtml("#D5E0F0");
+            Ui.RoundCorners(icon, 8);
             card.Controls.AddRange(new Control[] { icon, heading, text });
         }
 

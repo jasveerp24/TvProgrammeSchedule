@@ -15,7 +15,7 @@ internal sealed class editorTransition
         this.title = title;
         header = new editorHeaderSurface(title.Font, tile.Image, title.Text)
         {
-            BackColor = card.BackColor,
+            BackColor = Ui.Background,
             Dock = DockStyle.Fill
         };
         bar.Controls.Add(header);
@@ -180,9 +180,11 @@ internal sealed class editorHeaderSurface : Control
         float scale = height / 54f;
         int scaled(int value) => Math.Max(1, (int)Math.Round(value * scale));
         using (SolidBrush navy = new SolidBrush(Ui.Navy))
-        using (GraphicsPath shape = Ui.RoundedPath(new Rectangle(0, 0, width, height * 2), scaled(10)))
+        using (GraphicsPath shape = roundedSurfacePainter.headerOutline(width, height, DeviceDpi))
+        using (Pen edge = new Pen(Ui.Border))
         {
             graphics.FillPath(navy, shape);
+            graphics.DrawPath(edge, shape);
         }
 
         Color tileColor = Ui.Blue;

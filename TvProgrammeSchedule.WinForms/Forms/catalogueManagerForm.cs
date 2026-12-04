@@ -167,10 +167,10 @@ public sealed class catalogueManagerForm : Form
         datasetRows.Controls.Add(formatStatusLabel(missingLabel), 0, 2);
         layout.Controls.Add(createSectionCard(datasetRows), 0, 3);
 
-        applyButtonIcon(statusButton, "check", "green");
+        applyButtonIcon(statusButton, "database", "blue");
         applyButtonIcon(checkButton, "shield-check", "blue");
-        applyButtonIcon(changeTokenButton, "lock", "muted");
-        applyButtonIcon(importButton, "arrow-right", "white");
+        applyButtonIcon(changeTokenButton, "key-round", "muted");
+        applyButtonIcon(importButton, "download", "white");
         TableLayoutPanel actions = new TableLayoutPanel
         {
             Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Margin = Padding.Empty

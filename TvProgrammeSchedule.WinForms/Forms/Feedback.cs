@@ -22,7 +22,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         // Input problems found by an editor dialog before anything is saved
         public static void Warning(string message)
         {
-            showNotice("Action not completed", message, true);
+            showNotice("Action not completed", message, true, true);
         }
 
         public static void Error(Exception error)
@@ -97,9 +97,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
-        private static void showNotice(string heading, string message, bool danger)
+        private static void showNotice(string heading, string message, bool danger, bool warning = false)
         {
-            using (Form dialog = createDialog(heading, message, danger, null, out FlowLayoutPanel footer))
+            using (Form dialog = createDialog(heading, message, danger, null, out FlowLayoutPanel footer, warning))
             {
                 Button okButton = Ui.Button("OK", true);
                 okButton.DialogResult = DialogResult.OK;
@@ -163,7 +163,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         }
 
         private static Form createDialog(string heading, string message, bool danger, string? icon,
-            out FlowLayoutPanel footer)
+            out FlowLayoutPanel footer, bool warning = false)
         {
             const int dialogWidth = 480;
             const int textWidth = 350;
@@ -187,9 +187,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             string iconName;
             string iconColour;
             Color iconBackground;
-            if (danger)
+            if (warning)
             {
-                iconName = "info";
+                iconName = "triangle-alert";
+                iconColour = "amber";
+                iconBackground = ColorTranslator.FromHtml("#FEF3C7");
+            }
+            else if (danger)
+            {
+                iconName = "x";
                 iconColour = "red";
                 iconBackground = Ui.LightRed;
             }

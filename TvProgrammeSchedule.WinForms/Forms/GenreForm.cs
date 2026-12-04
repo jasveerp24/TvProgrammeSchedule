@@ -40,12 +40,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             BackColor = Ui.Background;
 
             Panel left = Ui.Card();
-            left.Padding = new Padding(0);
+            left.Padding = new Padding(5);
             left.Controls.Add(grid);
             Ui.setEmptyText(grid, "No genres found.");
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Genres", "Categories used to group programmes",
-                BuildFilterBar(), Ui.TwoColumnContent(left, right), "filter", () => LoadGenresAsync(true)));
+                BuildFilterBar(), Ui.TwoColumnContent(left, right), "tags", () => LoadGenresAsync(true)));
 
             Ui.AddTextColumn(grid, "Name", "Genre", 35);
             Ui.AddTextColumn(grid, "Description", "Description", 60);
@@ -87,7 +87,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Width = 260;
             card.AutoScroll = true;
             card.Controls.Add(editorTitle);
-            editorMotion = Ui.createEditorPanel(card, editorTitle, "filter");
+            editorMotion = Ui.createEditorPanel(card, editorTitle, "tags");
             description.Multiline = true;
             description.ScrollBars = ScrollBars.Vertical;
             description.Height = 90;
@@ -102,7 +102,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 Button save = Ui.IconButton("Save", "check", true, "white");
                 save.Click += Save;
-                Button clear = Ui.Button("Clear", false);
+                Button clear = Ui.IconButton("Clear", "rotate-ccw", false, "muted");
                 clear.Click += delegate { startAdding(); };
                 footerTop = Ui.ButtonRow(card, y + 6, save, clear);
             }

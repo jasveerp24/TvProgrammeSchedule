@@ -23,10 +23,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly TextBox newPasswordBox = new TextBox();
         private readonly TextBox confirmPasswordBox = new TextBox();
         private readonly Label profileName = Ui.Label("", 15, true);
-        private readonly Label profileRole = Ui.Label("", 10, false);
+        private readonly Label profileRole = Ui.roundedLabel("", 10, false);
         private readonly Label message = Ui.Label("", 9, false);
         private readonly Label currentHint = Ui.Label("", 9, false);
-        private readonly Label passwordHint = Ui.Label("", 9, false);
+        private readonly passwordRequirementDisplay passwordHint = new();
         private readonly Label confirmationHint = Ui.Label("", 9, false);
 
         public MyProfileForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
@@ -97,10 +97,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             profileCard.Dock = DockStyle.Fill;
             profileCard.Margin = new Padding(0, 0, 14, 0);
             columns.Controls.Add(profileCard, 0, 0);
-            Panel portrait = new Panel { BackColor = Ui.PaleBlue, Size = new Size(90, 90), Location = new Point(0, 18) };
+            Panel portrait = new roundedSurfacePanel { BackColor = Ui.PaleBlue, Size = new Size(90, 90), Location = new Point(0, 18) };
             Ui.RoundCorners(portrait, 45);
-            PictureBox image = new PictureBox { Dock = DockStyle.Fill, Image = Ui.SmallIcon("user", "blue", 51), SizeMode = PictureBoxSizeMode.CenterImage };
+            PictureBox image = new PictureBox { Size = new Size(51, 51), Image = Ui.SmallIcon("user", "blue", 51), SizeMode = PictureBoxSizeMode.CenterImage };
             portrait.Controls.Add(image);
+            Ui.centreChild(portrait, image);
             profileCard.Controls.Add(portrait);
             profileName.AutoSize = false;
             profileName.TextAlign = ContentAlignment.MiddleCenter;
@@ -168,7 +169,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             layout.Controls.Add(passwordCard, 0, 2);
             PictureBox shield = new PictureBox
             {
-                Image = Ui.SmallIcon("shield-check", "blue", 23),
+                Image = Ui.SmallIcon("lock-keyhole", "blue", 23),
                 Location = new Point(19, 19),
                 Size = new Size(26, 26),
                 SizeMode = PictureBoxSizeMode.CenterImage
@@ -210,7 +211,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             save.Location = new Point(0, 240);
             save.Click += ChangePassword;
             passwordCard.Controls.Add(save);
-            Button clear = Ui.Button("Clear", false);
+            Button clear = Ui.IconButton("Clear", "rotate-ccw", false, "muted");
             clear.Size = new Size(104, 39);
             clear.Location = new Point(0, 240);
             clear.Click += delegate { ClearPasswords(); message.Text = ""; };
@@ -237,7 +238,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                         "\nInclude one uppercase letter.\nInclude one lowercase letter.\nInclude one digit.\nInclude one special character.";
                     Size measured = TextRenderer.MeasureText(maximumRules, passwordHint.Font,
                         new Size(hintWidth, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl);
-                    int hintHeight = Math.Max(passwordHint.Font.Height * 5 + 6, measured.Height + 6);
+                    int hintHeight = Math.Max(33 + (passwordHint.Font.Height + 1) * 5, measured.Height + 6);
                     foreach (Label hint in new[] { currentHint, passwordHint, confirmationHint })
                     {
                         hint.Height = hintHeight;
@@ -294,7 +295,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             box.BackColor = Ui.Surface;
             box.Font = Ui.SharedFont("Segoe UI", 10, FontStyle.Bold);
             box.TabStop = false;
-            Panel valueCard = new Panel { BackColor = Ui.Surface, Location = new Point(0, 23), Height = 39 };
+            Panel valueCard = new roundedSurfacePanel { BackColor = Ui.Surface, Location = new Point(0, 23), Height = 39 };
             Ui.RoundCorners(valueCard, 7);
             box.Location = new Point(10, 10);
             valueCard.Controls.Add(box);
@@ -354,6 +355,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     invalid = true;
                 }
             }
+            passwordHint.setPassword(newPasswordBox.Text);
             setPasswordBorder(newPasswordBox, invalid);
             confirmationHint.Text = "Re-enter your new password.";
             confirmationHint.ForeColor = Ui.Muted;
@@ -418,6 +420,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
                 profileName.Text = record.Username;
                 profileRole.Text = roleText;
+                (profileRole.BackColor, profileRole.ForeColor) = Ui.roleColours(roleText);
             }
             catch (Exception error) { Feedback.Error(error); }
         }

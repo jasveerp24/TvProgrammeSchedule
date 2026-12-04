@@ -16,10 +16,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
     {
         private static readonly Color NavyRaised = Color.FromArgb(24, 48, 81);
         private static readonly Color NavyText = Color.FromArgb(163, 185, 215);
-        private readonly Panel onAir = new Panel();
+        private readonly Panel onAir = new roundedSurfacePanel();
         private readonly Label onAirTime = Ui.Label("", 9, false);
         private readonly TableLayoutPanel nowTiles = new TableLayoutPanel();
-        private readonly Label nowEmpty = Ui.Label("Loading today's schedule...", 10, false);
+        private readonly Label nowEmpty = Ui.roundedLabel("Loading today's schedule...", 10, false);
         private readonly Label onAirSummary = Ui.Label("", 9, false);
         private readonly DayStrip dayStrip = new DayStrip();
         private readonly ToolTip hints = new ToolTip();
@@ -50,14 +50,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             TableLayoutPanel layout = new TableLayoutPanel
             {
                 Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                ColumnCount = 1, RowCount = 4, Padding = new Padding(26, 10, 26, 12)
+                ColumnCount = 1, RowCount = 5, Padding = new Padding(26, 10, 26, 12)
             };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             // Keep the broadcast panel compact; the page scrolls on smaller displays.
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 238));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 200));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 266));
             Controls.Add(layout);
             Resize += delegate { layout.Width = Math.Max(650, ClientSize.Width - 18); };
             layout.Width = Math.Max(650, ClientSize.Width - 18);
@@ -103,85 +104,42 @@ namespace TvProgrammeSchedule.WinForms.Forms
             section.AutoSize = false;
             layout.Controls.Add(section, 0, 2);
 
-            // Each row reads the same Permissions checks the pages use, so Home never disagrees with them.
-            (string Text, bool Allowed)[] rules =
+            // Keep the actual permission checks rather than inferring access from a role name.
+            (string title, string explanation, string iconName, bool allowed)[] rules =
             {
-                ("View schedule, programmes & channels", Permissions.CanView(authentication)),
-                ("Edit the TV schedule", Permissions.CanManageSchedule(authentication)),
-                ("Manage programmes, genres & series", Permissions.CanManageProgrammes(authentication)),
-                ("Manage channels", Permissions.CanManageChannels(authentication)),
-                ("Manage user accounts", Permissions.CanManageUsers(authentication)),
-                ("Update your own profile", Permissions.CanView(authentication))
+                ("TV Schedule", "Edit the TV schedule", "calendar-clock", Permissions.CanManageSchedule(authentication)),
+                ("Programmes", "Manage programmes, genres and series", "clapperboard", Permissions.CanManageProgrammes(authentication)),
+                ("Channels", "Manage channels", "radio-tower", Permissions.CanManageChannels(authentication)),
+                ("User accounts", "Manage user accounts", "users", Permissions.CanManageUsers(authentication)),
+                ("Catalogue management", "Manage catalogue imports", "tags", Permissions.CanManageUsers(authentication)),
+                ("My Profile", "Update your own profile", "user", Permissions.CanView(authentication))
             };
-            int granted = 0;
-            foreach (var rule in rules) if (rule.Allowed) granted++;
-
-            TableLayoutPanel columns = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
-            columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 68));
-            columns.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            Panel roleCard = Ui.Card();
-            roleCard.Dock = DockStyle.Fill;
-            roleCard.Margin = new Padding(0, 0, 10, 0);
-            Label roleTitle = Ui.Label("Assigned role", 9, true);
-            roleTitle.ForeColor = Ui.Muted;
-            roleTitle.Location = new Point(17, 14);
-            roleCard.Controls.Add(roleTitle);
+            int granted = rules.Count(rule => rule.allowed);
             string roleDescription = user.Role.ToString();
-            if (user.Role == UserRole.Admin)
+            if (user.Role == UserRole.Admin) roleDescription = "Administrator";
+            Label roleSummary = Ui.Label(roleDescription + "  •  " + granted + " of " + rules.Length + " actions granted  •  All signed-in roles can view the schedule and catalogue", 10, true);
+            roleSummary.ForeColor = Ui.roleColours(roleDescription).ink;
+            roleSummary.Dock = DockStyle.Fill;
+            roleSummary.AutoSize = false;
+            roleSummary.TextAlign = ContentAlignment.MiddleLeft;
+            hints.SetToolTip(roleSummary, "Your access is determined by your authenticated account, not by the interface.");
+            layout.Controls.Add(roleSummary, 0, 3);
+
+            TableLayoutPanel grid = new TableLayoutPanel { ColumnCount = 3, RowCount = 2, Dock = DockStyle.Fill,
+                Margin = Padding.Empty, BackColor = Ui.Background };
+            for (int column = 0; column < 3; column++) grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+            for (int row = 0; row < 2; row++) grid.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+            for (int index = 0; index < rules.Length; index++)
             {
-                roleDescription = "Administrator";
+                var rule = rules[index];
+                string status = "Restricted access";
+                if (rule.allowed) status = "Access granted";
+                cardHoverAnimation card = new(rule.title, status, rule.iconName, rule.allowed, Color.White);
+                card.AccessibleDescription = rule.explanation;
+                hints.SetToolTip(card, rule.explanation + " — " + status);
+                grid.Controls.Add(card, index % 3, index / 3);
             }
-            Label roleValue = Ui.Label(roleDescription, 19, true);
-            roleValue.ForeColor = Ui.Blue;
-            roleValue.Location = new Point(17, 36);
-            roleCard.Controls.Add(roleValue);
-            Label summary = Ui.Label(granted + " of " + rules.Length + " permissions granted", 9, true);
-            summary.ForeColor = Ui.Ink;
-            summary.Location = new Point(17, 82);
-            roleCard.Controls.Add(summary);
-            ProgressMeter meter = new ProgressMeter((float)granted / rules.Length, Ui.Border, Ui.Blue) {
-                Location = new Point(19, 106), Size = new Size(200, 8),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            roleCard.Controls.Add(meter);
-            roleCard.Resize += delegate { meter.Width = Math.Max(80, roleCard.ClientSize.Width - 38); };
-            Label roleHelp = Ui.Label("Your access is determined by your authenticated account, not by the interface.", 9, false);
-            roleHelp.ForeColor = Ui.Muted;
-            roleHelp.Location = new Point(17, 124);
-            roleHelp.MaximumSize = new Size(270, 0);
-            roleCard.Controls.Add(roleHelp);
-            columns.Controls.Add(roleCard, 0, 0);
-
-            Panel permissions = Ui.Card();
-            permissions.Dock = DockStyle.Fill;
-            permissions.Margin = new Padding(10, 0, 0, 0);
-            PictureBox shield = new PictureBox { Image = Ui.SmallIcon("shield-check", "blue", 20), SizeMode = PictureBoxSizeMode.CenterImage,
-                Size = new Size(22, 22), Location = new Point(17, 14) };
-            permissions.Controls.Add(shield);
-            Label allowedTitle = Ui.Label("What your role can do", 12, true);
-            allowedTitle.Location = new Point(44, 11);
-            permissions.Controls.Add(allowedTitle);
-            Label legend = Ui.Label("Green = permitted   ·   Grey = not permitted", 8, false);
-            legend.ForeColor = Ui.Muted;
-            legend.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            permissions.Controls.Add(legend);
-
-            TableLayoutPanel grid = new TableLayoutPanel { ColumnCount = 2, RowCount = 3, Location = new Point(14, 46),
-                Height = 138, Margin = Padding.Empty, BackColor = Color.White,
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            for (int row = 0; row < 3; row++) grid.RowStyles.Add(new RowStyle(SizeType.Percent, 33.33f));
-            for (int i = 0; i < rules.Length; i++)
-                grid.Controls.Add(PermissionChip(rules[i].Text, rules[i].Allowed), i % 2, i / 2);
-            permissions.Controls.Add(grid);
-            permissions.Resize += delegate
-            {
-                grid.Width = Math.Max(300, permissions.ClientSize.Width - 28);
-                legend.Location = new Point(permissions.ClientSize.Width - legend.Width - 18, 17);
-            };
-            columns.Controls.Add(permissions, 1, 0);
-            layout.Controls.Add(columns, 0, 3);
+            layout.Controls.Add(grid, 0, 4);
         }
 
         private static string Greeting()
@@ -190,30 +148,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (hour < 12) return "Good morning";
             if (hour < 18) return "Good afternoon";
             return "Good evening";
-        }
-
-        private Control PermissionChip(string text, bool allowed)
-        {
-            Panel chip = new Panel { Dock = DockStyle.Fill, Margin = new Padding(3), BackColor = allowed ? Ui.LightGreen : Ui.Background };
-            Ui.RoundCorners(chip, 8);
-            PictureBox mark = new PictureBox
-            {
-                Image = allowed ? Ui.SmallIcon("check", "green", 16) : Ui.SmallIcon("lock", "muted", 15),
-                SizeMode = PictureBoxSizeMode.CenterImage, Size = new Size(20, 20),
-                Anchor = AnchorStyles.Left, BackColor = Color.Transparent
-            };
-            Label caption = Ui.Label(text, 9, allowed);
-            caption.ForeColor = allowed ? Ui.Green : Ui.Muted;
-            caption.Anchor = AnchorStyles.Left;
-            chip.Controls.Add(mark);
-            chip.Controls.Add(caption);
-            chip.Resize += delegate
-            {
-                mark.Location = new Point(10, (chip.Height - mark.Height) / 2);
-                caption.Location = new Point(36, (chip.Height - caption.Height) / 2);
-            };
-            hints.SetToolTip(caption, allowed ? "Your role allows this." : "Your role does not allow this.");
-            return chip;
         }
 
         private Control BuildOnAir(Action openSchedule)
@@ -263,7 +197,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             nowTiles.ColumnCount = 1;
             nowTiles.RowCount = 1;
             nowTiles.Location = new Point(16, 58);
-            nowTiles.Height = 108;
+            nowTiles.Height = 115;
             nowTiles.BackColor = Ui.Navy;
             nowTiles.Margin = Padding.Empty;
             nowTiles.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
@@ -275,7 +209,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             timelineTitle.ForeColor = Color.White;
             timelineTitle.Location = new Point(20, 173);
             onAir.Controls.Add(timelineTitle);
-            Label timelineLegend = Ui.Label("Blue = Scheduled   ·   Red = Now", 8, false);
+            Label timelineLegend = Ui.Label("Blue = Scheduled   ·   Aqua = Now", 8, false);
             timelineLegend.ForeColor = NavyText;
             onAir.Controls.Add(timelineLegend);
             dayStrip.Location = new Point(20, 191);
@@ -424,7 +358,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                         broadcastTile tile = new broadcastTile(selected[index], index < live.Count);
                         if (index == selected.Count - 1) tile.Margin = Padding.Empty;
                         displayedTiles.Add(tile);
-                        nowTiles.Controls.Add(tile, index, 0);
+                        nowTiles.Controls.Add(new hoverCardHost(tile, 3, 280, Ui.Navy), index, 0);
                     }
                 }
                 finally { nowTiles.ResumeLayout(); }
@@ -498,7 +432,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
-        private sealed class broadcastTile : Panel
+        private sealed class broadcastTile : roundedSurfacePanel
         {
             private readonly Schedule schedule;
             private readonly PictureBox channelIcon;
@@ -520,9 +454,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Margin = new Padding(0, 0, 8, 0);
                 BackColor = NavyRaised;
                 Ui.RoundCorners(this, 10);
-                channelIcon = new PictureBox
+                channelIcon = new roundedSurfacePictureBox
                 {
-                    Image = Ui.SmallIcon("tv", "white", 24),
+                    Image = Ui.SmallIcon("radio-tower", "white", 24),
                     SizeMode = PictureBoxSizeMode.CenterImage,
                     BackColor = Color.FromArgb(40, 67, 102),
                     Size = new Size(36, 36),
@@ -621,7 +555,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         }
     }
 
-    // The day from 00:00 to 24:00: blue blocks are today's broadcasts, the red line is now.
+    // The day from 00:00 to 24:00: blue blocks are today's broadcasts, the aqua line is now.
     internal class DayStrip : Control
     {
         private static readonly Color Track = Color.FromArgb(24, 48, 81);
@@ -731,9 +665,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 e.Graphics.ResetClip();
             }
             int now = bar.X + (int)(bar.Width * DateTime.Now.TimeOfDay.TotalMinutes / day);
-            using (Pen line = new Pen(Ui.Red, 2))
+            using (Pen line = new Pen(ColorTranslator.FromHtml("#06B6D4"), 2))
                 e.Graphics.DrawLine(line, now, 0, now, 14);
-            using (SolidBrush dot = new SolidBrush(Ui.Red))
+            using (SolidBrush dot = new SolidBrush(ColorTranslator.FromHtml("#06B6D4")))
                 e.Graphics.FillEllipse(dot, now - 3, -1, 7, 7);
 
             for (int hour = 0; hour <= 24; hour += 3)
