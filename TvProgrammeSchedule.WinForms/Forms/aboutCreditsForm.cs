@@ -2,6 +2,7 @@ namespace TvProgrammeSchedule.WinForms.Forms;
 
 internal sealed class aboutCreditsForm : Form
 {
+    private const int creditIconColumnWidth = 94;
     private readonly Panel scroll = new bufferedAboutPanel() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Ui.Background };
     private readonly List<(Label label, int inset)> wrappingLabels = new();
     private TableLayoutPanel? sections;
@@ -109,10 +110,10 @@ internal sealed class aboutCreditsForm : Form
     {
         TableLayoutPanel section = createSection("Credits & acknowledgements", "award", "blue");
         Image? logo = Ui.Icon("tmdb", "square");
-        Panel provider = new() { Size = new Size(100, 82), BackColor = Color.White };
+        Panel provider = new() { Size = new Size(84, 68), BackColor = Color.White };
         PictureBox providerLogo = new()
         {
-            Image = logo, SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(96, 78),
+            Image = logo, SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 65),
             AccessibleName = "The Movie Database logo"
         };
         provider.Controls.Add(providerLogo);
@@ -152,15 +153,15 @@ internal sealed class aboutCreditsForm : Form
             AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2,
             RowCount = 1, Margin = Padding.Empty, Dock = DockStyle.Top
         };
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 118));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, creditIconColumnWidth));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         row.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        icon.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-        icon.Margin = new Padding(2, 1, 0, 0);
+        icon.Anchor = AnchorStyles.Top;
+        icon.Margin = new Padding(0, 1, 10, 0);
         row.Controls.Add(icon, 0, 0);
         TableLayoutPanel body = createStack(Color.White, Padding.Empty);
-        addText(body, title, 12, true, Ui.Navy, 8, 118);
-        addText(body, description, 10, false, Ui.Muted, 8, 118);
+        addText(body, title, 12, true, Ui.Navy, 8, creditIconColumnWidth);
+        addText(body, description, 10, false, Ui.Muted, 8, creditIconColumnWidth);
         if (url != null) addRow(body, createCreditLink(url), 0);
         row.Controls.Add(body, 1, 0);
         addRow(section, row, 8);
