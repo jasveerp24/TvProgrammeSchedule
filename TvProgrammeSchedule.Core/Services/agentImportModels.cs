@@ -1,0 +1,105 @@
+﻿namespace TvProgrammeSchedule.Core.Services;
+
+// The admin's criteria from the AI Agent form. Agreed contract: keep it stable.
+public class agentImportRequest
+{
+    public string contentType { get; set; } = "both";   // "movie", "tv" or "both"
+    public int yearFrom { get; set; }
+    public int yearTo { get; set; }
+    public int movieGenreId { get; set; }        // 0 = all genres
+    public int seriesGenreId { get; set; }       // 0 = all genres
+    public int movieCount { get; set; }          // 0-200
+    public int seriesCount { get; set; }         // 0-30
+    public int episodesPerSeries { get; set; }   // 1-12
+    public string description { get; set; } = string.Empty;   // optional, max 300
+}
+
+// What the agent proposes. Agreed contract: keep it stable.
+public class agentImportProposal
+{
+    public int movieCount { get; set; }
+    public int seriesCount { get; set; }
+    public double minimumRating { get; set; }    // 0 = no minimum
+    public int minimumVotes { get; set; }        // 0 = no minimum
+    public string language { get; set; } = string.Empty;     // empty = any
+    public string notApplied { get; set; } = string.Empty;   // shown to the admin
+    public int suggestedYearFrom { get; set; }   // 0 = no suggestion
+    public int suggestedYearTo { get; set; }
+    public string explanation { get; set; } = string.Empty;
+}
+
+// Checks the form in C# before anything is sent to Gemini.
+public static class agentImportRequestValidator
+{
+    public const int firstYear = 2015;
+    public const int maximumMovies = 200;
+    public const int maximumSeries = 30;
+    public const int maximumEpisodesPerSeries = 12;
+    public const int maximumEpisodes = 300;
+    public const int maximumDescriptionLength = 300;
+
+    // Returns null when the request is valid, otherwise a message for the admin.
+    public static string? validate(agentImportRequest request)
+    {
+        if (request == null)
+        {
+            return "No criteria were provided.";
+        }
+        if (request.contentType != "movie" && request.contentType != "tv" &&
+            request.contentType != "both")
+        {
+            return "Choose Movies, TV Series or Both.";
+        }
+
+        int lastYear = DateTime.Today.Year;
+        if (request.yearFrom < firstYear || request.yearTo > lastYear ||
+            request.yearFrom > request.yearTo)
+        {
+            return $"Choose years between {firstYear} and {lastYear}, with From no later than To.";
+        }
+
+        bool wantsMovies = request.contentType != "tv";
+        bool wantsSeries = request.contentType != "movie";
+        if (wantsMovies)
+        {
+            if (request.movieCount < 1 || request.movieCount > maximumMovies)
+            {
+                return $"Number of movies must be between 1 and {maximumMovies}.";
+            }
+        }
+        else if (request.movieCount != 0)
+        {
+            return "Movies are not selected, so the number of movies must be 0.";
+        }
+
+        if (wantsSeries)
+        {
+            if (request.seriesCount < 1 || request.seriesCount > maximumSeries)
+            {
+                return $"Number of series must be between 1 and {maximumSeries}.";
+            }
+            if (request.episodesPerSeries < 1 || request.episodesPerSeries > maximumEpisodesPerSeries)
+            {
+                return $"Episodes per series must be between 1 and {maximumEpisodesPerSeries}.";
+            }
+            if (request.seriesCount * request.episodesPerSeries > maximumEpisodes)
+            {
+                return $"Series x episodes per series cannot be more than {maximumEpisodes}.";
+            }
+        }
+        else if (request.seriesCount != 0)
+        {
+            return "TV series are not selected, so the number of series must be 0.";
+        }
+
+        if (request.movieGenreId < 0 || request.seriesGenreId < 0)
+        {
+            return "Choose a genre from the list.";
+        }
+        if (request.description != null && request.description.Length > maximumDescriptionLength)
+        {
+            return $"The description can be at most {maximumDescriptionLength} characters.";
+        }
+        return null;
+    }
+}
