@@ -134,7 +134,7 @@ public class TvScheduleContext : DbContext
             entity.Property(u => u.UserId).HasColumnName("userid");
             entity.Property(u => u.Username).HasColumnName("username").HasMaxLength(100).IsUnicode(false).IsRequired();
             // Concurrency token: a save fails if another app changed the password after it was read.
-            entity.Property(u => u.Password).HasColumnName("password").HasMaxLength(255).IsUnicode(false).IsRequired();
+            entity.Property(u => u.Password).HasColumnName("password").HasMaxLength(255).IsUnicode(false).IsRequired().IsConcurrencyToken();
             entity.Property(u => u.Role).HasColumnName("role").HasMaxLength(50).IsUnicode(false).IsRequired();
             entity.Property(u => u.Active).HasColumnName("active");
             entity.Property(u => u.CreationDate).HasColumnName("creation_date");
