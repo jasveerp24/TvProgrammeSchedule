@@ -163,10 +163,7 @@ public sealed partial class catalogueManagerForm : Form
         Control agentContent = buildAgentTab();
         agentContent.Font = Ui.SharedFont("Segoe UI", 10);
         agentTab.Controls.Add(agentContent);
-        Label historyPlaceholder = Ui.Label("Past imports will be listed here.", 10, false);
-        historyPlaceholder.ForeColor = Ui.Muted;
-        historyPlaceholder.Dock = DockStyle.Top;
-        historyTab.Controls.Add(historyPlaceholder);
+        historyTab.Controls.Add(buildHistoryTab());
         tabs.TabPages.Add(agentTab);
         tabs.TabPages.Add(historyTab);
         tabs.Margin = new Padding(0, 0, 0, 6);
@@ -260,6 +257,7 @@ public sealed partial class catalogueManagerForm : Form
     private void showHistory(tmdbCatalogueStatus history)
     {
         databaseLabel.Text = $"Database: {history.databaseName}  |  Server: {history.serverName}";
+        fillHistoryGrid(history);
         if (history.installedVersions.Count == 0)
         {
             installedLabel.Text = "Imports so far: none";
