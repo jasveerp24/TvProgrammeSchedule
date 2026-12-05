@@ -7,6 +7,7 @@ using Microsoft.Extensions.Configuration;
 using TvProgrammeSchedule.Core.Api;
 using TvProgrammeSchedule.Core.Services;
 using TvProgrammeSchedulingSystem.Data;
+using TvProgrammeSchedulingSystem.Security;
 
 namespace TvProgrammeSchedule.Setup;
 
@@ -14,6 +15,7 @@ internal static class catalogueSetupEntryPoint
 {
     private static async Task<int> Main(string[] arguments)
     {
+        envFile.load(AppContext.BaseDirectory);
         if (arguments.Length == 1 && arguments[0].Equals("--validate-token", StringComparison.OrdinalIgnoreCase))
         {
             using HttpClient httpClient = createHttpClient();

@@ -123,6 +123,7 @@ namespace TvProgrammeSchedule.Tests
         }
 
         [TestMethod]
+        [DoNotParallelize] // other tests running at the same time would skew the times
         [Timeout(30000)]
         [Description("Reading a user and the sign-in lookup do not wait for a save")]
         public async Task otherReadsDoNotWaitDuringUserCreation()
@@ -193,6 +194,7 @@ namespace TvProgrammeSchedule.Tests
         }
 
         [TestMethod]
+        [DoNotParallelize] // other tests running at the same time would skew the times
         [Timeout(30000)]
         [Description("Other changes do not wait while a new password is being hashed")]
         public async Task otherChangesDoNotWaitForPasswordHashing()

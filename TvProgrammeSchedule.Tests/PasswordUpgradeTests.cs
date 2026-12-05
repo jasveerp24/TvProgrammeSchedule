@@ -169,6 +169,7 @@ namespace TvProgrammeSchedule.Tests
         }
 
         [TestMethod]
+        [DoNotParallelize] // other tests running at the same time would skew the times
         [Timeout(120000)]
         [Description("32 passwords are hashed at the same time, at least twice as fast on 4 or more cores")]
         public async Task upgradeHashesPasswordsInParallel()

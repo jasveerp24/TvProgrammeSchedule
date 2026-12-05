@@ -125,7 +125,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private Panel BuildDetails()
         {
             Panel card = Ui.Card();
-            card.AutoScroll = true;
             art.Location = new Point(13, 13);
             art.Height = 105;
             art.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
@@ -169,7 +168,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             detailDescription.Location = new Point(13, 417);
             detailDescription.MaximumSize = new Size(220, 0);
             card.Controls.Add(detailDescription);
-            return card;
+            return Ui.ScrollingCard(card);
         }
 
         private void DrawLandscape(object? sender, PaintEventArgs e)

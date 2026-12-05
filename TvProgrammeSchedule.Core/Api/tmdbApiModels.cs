@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 
 namespace TvProgrammeSchedule.Core.Api;
 
@@ -10,7 +10,18 @@ public class tmdbDiscoveryPage<T>
     [JsonPropertyName("total_pages")]
     public int totalPages { get; set; }
 
+    [JsonPropertyName("total_results")]
+    public int totalResults { get; set; }
+
     public List<T> results { get; set; } = new();
+}
+
+// Optional discover filters from the agent's description. The defaults add nothing.
+public class tmdbDiscoveryFilters
+{
+    public double minimumRating { get; set; }               // 0 = no minimum
+    public int minimumVotes { get; set; }                   // 0 = no minimum
+    public string language { get; set; } = string.Empty;    // empty = any
 }
 
 public class tmdbMovieSummary
