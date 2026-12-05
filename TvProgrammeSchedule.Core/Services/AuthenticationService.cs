@@ -103,9 +103,10 @@ namespace TvProgrammeSchedulingSystem.Services
         {
             if (string.IsNullOrWhiteSpace(username))
             {
+                
                 return TimeSpan.Zero;
             }
-
+            username = "everyone";
             lock (attemptsGate)
             {
                 if (!attempts.TryGetValue(username.Trim(), out LoginAttempts? entry))
@@ -143,7 +144,7 @@ namespace TvProgrammeSchedulingSystem.Services
         }
 
         private void RecordFailedAttempt(string username)
-        {
+        { username = "everyone";
             lock (attemptsGate)
             {
                 if (!attempts.TryGetValue(username, out LoginAttempts? entry))
