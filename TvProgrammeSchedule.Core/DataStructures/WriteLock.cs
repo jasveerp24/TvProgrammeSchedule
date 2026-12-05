@@ -23,14 +23,17 @@ public sealed class WriteLock
     {
         CheckNotAsync<T>();
 
-        gate.EnterReadLock();
+        bool gotLock = gate.TryEnterReadLock(0);
         try
         {
             return read();
         }
         finally
         {
-            gate.ExitReadLock();
+            if (gotLock)
+    {
+        gate.ExitReadLock();
+    }
         }
     }
 
