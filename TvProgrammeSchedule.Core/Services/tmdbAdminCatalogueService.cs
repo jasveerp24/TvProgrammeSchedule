@@ -44,6 +44,22 @@ public sealed class tmdbAdminCatalogueService
         cancellationToken.ThrowIfCancellationRequested();
         await verifySchemaAsync(cancellationToken);
         tmdbSeedPlan plan = await setupService.getPlanAsync(manifest, cancellationToken);
+        tmdbCatalogueStatus history = await getHistoryAsync(cancellationToken);
+        return new tmdbCatalogueStatus
+        {
+            plan = plan,
+            installedVersions = history.installedVersions,
+            databaseName = history.databaseName,
+            serverName = history.serverName
+        };
+    }
+
+    // Step 14: past imports and the database name, without needing a manifest.
+    public async Task<tmdbCatalogueStatus> getHistoryAsync(CancellationToken cancellationToken = default)
+    {
+        requireAdmin();
+        cancellationToken.ThrowIfCancellationRequested();
+        await verifySchemaAsync(cancellationToken);
         await using TvScheduleContext database = new TvScheduleContext(options);
         List<seedHistory> installed = await database.seedHistoryRecords.AsNoTracking()
             .OrderByDescending(record => record.completedAtUtc).ToListAsync(cancellationToken);
@@ -57,7 +73,6 @@ public sealed class tmdbAdminCatalogueService
         }
         return new tmdbCatalogueStatus
         {
-            plan = plan,
             installedVersions = installed,
             databaseName = name,
             serverName = server
