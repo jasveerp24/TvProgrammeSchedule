@@ -436,7 +436,7 @@ public class UserService
         {
             UserId = record.UserId,
             Username = record.Username,
-            Password = record.Password,
+            Password = string.Empty,
             Role = record.Role,
             Active = record.Active,
             CreationDate = record.CreationDate
