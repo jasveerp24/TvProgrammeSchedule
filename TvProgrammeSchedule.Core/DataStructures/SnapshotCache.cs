@@ -48,7 +48,7 @@ public sealed class SnapshotCache<T> where T : class
     internal bool IsLoaded => tableLock.Read(() => table != null);
 
     public async Task<T[]> GetAllAsync()
-    {
+    { await gate.WaitAsync(); gate.Release();
         while (true)
         {
             T[]? items = tableLock.Read(() => table == null ? null : CopyAll(table.ToArray()));
