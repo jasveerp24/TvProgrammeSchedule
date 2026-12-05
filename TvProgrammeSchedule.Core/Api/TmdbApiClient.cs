@@ -182,8 +182,7 @@ public class TmdbApiClient
             $"?primary_release_date.gte={minimumDate:yyyy-MM-dd}" +
             $"&primary_release_date.lte={maximumDate:yyyy-MM-dd}" +
             "&include_adult=false&language=en-US&sort_by=popularity.desc" +
-            //$"&with_genres={genreId}&page={page}";
-             $"&page={page}";
+            $"&with_genres={genreId}&page={page}";
 
         return await getAsync<tmdbDiscoveryPage<tmdbMovieSummary>>(endpoint, cancellationToken);
     }
