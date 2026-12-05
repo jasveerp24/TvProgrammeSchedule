@@ -65,7 +65,7 @@ public class UserService
             var user = new UserRecord
             {
                 Username = username,
-                Password = password,
+                Password = passwordHash,
                 Role = role.ToString(),
                 Active = true,
                 CreationDate = DateTime.Now
