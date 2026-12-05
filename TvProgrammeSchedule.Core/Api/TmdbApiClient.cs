@@ -153,7 +153,10 @@ public class TmdbApiClient
     private async Task ensureValidatedAsync(CancellationToken cancellationToken)
     {
         tmdbTokenValidationResult result = await ValidateTokenAsync(cancellationToken).ConfigureAwait(false);
-        
+        if (!result.isValid)
+        {
+            throw new tmdbTokenValidationException(result);
+        }
     }
 
     // Keep the Phase 2 methods available for the original connection test.
