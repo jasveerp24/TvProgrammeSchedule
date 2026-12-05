@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -140,6 +140,15 @@ public class catalogueAgentManifestTests
 
         await Assert.ThrowsExactlyAsync<ArgumentException>(
             () => agent.buildManifestAsync(formRequest(), proposal, null, CancellationToken.None));
+    }
+
+    [TestMethod]
+    public async Task approveWithoutASelectionIsRefused()
+    {
+        CatalogueAgentService agent = newAgent(emptyTmdb());
+
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            () => agent.installAsync(new agentImportProposal(), null, CancellationToken.None));
     }
 
     // Run without AI against the real TMDB: the form's numbers, no Gemini.

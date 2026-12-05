@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
@@ -51,6 +51,8 @@ public class tmdbAdminCatalogueTests
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(async () => await service.getStatusAsync(createManifest()));
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(async () => await service.validateTokenAsync());
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(async () => await service.installAsync(createManifest()));
+        await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(async () =>
+            await service.installPreviewAsync(createManifest(), new tmdbDatasetPreview()));
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(async () => await service.refreshRatingsAsync());
         Assert.AreEqual(0, handler.requests);
     }
@@ -83,6 +85,27 @@ public class tmdbAdminCatalogueTests
         Assert.IsTrue((await offline.getStatusAsync(createManifest())).plan.alreadyInstalled);
         Assert.IsTrue((await offline.installAsync(createManifest())).alreadyInstalled);
         Assert.AreEqual(2, handler.requests);
+        await using TvScheduleContext database = new TvScheduleContext(options);
+        Assert.AreEqual(1, await database.Programmes.CountAsync());
+        Assert.AreEqual(1, await database.seedHistoryRecords.CountAsync());
+    }
+
+    // Step 13 (fix A4): installing a downloaded preview makes no TMDB requests.
+    [TestMethod]
+    public async Task installsDownloadedPreviewWithoutDownloadingAgain()
+    {
+        using countingHandler handler = new countingHandler();
+        using HttpClient http = createClient(handler);
+        var options = createOptions();
+        TmdbApiClient api = new TmdbApiClient(http, "test-token");
+        tmdbDatasetPreview preview = await new tmdbDatasetManifestService(api).buildPreviewAsync(createManifest());
+        int requestsAfterDownload = handler.requests;
+        tmdbAdminCatalogueService service = new tmdbAdminCatalogueService(createSession(UserRole.Admin), options, api);
+
+        tmdbSeedResult installed = await service.installPreviewAsync(createManifest(), preview);
+
+        Assert.AreEqual(1, installed.imported.importedMovies);
+        Assert.AreEqual(requestsAfterDownload, handler.requests);
         await using TvScheduleContext database = new TvScheduleContext(options);
         Assert.AreEqual(1, await database.Programmes.CountAsync());
         Assert.AreEqual(1, await database.seedHistoryRecords.CountAsync());
