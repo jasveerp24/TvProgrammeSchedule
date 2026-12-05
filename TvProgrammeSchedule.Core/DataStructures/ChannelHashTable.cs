@@ -3,6 +3,11 @@ using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedulingSystem.DataStructures
 {
+    // Stores channels by ID. Unique channel numbers are enforced by ChannelService
+    // (a SQL check inside the SnapshotCache gate) and the database's UQ_channels_num,
+    // so the table does not scan for them and every operation stays O(1).
+    // It has no lock of its own: in the app it sits inside a SnapshotCache,
+    // whose gate and WriteLock already stop two threads using it at the same time.
     public class ChannelHashTable : IIdTable<Channel>
     {
         private readonly IntHashTable<Channel> table;
@@ -13,7 +18,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
 
         public ChannelHashTable(int capacity = 8)
         {
-            table = new IntHashTable<Channel>(capacity);
+            table = new IntHashTable<Channel>(capacity, Copy);
         }
 
         public void Insert(Channel channel)
@@ -26,16 +31,12 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                     "A channel with this ID already exists.");
             }
 
-            CheckNumberIsFree(channel.ChannelNum, 0);
-
-            table.Insert(channel.ChannelId, Copy(channel));
+            table.Insert(channel.ChannelId, channel);
         }
 
         public Channel? FindById(int channelId)
         {
-            Channel? channel = table.FindById(channelId);
-
-            return channel == null ? null : Copy(channel);
+            return table.FindById(channelId);
         }
 
         // Used by SnapshotCache: replace if the ID exists, otherwise add
@@ -56,11 +57,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                 return false;
             }
 
-            CheckNumberIsFree(
-                changes.ChannelNum, changes.ChannelId);
-
-            return table.Update(
-                changes.ChannelId, Copy(changes));
+            return table.Update(changes.ChannelId, changes);
         }
 
         public bool Delete(int channelId)
@@ -70,30 +67,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
 
         public Channel[] ToArray()
         {
-            Channel[] records = table.ToArray();
-
-            for (int i = 0; i < records.Length; i++)
-            {
-                records[i] = Copy(records[i]);
-            }
-
-            return records;
-        }
-
-        private void CheckNumberIsFree(
-            int channelNumber, int ignoredId)
-        {
-            Channel[] records = table.ToArray();
-
-            for (int i = 0; i < records.Length; i++)
-            {
-                if (records[i].ChannelNum == channelNumber &&
-                    records[i].ChannelId != ignoredId)
-                {
-                    throw new ArgumentException(
-                        "Another channel uses this channel number.");
-                }
-            }
+            return table.ToArray();
         }
 
         private static void Validate(Channel channel)

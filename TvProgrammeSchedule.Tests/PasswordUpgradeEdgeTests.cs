@@ -63,10 +63,13 @@ namespace TvProgrammeSchedule.Tests
         {
             DbContextOptions<TvScheduleContext> options = makeTestDatabase();
 
-            // add 8 users with plain-text passwords
+            // add 40 users with plain-text passwords, so hashing lasts several hundred ms
+            // and user 1 is always deleted before the upgrade saves anything
+            const int userCount = 40;
+
             using (TvScheduleContext database = new TvScheduleContext(options))
             {
-                for (int id = 1; id <= 8; id++)
+                for (int id = 1; id <= userCount; id++)
                 {
                     database.Users.Add(makeUser(id, "plain" + id, "PlainPass" + id + "!"));
                 }
@@ -79,7 +82,7 @@ namespace TvProgrammeSchedule.Tests
             // start the upgrade but do not wait for it yet
             Task<int> upgrading = service.UpgradeLegacyPasswordsAsync();
 
-            // the users are read straight away, then hashing 8 passwords takes much longer than this
+            // the users are read straight away, then hashing 40 passwords takes much longer than this
             await Task.Delay(50);
 
             if (upgrading.IsCompleted)
@@ -99,9 +102,9 @@ namespace TvProgrammeSchedule.Tests
                 }
             }
 
-            // the upgrade should finish without an error and upgrade the other 7
+            // the upgrade should finish without an error and upgrade all the others
             int upgraded = await upgrading;
-            Assert.AreEqual(7, upgraded);
+            Assert.AreEqual(userCount - 1, upgraded);
 
             // user 1 should still be deleted, and user 2 should now have a hash
             Assert.IsNull(await getPasswordFromDatabase(options, 1));

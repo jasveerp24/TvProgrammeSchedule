@@ -1,290 +1,298 @@
-
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Services;
- 
+
 namespace TvProgrammeSchedule.WinForms.Forms
 {
     public partial class LoginForm : Form
     {
         private readonly DbContextOptions<TvScheduleContext> options;
         private readonly AuthenticationService authentication;
- 
+
         private readonly TextBox txtUsername = new();
         private readonly TextBox txtPassword = new();
- 
-        private readonly Button btnLogin = new();
+
+        private readonly Button btnLogin = new RoundedButton();
         private readonly Button btnShowPassword = new();
- 
+
         private readonly Label lblError = new();
- 
-        private readonly Panel usernameBorder = new();
-        private readonly Panel passwordBorder = new();
- 
-        private readonly Color normalBorder =
-            Color.FromArgb(190, 202, 218);
- 
-        private readonly Color errorBorder =
-            Color.FromArgb(190, 65, 65);
- 
+
+        private Panel usernameBorder = null!;
+        private Panel passwordBorder = null!;
+
         private bool signingIn;
- 
+
         // Ticks once a second while a username is timed out, to show the countdown
         private readonly System.Windows.Forms.Timer lockoutTimer = new() { Interval = 1000 };
- 
-        public LoginForm(DbContextOptions<TvScheduleContext> options)
+
+        // The startup password upgrade, still running in the background when the form opens
+        private readonly Task passwordUpgrade;
+
+        public LoginForm(DbContextOptions<TvScheduleContext> options, Task? passwordUpgrade = null)
         {
             this.options = options ?? throw new ArgumentNullException(nameof(options));
             authentication = new AuthenticationService(new UserRepository(options));
- 
+
+            if (passwordUpgrade == null)
+            {
+                this.passwordUpgrade = Task.CompletedTask;
+            }
+            else
+            {
+                this.passwordUpgrade = passwordUpgrade;
+            }
+
             InitializeComponent();
             BuildLoginScreen();
         }
- 
+
         private void BuildLoginScreen()
         {
-            MinimumSize = new Size(850, 560);
+            FormBorderStyle = FormBorderStyle.FixedSingle;
+            MaximizeBox = false;
+            MinimizeBox = true;
+            MinimumSize = Size.Empty;
+            ClientSize = new Size(980, 640);
             StartPosition = FormStartPosition.CenterScreen;
-            Font = new Font("Segoe UI", 10F);
- 
-            var layout = new TableLayoutPanel
+            Font = Ui.SharedFont("Segoe UI", 10);
+            BackColor = Ui.Background;
+            DoubleBuffered = true;
+
+            TableLayoutPanel layout = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill,
-                ColumnCount = 2,
-                RowCount = 1,
-                Margin = Padding.Empty
+                Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1,
+                Margin = Padding.Empty, BackColor = Ui.Background
             };
- 
-            layout.ColumnStyles.Add(
-                new ColumnStyle(SizeType.Absolute, 390F));
- 
-            layout.ColumnStyles.Add(
-                new ColumnStyle(SizeType.Percent, 60F));
- 
-            layout.RowStyles.Add(
-                new RowStyle(SizeType.Percent, 100F));
- 
-            // Branding panel.
-            var branding = new Panel
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 370));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            FlowLayoutPanel branding = new FlowLayoutPanel
             {
-                Dock = DockStyle.Fill,
-                BackColor = Ui.Navy,
-                Margin = Padding.Empty
+                Dock = DockStyle.Fill, BackColor = Ui.Navy, Margin = Padding.Empty,
+                FlowDirection = FlowDirection.TopDown, WrapContents = false,
+                AutoScroll = true, Padding = new Padding(26, 18, 12, 12), TabStop = false
             };
- 
-            var brandContent = new FlowLayoutPanel
+            branding.Paint += delegate(object? sender, PaintEventArgs args)
             {
-                Dock = DockStyle.Fill,
-                FlowDirection = FlowDirection.TopDown,
-                WrapContents = false,
-                AutoScroll = true,
-                Padding = new Padding(30, 135, 20, 20)
+                args.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using Pen pen = new Pen(Color.FromArgb(36, 255, 255, 255));
+                args.Graphics.DrawEllipse(pen, branding.Width - 130, -158, 270, 270);
             };
- 
-            var tvIcon = new Panel
+            glowAnimation logo = new glowAnimation(Ui.SmallIcon("tv", "white", 44), Ui.Blue,
+                ColorTranslator.FromHtml("#3B82F6"), 64, 1400, 0)
             {
-                Size = new Size(46, 46),
-                Margin = new Padding(0, 0, 0, 12)
+                BackColor = Ui.Navy, Margin = new Padding(0, 0, 0, 4),
+                AccessibleName = "ChannelGuru television logo"
             };
- 
-            tvIcon.BackgroundImage = Ui.SmallIcon("tv", "white", 38);
-            tvIcon.BackgroundImageLayout = ImageLayout.Center;
-            brandContent.Controls.Add(tvIcon);
- 
-            brandContent.Controls.Add(new Label
+            branding.Controls.Add(logo);
+            bool wasMinimized = WindowState == FormWindowState.Minimized;
+            VisibleChanged += delegate
             {
-                Text = "ChannelGuru",
-                AutoSize = true,
-                Font = new Font(
-                    "Segoe UI", 23F, FontStyle.Bold),
-                ForeColor = Color.White,
-                Margin = new Padding(0, 0, 0, 12)
-            });
- 
-            brandContent.Controls.Add(new Label
+                if (Visible && WindowState != FormWindowState.Minimized) logo.start();
+                else logo.stop();
+            };
+            Resize += delegate
             {
-                Text = "Plan and manage your TV schedule.",
-                AutoSize = true,
-                MaximumSize = new Size(250, 0),
-                ForeColor = Color.FromArgb(205, 220, 240)
-            });
- 
-            branding.Controls.Add(brandContent);
- 
-            // Sign-in panel.
-            var right = new TableLayoutPanel
+                bool minimized = WindowState == FormWindowState.Minimized;
+                if (minimized != wasMinimized)
+                {
+                    wasMinimized = minimized;
+                    if (minimized || !Visible) logo.stop();
+                    else logo.start();
+                }
+            };
+            Shown += delegate
             {
-                Dock = DockStyle.Fill,
-                ColumnCount = 1,
-                RowCount = 1,
-                BackColor = Ui.Background,
-                Margin = Padding.Empty,
-                Padding = new Padding(24),
+                if (WindowState != FormWindowState.Minimized) logo.start();
+            };
+
+            FlowLayoutPanel wordmark = new FlowLayoutPanel
+            {
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.LeftToRight, WrapContents = false,
+                Margin = new Padding(0, 0, 0, 10), BackColor = Ui.Navy
+            };
+            Label name = Ui.Label("ChannelGuru", 26, true);
+            name.Font = Ui.DisplayFont(26);
+            name.ForeColor = Color.White;
+            name.Margin = Padding.Empty;
+            Label dot = Ui.Label(".", 26, true);
+            dot.Font = name.Font;
+            dot.ForeColor = ColorTranslator.FromHtml("#60A5FA");
+            dot.Margin = new Padding(-3, 0, 0, 0);
+            wordmark.Controls.AddRange(new Control[] { name, dot });
+            branding.Controls.Add(wordmark);
+
+            Label tagline = Ui.Label("Smarter scheduling.\nSmoother broadcasting.", 12, false);
+            tagline.ForeColor = ColorTranslator.FromHtml("#CBD5E1");
+            tagline.Margin = new Padding(0, 0, 0, 20);
+            branding.Controls.Add(tagline);
+            branding.Controls.Add(createHighlights());
+            Label footer = Ui.Label("PLAN · ORGANISE · BROADCAST", 9, false);
+            footer.ForeColor = ColorTranslator.FromHtml("#CBD5E1");
+            footer.Margin = new Padding(0, 17, 0, 0);
+            branding.Controls.Add(footer);
+
+            TableLayoutPanel right = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 1,
+                BackColor = Ui.Background, Margin = Padding.Empty, Padding = new Padding(20),
                 AutoScroll = true
             };
- 
-            right.ColumnStyles.Add(
-                new ColumnStyle(SizeType.Percent, 100F));
- 
-            right.RowStyles.Add(
-                new RowStyle(SizeType.Percent, 100F));
- 
-            var fields = new FlowLayoutPanel
+            right.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            FlowLayoutPanel fields = new FlowLayoutPanel
             {
-                FlowDirection = FlowDirection.TopDown,
-                WrapContents = false,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Anchor = AnchorStyles.None,
-                Margin = Padding.Empty
+                FlowDirection = FlowDirection.TopDown, WrapContents = false,
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Anchor = AnchorStyles.None, Margin = Padding.Empty, TabIndex = 0
             };
- 
-            // Keep the branding level with the sign-in form at any window size
-            fields.LocationChanged += delegate { brandContent.Padding = new Padding(30, fields.Top, 20, 20); };
- 
-            fields.Controls.Add(new Label
-            {
-                Text = "Sign in",
-                AutoSize = true,
-                Font = new Font(
-                    "Segoe UI", 22F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(20, 40, 65),
-                Margin = new Padding(0, 0, 0, 8)
-            });
- 
-            fields.Controls.Add(new Label
-            {
-                Text = "Enter your username and password.",
-                AutoSize = true,
-                MaximumSize = new Size(330, 0),
-                ForeColor = Color.FromArgb(85, 105, 130),
-                Margin = new Padding(0, 0, 0, 20)
-            });
- 
-            // Username field.
-            fields.Controls.Add(CreateFieldLabel("Username"));
- 
-            ConfigureInputBorder(usernameBorder);
-            usernameBorder.TabIndex = 0;
- 
-            txtUsername.BorderStyle = BorderStyle.None;
-            txtUsername.Dock = DockStyle.Fill;
+            const int fieldWidth = 400;
+            Label welcome = Ui.Label("WELCOME TO CHANNELGURU", 9, true);
+            welcome.ForeColor = Ui.Blue;
+            welcome.Margin = new Padding(0, 0, 0, 10);
+            fields.Controls.Add(welcome);
+            Label heading = Ui.Label("Welcome back", 28, true);
+            heading.Font = Ui.DisplayFont(28);
+            heading.ForeColor = Ui.Navy;
+            heading.Margin = new Padding(0, 0, 0, 5);
+            fields.Controls.Add(heading);
+            Label subtitle = Ui.Label("Sign in to access your scheduling workspace.", 10, false);
+            subtitle.ForeColor = Ui.Muted;
+            subtitle.Margin = new Padding(0, 0, 0, 30);
+            fields.Controls.Add(subtitle);
+
+            fields.Controls.Add(createFieldLabel("Username"));
             txtUsername.MaxLength = 50;
-            txtUsername.TabIndex = 0;
+            txtUsername.PlaceholderText = "Enter username";
             txtUsername.AccessibleName = "Username";
- 
-            usernameBorder.Controls.Add(txtUsername);
+            usernameBorder = new authInputStyle(txtUsername, "user")
+            {
+                Width = fieldWidth, TabIndex = 0
+            };
             fields.Controls.Add(usernameBorder);
- 
-            // Password field and eye button.
-            fields.Controls.Add(CreateFieldLabel("Password"));
- 
-            ConfigureInputBorder(passwordBorder);
-            passwordBorder.TabIndex = 1;
- 
-            txtPassword.BorderStyle = BorderStyle.None;
-            txtPassword.Dock = DockStyle.Fill;
+
+            fields.Controls.Add(createFieldLabel("Password"));
+            txtPassword.PlaceholderText = "Enter password";
             txtPassword.UseSystemPasswordChar = true;
-            txtPassword.TabIndex = 0;
             txtPassword.AccessibleName = "Password";
- 
-            btnShowPassword.Text = "";
-            btnShowPassword.Dock = DockStyle.Right;
-            btnShowPassword.Width = 36;
             btnShowPassword.FlatStyle = FlatStyle.Flat;
             btnShowPassword.FlatAppearance.BorderSize = 0;
             btnShowPassword.BackColor = Color.White;
+            btnShowPassword.UseVisualStyleBackColor = false;
             btnShowPassword.Cursor = Cursors.Hand;
-            btnShowPassword.TabIndex = 1;
             btnShowPassword.TabStop = true;
             btnShowPassword.AccessibleName = "Show password";
- 
             btnShowPassword.Image = Ui.SmallIcon("eye", "muted", 20);
-            btnShowPassword.ImageAlign = ContentAlignment.MiddleCenter;
             btnShowPassword.Click += TogglePasswordVisibility;
- 
-            passwordBorder.Controls.Add(txtPassword);
-            passwordBorder.Controls.Add(btnShowPassword);
- 
+            passwordBorder = new authInputStyle(txtPassword, "lock", btnShowPassword)
+            {
+                Width = fieldWidth, TabIndex = 1, Margin = Padding.Empty
+            };
             fields.Controls.Add(passwordBorder);
- 
-            // Error message.
-            lblError.Width = 330;
-            lblError.Height = 36;
-            lblError.ForeColor = Color.FromArgb(155, 40, 40);
+
+            lblError.Size = new Size(fieldWidth, 40);
+            lblError.ForeColor = Ui.Red;
+            lblError.Font = Ui.SharedFont("Segoe UI", 9);
             lblError.Margin = new Padding(0, 0, 0, 4);
             lblError.TextAlign = ContentAlignment.MiddleLeft;
- 
+            lblError.AccessibleName = "Sign-in feedback";
             fields.Controls.Add(lblError);
- 
-            // Sign-in button.
+
             btnLogin.Text = "Sign in";
-            btnLogin.Size = new Size(330, 44);
+            btnLogin.Size = new Size(fieldWidth, 48);
+            btnLogin.Font = Ui.SharedFont("Segoe UI", 11, FontStyle.Bold);
             btnLogin.BackColor = Ui.Blue;
             btnLogin.FlatAppearance.MouseOverBackColor = Ui.HoverBlue;
+            btnLogin.FlatAppearance.MouseDownBackColor = ColorTranslator.FromHtml("#1E40AF");
             btnLogin.ForeColor = Color.White;
             btnLogin.FlatStyle = FlatStyle.Flat;
             btnLogin.FlatAppearance.BorderSize = 0;
+            btnLogin.UseVisualStyleBackColor = false;
             btnLogin.Cursor = Cursors.Hand;
             btnLogin.TabIndex = 2;
             btnLogin.Margin = Padding.Empty;
- 
+            btnLogin.Image = Ui.SmallIcon("arrow-right", "white", 18);
+            btnLogin.TextImageRelation = TextImageRelation.TextBeforeImage;
             btnLogin.Click += btnLogin_Click;
             fields.Controls.Add(btnLogin);
- 
+
+            Panel security = new Panel { Size = new Size(fieldWidth, 44), Margin = Padding.Empty };
+            PictureBox shield = new PictureBox
+            {
+                Image = Ui.SmallIcon("shield-check", "muted", 15), Size = new Size(17, 17),
+                Location = new Point(111, 16), SizeMode = PictureBoxSizeMode.CenterImage, TabStop = false
+            };
+            Label secure = Ui.Label("Secure, role-based access", 9, false);
+            secure.ForeColor = Ui.Muted;
+            secure.Location = new Point(133, 15);
+            security.Controls.AddRange(new Control[] { shield, secure });
+            fields.Controls.Add(security);
+
             txtUsername.TextChanged += ClearLoginError;
             txtPassword.TextChanged += ClearLoginError;
- 
             right.Controls.Add(fields, 0, 0);
- 
             layout.Controls.Add(branding, 0, 0);
             layout.Controls.Add(right, 1, 0);
- 
             Controls.Add(layout);
- 
             AcceptButton = btnLogin;
- 
+
             lockoutTimer.Tick += LockoutTimer_Tick;
         }
- 
-        private static Label CreateFieldLabel(string text)
+
+        private static Label createFieldLabel(string text)
         {
-            return new Label
-            {
-                Text = text,
-                AutoSize = true,
-                ForeColor = Color.FromArgb(70, 90, 115),
-                Margin = new Padding(0, 0, 0, 5)
-            };
+            Label label = Ui.Label(text, 10, true);
+            label.Margin = new Padding(0, 0, 0, 6);
+            return label;
         }
- 
-        private void ConfigureInputBorder(Panel border)
+
+        private static Panel createHighlights()
         {
-            border.Size = new Size(330, 42);
-            border.Padding = new Padding(9, 8, 9, 6);
-            border.BackColor = Color.White;
-            border.Margin = new Padding(0, 0, 0, 14);
- 
-            border.Paint += (sender, e) =>
+            Panel card = new Panel
             {
-                Color colour = normalBorder;
-                if (border.Tag is true)
-                {
-                    colour = errorBorder;
-                }
- 
-                using var pen = new Pen(colour);
- 
-                e.Graphics.DrawRectangle(
-                    pen,
-                    0,
-                    0,
-                    border.Width - 1,
-                    border.Height - 1);
+                Size = new Size(316, 246), BackColor = ColorTranslator.FromHtml("#1D304D"),
+                Margin = Padding.Empty, TabStop = false
             };
+            Ui.RoundCorners(card, 12);
+            card.Paint += delegate(object? sender, PaintEventArgs args)
+            {
+                args.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using Pen pen = new Pen(ColorTranslator.FromHtml("#405572"));
+                using var outline = Ui.RoundedPath(new Rectangle(0, 0, card.Width - 1, card.Height - 1), 12);
+                args.Graphics.DrawPath(pen, outline);
+                args.Graphics.DrawLine(pen, 16, 110, card.Width - 16, 110);
+                args.Graphics.DrawLine(pen, 16, 172, card.Width - 16, 172);
+            };
+            Label title = Ui.Label("Why ChannelGuru?", 13, true);
+            title.ForeColor = Color.White;
+            title.Location = new Point(16, 13);
+            card.Controls.Add(title);
+            addHighlight(card, 48, "calendar", "Plan schedules", "Build and manage TV schedules with ease.");
+            addHighlight(card, 118, "layers", "Manage catalogue", "Keep programmes, series and genres organised.");
+            addHighlight(card, 180, "shield-check", "Secure access", "Role-based access for your team and workspace.");
+            return card;
         }
- 
+
+        private static void addHighlight(Panel card, int top, string iconName, string title, string description)
+        {
+            PictureBox icon = new PictureBox
+            {
+                Location = new Point(16, top + 7), Size = new Size(32, 32),
+                Image = Ui.SmallIcon(iconName, "white", 29), SizeMode = PictureBoxSizeMode.CenterImage,
+                TabStop = false
+            };
+            Label heading = Ui.Label(title, 10, true);
+            heading.Location = new Point(62, top);
+            heading.ForeColor = Color.White;
+            Label text = Ui.Label(description, 9, false);
+            text.MaximumSize = new Size(238, 0);
+            text.Location = new Point(62, top + 22);
+            text.ForeColor = ColorTranslator.FromHtml("#D5E0F0");
+            card.Controls.AddRange(new Control[] { icon, heading, text });
+        }
+
         private void TogglePasswordVisibility(
             object? sender, EventArgs e)
         {
@@ -301,30 +309,30 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 btnShowPassword.Image = Ui.SmallIcon("eye", "muted", 20);
             }
         }
- 
+
         private void ClearLoginError(object? sender, EventArgs e)
         {
             lblError.Text = "";
- 
+
             usernameBorder.Tag = false;
             passwordBorder.Tag = false;
- 
+
             usernameBorder.Invalidate();
             passwordBorder.Invalidate();
         }
- 
+
         private void ShowLoginError(
             string message, bool invalidCredentials)
         {
             lblError.Text = message;
- 
+
             usernameBorder.Tag = invalidCredentials;
             passwordBorder.Tag = invalidCredentials;
- 
+
             usernameBorder.Invalidate();
             passwordBorder.Invalidate();
         }
- 
+
         private async void btnLogin_Click(
             object? sender, EventArgs e)
         {
@@ -332,21 +340,28 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 return;
             }
- 
+
             ClearLoginError(null, EventArgs.Empty);
- 
+
             if (string.IsNullOrWhiteSpace(txtUsername.Text) ||
                 string.IsNullOrWhiteSpace(txtPassword.Text))
             {
                 ShowLoginError(
                     "Enter your username and password.", false);
- 
+                if (string.IsNullOrWhiteSpace(txtUsername.Text) && usernameBorder is authInputStyle usernameShell)
+                {
+                    usernameShell.shakeInvalid();
+                }
+                if (string.IsNullOrWhiteSpace(txtPassword.Text) && passwordBorder is authInputStyle passwordShell)
+                {
+                    passwordShell.shakeInvalid();
+                }
                 return;
             }
- 
+
             string username = txtUsername.Text;
             string password = txtPassword.Text;
- 
+
             // Stop here if this username is still timed out
             TimeSpan wait = authentication.GetLockoutRemaining(username);
             if (wait > TimeSpan.Zero)
@@ -356,22 +371,33 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 StartLockoutCountdown();
                 return;
             }
- 
+
             signingIn = true;
             btnLogin.Enabled = false;
             txtUsername.Enabled = false;
             txtPassword.Enabled = false;
             btnShowPassword.Enabled = false;
             btnLogin.Text = "Signing in…";
- 
+
             try
             {
+                // A password still in plain text only works once the startup upgrade has hashed it.
+                // An upgrade failure is not fatal: users already hashed can still sign in.
+                try
+                {
+                    await passwordUpgrade;
+                }
+                catch (Exception error)
+                {
+                    System.Diagnostics.Debug.WriteLine("Password upgrade skipped: " + error.GetType().Name);
+                }
+
                 bool success = await Task.Run(
                     () => authentication.Login(username, password));
- 
+
                 // Clear it now, so the password does not sit in the hidden form while the dashboard is open
                 ResetPasswordField();
- 
+
                 if (!success)
                 {
                     TimeSpan lockout = authentication.GetLockoutRemaining(username);
@@ -385,10 +411,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                         ShowLoginError(
                             "Incorrect username or password. Attempts left: " + attemptsLeft + ".", true);
                     }
- 
+
                     return;
                 }
- 
+
                 // Authentication succeeded before the dashboard can be constructed.
                 // The dashboard is modal: this login form cannot accept another sign-in.
                 using var dashboard = new DashboardForm(authentication, options);
@@ -407,7 +433,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             catch (SqlException)
             {
                 authentication.Logout();
- 
+
                 ShowLoginError(
                     "Cannot access the database. Please try again.",
                     false);
@@ -415,7 +441,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             catch (InvalidOperationException)
             {
                 authentication.Logout();
- 
+
                 ShowLoginError(
                     "Sign-in is unavailable. Check the configuration.",
                     false);
@@ -429,29 +455,35 @@ namespace TvProgrammeSchedule.WinForms.Forms
             finally
             {
                 signingIn = false;
- 
+
                 btnLogin.Enabled = true;
                 txtUsername.Enabled = true;
                 txtPassword.Enabled = true;
                 btnShowPassword.Enabled = true;
                 btnLogin.Text = "Sign in";
- 
+
                 // Clear the password before restoring an error message.
                 // TextChanged clears errors whenever the user types.
                 string errorMessage = lblError.Text;
                 bool invalidCredentials = usernameBorder.Tag is true;
- 
+
                 // Only still filled when Login threw before the reset above (inputs are disabled meanwhile)
                 if (txtPassword.TextLength > 0) ResetPasswordField();
- 
+
                 if (!string.IsNullOrEmpty(errorMessage))
                 {
                     ShowLoginError(
                         errorMessage, invalidCredentials);
                 }
- 
+
                 txtPassword.Focus();
- 
+                // Start after the fields are enabled and error text is restored.
+                if (invalidCredentials && !string.IsNullOrEmpty(errorMessage))
+                {
+                    if (usernameBorder is authInputStyle usernameShell) usernameShell.shakeInvalid();
+                    if (passwordBorder is authInputStyle passwordShell) passwordShell.shakeInvalid();
+                }
+
                 // Keep the button disabled and count down while this username is timed out
                 if (authentication.GetLockoutRemaining(username) > TimeSpan.Zero)
                 {
@@ -459,36 +491,36 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
             }
         }
- 
+
         private static string LockoutMessage(TimeSpan wait)
         {
             int seconds = (int)Math.Ceiling(wait.TotalSeconds);
             return "Too many failed attempts. Try again in " + seconds + " seconds.";
         }
- 
+
         private void StartLockoutCountdown()
         {
             btnLogin.Enabled = false;
             lockoutTimer.Start();
         }
- 
+
         private void LockoutTimer_Tick(object? sender, EventArgs e)
         {
             TimeSpan wait = authentication.GetLockoutRemaining(txtUsername.Text);
- 
+
             if (wait > TimeSpan.Zero)
             {
                 btnLogin.Enabled = false;
                 ShowLoginError(LockoutMessage(wait), true);
                 return;
             }
- 
+
             // Time is up, or a different username was typed
             lockoutTimer.Stop();
             btnLogin.Enabled = true;
             ClearLoginError(null, EventArgs.Empty);
         }
- 
+
         private void ResetPasswordField()
         {
             txtPassword.Clear();
@@ -497,21 +529,21 @@ namespace TvProgrammeSchedule.WinForms.Forms
             btnShowPassword.AccessibleName = "Show password";
             btnShowPassword.Image = Ui.SmallIcon("eye", "muted", 20);
         }
- 
+
         protected override void OnFormClosing(
             FormClosingEventArgs e)
         {
             base.OnFormClosing(e);
- 
+
             if (signingIn)
             {
                 e.Cancel = true;
                 return;
             }
- 
+
             lockoutTimer.Stop();
         }
- 
+
         private void LoginForm_Load(object sender, EventArgs e)
         {
             ActiveControl = txtUsername;

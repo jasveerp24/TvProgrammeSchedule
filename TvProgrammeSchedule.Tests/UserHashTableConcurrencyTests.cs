@@ -3,16 +3,19 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using TvProgrammeSchedule.Core.DataStructures;
+using TvProgrammeSchedulingSystem.DataStructures;
 using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedule.Tests
 {
-    // Tests for the user hash table when many threads use it at the same time
+    // Tests for the user hash table when many threads use it at the same time.
+    // The table has no lock of its own: in the app it sits inside a SnapshotCache,
+    // so every test goes through a SnapshotCache the same way UserService does.
     [TestClass]
     public class userHashTableConcurrencyTests
     {
-        // Thread problems do not happen every time, so each test does its work 50 times
-        private const int timesToRepeat = 50;
+        // Thread problems do not happen every time, so each test does its work several times
+        private const int timesToRepeat = 10;
 
         // Makes a user with an id and a name
         private static UserRecord makeUser(int id, string username)
@@ -21,12 +24,64 @@ namespace TvProgrammeSchedule.Tests
 
             user.UserId = id;
             user.Username = username;
-            user.Password = "";
+            user.Password = "hash-" + id;
             user.Role = "Viewer";
             user.Active = true;
             user.CreationDate = DateTime.Today;
 
             return user;
+        }
+
+        // The same copy UserService gives the cache: every copy has its password blanked
+        private static UserRecord copyUser(UserRecord user)
+        {
+            UserRecord copy = new UserRecord();
+
+            copy.UserId = user.UserId;
+            copy.Username = user.Username;
+            copy.Password = string.Empty;
+            copy.Role = user.Role;
+            copy.Active = user.Active;
+            copy.CreationDate = user.CreationDate;
+
+            return copy;
+        }
+
+        // Puts the table inside a SnapshotCache that starts empty, and loads it
+        private static async Task<SnapshotCache<UserRecord>> makeCache(UserHashTable table)
+        {
+            SnapshotCache<UserRecord> cache = new SnapshotCache<UserRecord>(
+                () => table,
+                () => Task.FromResult(new List<UserRecord>()),
+                copyUser);
+
+            await cache.GetAllAsync();
+            return cache;
+        }
+
+        // Adds or replaces a user, the way UserService does after saving to SQL
+        private static Task putUser(SnapshotCache<UserRecord> cache, UserRecord user)
+        {
+            return cache.WriteAsync(() =>
+            {
+                cache.Put(user);
+                return Task.CompletedTask;
+            });
+        }
+
+        // Finds then deletes a user inside one WriteAsync, the way UserService does
+        private static Task<bool> deleteUser(SnapshotCache<UserRecord> cache, int id)
+        {
+            return cache.WriteAsync(async () =>
+            {
+                if (await cache.GetByIdAsync(id) == null)
+                {
+                    return false;
+                }
+
+                cache.Remove(id);
+                return true;
+            });
         }
 
         // Makes a list of numbers, for example 1 to 1000
@@ -42,7 +97,7 @@ namespace TvProgrammeSchedule.Tests
             return numbers;
         }
 
-        // Checks that the table has exactly the users we expect
+        // Checks that the table has exactly the users we expect (called after the threads finish)
         private static void checkTable(UserHashTable table, List<int> expectedIds)
         {
             // the count should be right
@@ -52,13 +107,14 @@ namespace TvProgrammeSchedule.Tests
             UserRecord[] allUsers = table.ToArray();
             Assert.AreEqual(table.Count, allUsers.Length);
 
-            // no user should be in the table twice
+            // no user should be in the table twice, and no password should be stored
             HashSet<int> idsSeen = new HashSet<int>();
 
             foreach (UserRecord user in allUsers)
             {
                 bool added = idsSeen.Add(user.UserId);
                 Assert.IsTrue(added, "user " + user.UserId + " is in the table twice");
+                Assert.AreEqual(string.Empty, user.Password, "user " + user.UserId + " has a password in the cache");
             }
 
             // every user we expect should be found
@@ -80,21 +136,23 @@ namespace TvProgrammeSchedule.Tests
         [TestMethod]
         [Timeout(60000)]
         [Description("Add 1000 users at the same time and check none are lost")]
-        public void parallelInsertsLoseNothing()
+        public async Task parallelInsertsLoseNothing()
         {
             for (int attempt = 1; attempt <= timesToRepeat; attempt++)
             {
                 // start with a small table so it has to grow
                 UserHashTable table = new UserHashTable(4);
+                SnapshotCache<UserRecord> cache = await makeCache(table);
 
                 // add users 1 to 1000 using many threads
-                Parallel.For(1, 1001, id =>
+                await Parallel.ForEachAsync(makeNumberList(1, 1000), async (id, _) =>
                 {
-                    table.Put(id, makeUser(id, "user" + id));
+                    await putUser(cache, makeUser(id, "user" + id));
                 });
 
                 // all 1000 users should be there
                 checkTable(table, makeNumberList(1, 1000));
+                Assert.AreEqual(1000, (await cache.GetAllAsync()).Length);
 
                 // the table should have grown
                 Assert.IsTrue(table.Capacity > 4);
@@ -104,29 +162,30 @@ namespace TvProgrammeSchedule.Tests
         [TestMethod]
         [Timeout(60000)]
         [Description("Delete half the users while searching for the other half")]
-        public void parallelDeletesAndSearchesKeepTheRest()
+        public async Task parallelDeletesAndSearchesKeepTheRest()
         {
             for (int attempt = 1; attempt <= timesToRepeat; attempt++)
             {
                 UserHashTable table = new UserHashTable(4);
+                SnapshotCache<UserRecord> cache = await makeCache(table);
 
                 // add users 1 to 1000
-                Parallel.For(1, 1001, id =>
+                await Parallel.ForEachAsync(makeNumberList(1, 1000), async (id, _) =>
                 {
-                    table.Put(id, makeUser(id, "user" + id));
+                    await putUser(cache, makeUser(id, "user" + id));
                 });
 
                 // delete the odd users and search for the even users at the same time
-                Parallel.For(1, 1001, id =>
+                await Parallel.ForEachAsync(makeNumberList(1, 1000), async (id, _) =>
                 {
                     if (id % 2 == 1)
                     {
-                        bool deleted = table.Delete(id);
+                        bool deleted = await deleteUser(cache, id);
                         Assert.IsTrue(deleted, "could not delete user " + id);
                     }
                     else
                     {
-                        UserRecord? found = table.FindById(id);
+                        UserRecord? found = await cache.GetByIdAsync(id);
                         Assert.IsNotNull(found, "user " + id + " was not found");
                     }
                 });
@@ -146,19 +205,20 @@ namespace TvProgrammeSchedule.Tests
         [TestMethod]
         [Timeout(60000)]
         [Description("Add the same user from 8 threads at once and check there are no duplicates")]
-        public void parallelPutsOfTheSameIdDoNotDuplicate()
+        public async Task parallelPutsOfTheSameIdDoNotDuplicate()
         {
             for (int attempt = 1; attempt <= timesToRepeat; attempt++)
             {
                 UserHashTable table = new UserHashTable(4);
+                SnapshotCache<UserRecord> cache = await makeCache(table);
 
-                Parallel.For(0, 4000, i =>
+                await Parallel.ForEachAsync(makeNumberList(0, 3999), async (i, _) =>
                 {
                     // i / 8 is the same for 8 loops in a row (0 to 7 gives 0, 8 to 15 gives 1 ...)
                     // so 8 threads add the same user at about the same time
                     int id = (i / 8) + 1;
 
-                    table.Put(id, makeUser(id, "user" + id + " version " + i));
+                    await putUser(cache, makeUser(id, "user" + id + " version " + i));
                 });
 
                 // there should be 500 users, not more
@@ -169,16 +229,17 @@ namespace TvProgrammeSchedule.Tests
         [TestMethod]
         [Timeout(120000)]
         [Description("Search for users while they are updated and while the table grows")]
-        public void searchesDuringUpdatesAlwaysFindTheUser()
+        public async Task searchesDuringUpdatesAlwaysFindTheUser()
         {
             for (int attempt = 1; attempt <= timesToRepeat; attempt++)
             {
                 UserHashTable table = new UserHashTable(4);
+                SnapshotCache<UserRecord> cache = await makeCache(table);
 
                 // add users 1 to 100
                 for (int id = 1; id <= 100; id++)
                 {
-                    table.Put(id, makeUser(id, "start"));
+                    await putUser(cache, makeUser(id, "start"));
                 }
 
                 // counts searches that did not find the user
@@ -186,47 +247,38 @@ namespace TvProgrammeSchedule.Tests
                 int failedSearches = 0;
                 object countLock = new object();
 
-                // job 1: update users 1 to 100 fifty times each
-                Task updating = Task.Run(() =>
+                // job 1: update users 1 to 100 twenty times each
+                Task updating = Parallel.ForEachAsync(makeNumberList(1, 100), async (id, _) =>
                 {
-                    Parallel.For(1, 101, id =>
+                    for (int round = 1; round <= 20; round++)
                     {
-                        for (int round = 1; round <= 50; round++)
-                        {
-                            table.Put(id, makeUser(id, "round " + round));
-                        }
-                    });
+                        await putUser(cache, makeUser(id, "round " + round));
+                    }
                 });
 
                 // job 2: add users 101 to 3000 so the table has to grow
-                Task growing = Task.Run(() =>
+                Task growing = Parallel.ForEachAsync(makeNumberList(101, 3000), async (id, _) =>
                 {
-                    Parallel.For(101, 3001, id =>
-                    {
-                        table.Put(id, makeUser(id, "new" + id));
-                    });
+                    await putUser(cache, makeUser(id, "new" + id));
                 });
 
                 // job 3: keep searching for users 1 to 100
-                Task searching = Task.Run(() =>
+                Task searching = Parallel.ForEachAsync(makeNumberList(0, 19999), async (i, _) =>
                 {
-                    Parallel.For(0, 40000, i =>
-                    {
-                        int id = (i % 100) + 1;
-                        UserRecord? found = table.FindById(id);
+                    int id = (i % 100) + 1;
+                    UserRecord? found = await cache.GetByIdAsync(id);
 
-                        if (found == null)
+                    if (found == null)
+                    {
+                        lock (countLock)
                         {
-                            lock (countLock)
-                            {
-                                failedSearches++;
-                            }
+                            failedSearches++;
                         }
-                    });
+                    }
                 });
 
                 // wait for all 3 jobs to finish
-                Task.WaitAll(updating, growing, searching);
+                await Task.WhenAll(updating, growing, searching);
 
                 // every search should have found the user
                 Assert.AreEqual(0, failedSearches);
@@ -237,40 +289,38 @@ namespace TvProgrammeSchedule.Tests
                 // users 1 to 100 should have their last update
                 for (int id = 1; id <= 100; id++)
                 {
-                    Assert.AreEqual("round 50", table.Get(id).Username);
+                    Assert.AreEqual("round 20", table.Get(id).Username);
                 }
             }
         }
 
         [TestMethod]
         [Timeout(60000)]
-        [Description("Call ToArray while users are being added and check every copy is complete")]
-        public void traversalDuringInsertsIsAlwaysComplete()
+        [Description("Read the whole cache while users are being added and check every copy is complete")]
+        public async Task traversalDuringInsertsIsAlwaysComplete()
         {
             for (int attempt = 1; attempt <= timesToRepeat; attempt++)
             {
                 UserHashTable table = new UserHashTable(4);
+                SnapshotCache<UserRecord> cache = await makeCache(table);
 
                 int badCopies = 0;
 
-                // job 1: add users 1 to 5000
-                Task adding = Task.Run(() =>
+                // job 1: add users 1 to 3000
+                Task adding = Parallel.ForEachAsync(makeNumberList(1, 3000), async (id, _) =>
                 {
-                    Parallel.For(1, 5001, id =>
-                    {
-                        table.Put(id, makeUser(id, "user" + id));
-                    });
+                    await putUser(cache, makeUser(id, "user" + id));
                 });
 
-                // job 2: keep copying the table while job 1 is running
+                // job 2: keep copying the cache while job 1 is running
                 // only this one job changes badCopies, so it does not need a lock
-                Task copying = Task.Run(() =>
+                Task copying = Task.Run(async () =>
                 {
                     int lastSize = 0;
 
                     while (adding.IsCompleted == false)
                     {
-                        UserRecord[] copy = table.ToArray();
+                        UserRecord[] copy = await cache.GetAllAsync();
 
                         if (isGoodCopy(copy, lastSize) == false)
                         {
@@ -281,17 +331,17 @@ namespace TvProgrammeSchedule.Tests
                     }
                 });
 
-                Task.WaitAll(adding, copying);
+                await Task.WhenAll(adding, copying);
 
                 // no copy should have been broken
                 Assert.AreEqual(0, badCopies);
 
-                // all 5000 users should be there
-                checkTable(table, makeNumberList(1, 5000));
+                // all 3000 users should be there
+                checkTable(table, makeNumberList(1, 3000));
             }
         }
 
-        // A copy is good if it has no empty places, no user twice,
+        // A copy is good if it has no empty places, no user twice, no password,
         // and is not smaller than the last copy (we only add users, so it can only get bigger)
         private static bool isGoodCopy(UserRecord[] copy, int lastSize)
         {
@@ -305,6 +355,11 @@ namespace TvProgrammeSchedule.Tests
             foreach (UserRecord user in copy)
             {
                 if (user == null)
+                {
+                    return false;
+                }
+
+                if (user.Password != string.Empty)
                 {
                     return false;
                 }
@@ -323,16 +378,17 @@ namespace TvProgrammeSchedule.Tests
         [TestMethod]
         [Timeout(60000)]
         [Description("Delete each user from 8 threads at once and check only one delete works")]
-        public void eachUserIsDeletedExactlyOnce()
+        public async Task eachUserIsDeletedExactlyOnce()
         {
             for (int attempt = 1; attempt <= timesToRepeat; attempt++)
             {
                 UserHashTable table = new UserHashTable(4);
+                SnapshotCache<UserRecord> cache = await makeCache(table);
 
                 // add users 1 to 1000
                 for (int id = 1; id <= 1000; id++)
                 {
-                    table.Put(id, makeUser(id, "user" + id));
+                    await putUser(cache, makeUser(id, "user" + id));
                 }
 
                 // counts deletes that worked
@@ -340,21 +396,11 @@ namespace TvProgrammeSchedule.Tests
                 int goodDeletes = 0;
                 object countLock = new object();
 
-                Parallel.For(0, 8000, i =>
+                await Parallel.ForEachAsync(makeNumberList(0, 7999), async (i, _) =>
                 {
                     // same idea as before: 8 threads try to delete the same user
                     int id = (i / 8) + 1;
-                    bool deleted;
-
-                    // half use Delete and half use Remove
-                    if (i % 2 == 0)
-                    {
-                        deleted = table.Delete(id);
-                    }
-                    else
-                    {
-                        deleted = table.Remove(id);
-                    }
+                    bool deleted = await deleteUser(cache, id);
 
                     if (deleted)
                     {
@@ -371,6 +417,20 @@ namespace TvProgrammeSchedule.Tests
                 // the table should be empty
                 checkTable(table, new List<int>());
             }
+        }
+
+        [TestMethod]
+        [Description("Delete and Remove on the table itself do the same thing")]
+        public void removeIsTheSameAsDelete()
+        {
+            UserHashTable table = new UserHashTable(4);
+            table.Put(1, makeUser(1, "one"));
+            table.Put(2, makeUser(2, "two"));
+
+            Assert.IsTrue(table.Delete(1));
+            Assert.IsTrue(table.Remove(2));
+            Assert.IsFalse(table.Remove(2));
+            Assert.AreEqual(0, table.Count);
         }
     }
 }

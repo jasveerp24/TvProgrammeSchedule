@@ -13,21 +13,19 @@ namespace TvProgrammeSchedulingSystem.DataStructures
 
         public GenreHashTable(int capacity = 8)
         {
-            table = new IntHashTable<Genre>(capacity);
+            table = new IntHashTable<Genre>(capacity, Copy);
         }
 
         public void Insert(Genre genre)
         {
             Validate(genre);
 
-            table.Insert(genre.GenreId, Copy(genre));
+            table.Insert(genre.GenreId, genre);
         }
 
         public Genre? FindById(int genreId)
         {
-            Genre? genre = table.FindById(genreId);
-
-            return genre == null ? null : Copy(genre);
+            return table.FindById(genreId);
         }
 
         // Used by SnapshotCache: replace if the ID exists, otherwise add
@@ -43,8 +41,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
         {
             Validate(changes);
 
-            return table.Update(
-                changes.GenreId, Copy(changes));
+            return table.Update(changes.GenreId, changes);
         }
 
         public bool Delete(int genreId)
@@ -54,14 +51,12 @@ namespace TvProgrammeSchedulingSystem.DataStructures
 
         public Genre[] ToArray()
         {
-            Genre[] records = table.ToArray();
+            return table.ToArray();
+        }
 
-            for (int i = 0; i < records.Length; i++)
-            {
-                records[i] = Copy(records[i]);
-            }
-
-            return records;
+        public void ValidateInvariants()
+        {
+            table.ValidateInvariants();
         }
 
         private static void Validate(Genre genre)

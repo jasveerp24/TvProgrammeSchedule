@@ -19,7 +19,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly string displayName;
         private readonly Panel pageHost = new Panel();
         private readonly List<Button> menuButtons = new List<Button>();
-        private readonly ToolStripStatusLabel statusText = new ToolStripStatusLabel("Ready");
+        private readonly Dictionary<Button, uiMotion> navigationMotion = new();
+        private string activeNavigationPage = string.Empty;
+        private readonly ToolStripStatusLabel statusText = new ToolStripStatusLabel("Workspace ready");
         private readonly ToolStripStatusLabel clockText = new ToolStripStatusLabel();
         private readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 1000 };
         private readonly ToolTip hints = new ToolTip();
@@ -94,23 +96,18 @@ namespace TvProgrammeSchedule.WinForms.Forms
             logo.Click += delegate { ShowPage("welcome"); };
             brand.Click += delegate { ShowPage("welcome"); };
             tagline.Click += delegate { ShowPage("welcome"); };
-            EventHandler showBrandHover = delegate { brandPanel.BackColor = Color.FromArgb(24, 48, 81); };
-            EventHandler leaveBrandHover = delegate
-            {
-                if (!brandPanel.ClientRectangle.Contains(brandPanel.PointToClient(Cursor.Position)))
-                    brandPanel.BackColor = Ui.Navy;
-            };
-            brandPanel.MouseEnter += showBrandHover;
-            brandPanel.MouseLeave += leaveBrandHover;
-            foreach (Control child in brandPanel.Controls)
-            {
-                child.MouseEnter += showBrandHover;
-                child.MouseLeave += leaveBrandHover;
-            }
+            Ui.animateCardHover(brandPanel, Ui.Navy, Color.FromArgb(34, 67, 107));
             sidebarRows.Controls.Add(brandPanel, 0, 0);
 
-            Panel navArea = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(11, 4, 11, 0) };
-            sidebarRows.Controls.Add(navArea, 0, 1);
+            // The scrolling panel is wider than its host by one scrollbar, so the bar is clipped off-screen; mouse wheel still scrolls.
+            Panel navHost = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, BackColor = Ui.Navy };
+            sidebarRows.Controls.Add(navHost, 0, 1);
+            Panel navArea = new Panel { Location = Point.Empty, AutoScroll = true, Padding = new Padding(11, 4, 11, 0) };
+            navHost.Controls.Add(navArea);
+            navHost.Resize += delegate
+            {
+                navArea.Size = new Size(navHost.ClientSize.Width + SystemInformation.VerticalScrollBarWidth, navHost.ClientSize.Height);
+            };
             int y = 4;
             Label mainLabel = Ui.Label("MAIN MENU", 8, true);
             mainLabel.ForeColor = Color.FromArgb(145, 166, 194);
@@ -151,7 +148,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
             if (Permissions.CanManageUsers(session))
             {
-                AddNav(navArea, "Catalogue Manager", "clapperboard", "catalogue", ref y);
+                AddNav(navArea, "Catalogue Manager", "layers", "catalogue", ref y);
             }
             AddNav(navArea, "About / Credits", "info", "credits", ref y);
 
@@ -172,6 +169,18 @@ namespace TvProgrammeSchedule.WinForms.Forms
             roleText.ForeColor = Color.FromArgb(163, 185, 215);
             roleText.Location = new Point(69, 44);
             footer.Controls.Add(roleText);
+            Panel profileShortcut = new interactiveCard { BackColor = Ui.Navy, Location = new Point(15, 10), Size = new Size(211, 61) };
+            footer.Controls.Add(profileShortcut);
+            foreach (Control child in new Control[] { avatar, name, roleText })
+            {
+                Point location = child.Location;
+                profileShortcut.Controls.Add(child);
+                child.Location = new Point(location.X - profileShortcut.Left, location.Y - profileShortcut.Top);
+            }
+            profileShortcut.BringToFront();
+            Ui.RoundCorners(profileShortcut, 8);
+            Ui.makeInteractiveCard(profileShortcut, Ui.Navy, Color.FromArgb(36, 77, 126), delegate { ShowPage("profile"); });
+            hints.SetToolTip(profileShortcut, "Open My Profile");
             Button logout = Ui.IconButton("Log Out", "log-out", true, "white");
             logout.BackColor = Ui.Red;
             logout.FlatAppearance.MouseOverBackColor = Color.FromArgb(185, 28, 28);
@@ -182,91 +191,79 @@ namespace TvProgrammeSchedule.WinForms.Forms
             logout.Click += delegate { Logout(); };
             footer.Controls.Add(logout);
 
-            TableLayoutPanel workspace = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Ui.Background,
-                ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
-            workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            workspace.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
-            workspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            shell.Controls.Add(workspace, 1, 0);
-
-            Panel header = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Background };
-            workspace.Controls.Add(header, 0, 0);
-            Panel account = new Panel { Dock = DockStyle.Right, Width = 228, Height = 60,
-                BackColor = Ui.Background, Cursor = Cursors.Hand };
-            PictureBox topAvatar = new PictureBox { Image = Ui.SmallIcon("user", "blue", 22), BackColor = Ui.PaleBlue,
-                SizeMode = PictureBoxSizeMode.CenterImage, Location = new Point(7, 12), Size = new Size(38, 38) };
-            Ui.RoundCorners(topAvatar, 19);
-            account.Controls.Add(topAvatar);
-            Label userName = Ui.Label(displayName, 9, true);
-            userName.AutoSize = false;
-            userName.Location = new Point(54, 9);
-            userName.Size = new Size(168, 23);
-            userName.TextAlign = ContentAlignment.MiddleLeft;
-            account.Controls.Add(userName);
-            Label role = Ui.Label(FormatRole(session.CurrentUser!.Role), 9, false);
-            role.ForeColor = Ui.Muted;
-            role.AutoSize = false;
-            role.Location = new Point(54, 33);
-            role.Size = new Size(168, 21);
-            account.Controls.Add(role);
-            // Account area behaves as a shortcut to the user's Profile page.
-            account.Click += delegate { ShowPage("profile"); };
-            topAvatar.Click += delegate { ShowPage("profile"); };
-            userName.Click += delegate { ShowPage("profile"); };
-            role.Click += delegate { ShowPage("profile"); };
-            topAvatar.Cursor = userName.Cursor = role.Cursor = Cursors.Hand;
-            EventHandler highlightAccount = delegate { account.BackColor = Ui.RowHover; };
-            EventHandler resetAccount = delegate { account.BackColor = Ui.Background; };
-            account.MouseEnter += highlightAccount;
-            account.MouseLeave += resetAccount;
-            // Other controls cover portions of the panel: highlight those too.
-            topAvatar.MouseEnter += highlightAccount;
-            userName.MouseEnter += highlightAccount;
-            role.MouseEnter += highlightAccount;
-            header.Controls.Add(account);
-
             pageHost.Dock = DockStyle.Fill;
             pageHost.BackColor = Ui.Background;
-            workspace.Controls.Add(pageHost, 0, 1);
+            pageHost.Margin = Padding.Empty;
+            pageHost.Padding = new Padding(0, 12, 0, 0);
+            shell.Controls.Add(pageHost, 1, 0);
 
             StatusStrip status = new StatusStrip { Dock = DockStyle.Fill, SizingGrip = false, BackColor = Color.White };
+            status.Padding = new Padding(12, 0, 12, 0);
+            status.Font = Ui.SharedFont("Segoe UI", 9);
+            statusText.ForeColor = Ui.Muted;
+            statusText.Image = Ui.SmallIcon("info", "muted", 15);
+            statusText.ToolTipText = "Signed-in workspace. This indicator does not monitor the database connection.";
+            status.ShowItemToolTips = true;
             status.Items.Add(statusText);
             status.Items.Add(new ToolStripStatusLabel { Spring = true });
-            status.Items.Add(new ToolStripStatusLabel("Role: " + FormatRole(session.CurrentUser!.Role)));
+            status.Items.Add(new ToolStripStatusLabel("Role: " + FormatRole(session.CurrentUser!.Role)) { ForeColor = Ui.Muted, Image = Ui.SmallIcon("shield-check", "muted", 15) });
             status.Items.Add(new ToolStripSeparator());
+            clockText.ForeColor = Ui.Muted;
             status.Items.Add(clockText);
             outer.Controls.Add(status, 0, 1);
         }
 
         private void AddNav(Panel area, string caption, string icon, string page, ref int y)
         {
-            Button button = new Button
-            {
-                Text = "  " + caption,
-                Image = Ui.SmallIcon(icon, "white", 21),
-                ImageAlign = ContentAlignment.MiddleLeft,
-                TextImageRelation = TextImageRelation.ImageBeforeText,
-                Size = new Size(205, 40),
-                Location = new Point(0, y),
-                Padding = new Padding(11, 0, 0, 0),
-                TextAlign = ContentAlignment.MiddleLeft,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 10),
-                ForeColor = Color.FromArgb(214, 226, 242),
-                BackColor = Ui.Navy,
-                Cursor = Cursors.Hand,
-                Tag = page,
-                UseVisualStyleBackColor = false
-            };
+            Button button;
+            if (page == "catalogue" || page == "credits") button = new popupNavigationButton();
+            else button = new Button();
+            button.Text = "  " + caption;
+            button.AccessibleName = caption;
+            button.Image = Ui.SmallIcon(icon, "white", 21);
+            button.ImageAlign = ContentAlignment.MiddleLeft;
+            button.TextImageRelation = TextImageRelation.ImageBeforeText;
+            button.Size = new Size(205, 40);
+            button.Location = new Point(0, y);
+            button.Padding = new Padding(11, 0, 0, 0);
+            button.TextAlign = ContentAlignment.MiddleLeft;
+            button.FlatStyle = FlatStyle.Flat;
+            button.Font = new Font("Segoe UI", 10);
+            button.ForeColor = Color.FromArgb(214, 226, 242);
+            button.BackColor = Ui.Navy;
+            button.Cursor = Cursors.Hand;
+            button.Tag = page;
+            button.UseVisualStyleBackColor = false;
             button.FlatAppearance.BorderSize = 0;
-            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(26, 60, 102);
-            Ui.RoundCorners(button, 8);
+            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(34, 75, 126);
+            uiMotion iconMotion = new uiMotion(button);
+            void moveIcon(int target)
+            {
+                if (!SystemInformation.IsMenuAnimationEnabled || SystemInformation.HighContrast) return;
+                int initial = button.Padding.Left;
+                iconMotion.start(120, fraction =>
+                {
+                    button.Padding = new Padding(initial + (int)Math.Round((target - initial) * fraction), 0, 0, 0);
+                });
+            }
+            if (button is not popupNavigationButton)
+            {
+                button.MouseEnter += delegate { moveIcon(16); };
+                button.MouseLeave += delegate { moveIcon(11); };
+            }
+            else
+            {
+                hints.SetToolTip(button, "Open " + caption + " dialog");
+            }
+            if (button is not popupNavigationButton) Ui.RoundCorners(button, 8);
             // White accent bar marks the page that is open.
             button.Paint += (sender, e) =>
             {
-                if (button.BackColor != Ui.Blue) return;
-                using (SolidBrush accent = new SolidBrush(Color.White))
-                    e.Graphics.FillRectangle(accent, 0, 9, 4, button.Height - 18);
+                if (activeNavigationPage != page) return;
+                using (SolidBrush halo = new SolidBrush(Color.FromArgb(70, 191, 219, 254)))
+                    e.Graphics.FillRectangle(halo, 1, 7, 7, button.Height - 14);
+                using (SolidBrush accent = new SolidBrush(Color.FromArgb(219, 234, 254)))
+                    e.Graphics.FillRectangle(accent, 2, 9, 3, button.Height - 18);
             };
             button.Click += delegate
             {
@@ -275,6 +272,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 ShowPage(page);
             };
             menuButtons.Add(button);
+            navigationMotion.Add(button, new uiMotion(button));
             area.Controls.Add(button);
             y += 46;
         }
@@ -290,7 +288,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 if (!Permissions.CanManageUsers(session)) return;
                 using catalogueManagerForm manager = new catalogueManagerForm(session, options);
-                manager.ShowDialog(this);
+                showSidebarPopup(manager, page);
                 if (manager.catalogueChanged)
                 {
                     // Recreate the active page so its services read the committed catalogue.
@@ -300,9 +298,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
             if (page == "credits")
             {
-                MessageBox.Show(this,
-                    "ChannelGuru - TV Programme Scheduling System\n\nCatalogue data and audience ratings provided by The Movie Database (TMDB).\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB.\n\nhttps://www.themoviedb.org",
-                    "About / Credits", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                using aboutCreditsForm credits = new aboutCreditsForm();
+                showSidebarPopup(credits, page);
                 return;
             }
 
@@ -331,18 +328,27 @@ namespace TvProgrammeSchedule.WinForms.Forms
             control.Dock = DockStyle.Fill;
             pageHost.Controls.Add(control);
             control.Show();
+            activeNavigationPage = page;
             foreach (Button button in menuButtons)
             {
+                if (button is popupNavigationButton) continue;
                 bool selected = (button.Tag as string) == page;
+                Color target = Ui.Navy;
+                Color hoverColour = Color.FromArgb(34, 75, 126);
                 if (selected)
                 {
-                    button.BackColor = Ui.Blue;
+                    target = Ui.Blue;
+                    hoverColour = Ui.Blue;
                 }
-                else
-                {
-                    button.BackColor = Ui.Navy;
-                }
+                Color initial = button.BackColor;
+                button.FlatAppearance.MouseOverBackColor = hoverColour;
                 button.ForeColor = Color.White;
+                navigationMotion[button].start(150, fraction =>
+                {
+                    button.BackColor = uiMotion.blend(initial, target, fraction);
+                    if (selected) button.FlatAppearance.MouseOverBackColor = button.BackColor;
+                    button.Invalidate();
+                });
             }
             if (page == "welcome")
             {
@@ -350,7 +356,29 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
             else
             {
-                statusText.Text = "Connected to the TV schedule database";
+                statusText.Text = "TV schedule workspace";
+            }
+        }
+
+        private void showSidebarPopup(Form dialog, string page)
+        {
+            popupNavigationButton? shortcut = null;
+            foreach (Button button in menuButtons)
+            {
+                if (button is popupNavigationButton popup && (string?)popup.Tag == page)
+                {
+                    shortcut = popup;
+                    break;
+                }
+            }
+            shortcut?.setPopupOpen(true);
+            try
+            {
+                dialog.ShowDialog(this);
+            }
+            finally
+            {
+                if (shortcut != null && !shortcut.IsDisposed) shortcut.setPopupOpen(false);
             }
         }
 
@@ -374,9 +402,24 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private void Logout()
         {
-            if (!Feedback.ConfirmLogout(this)) return;
             Close();
-            // The login form becomes visible when this dialog closes.
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            base.OnFormClosing(e);
+
+            if (e.Cancel || e.CloseReason != CloseReason.UserClosing)
+            {
+                return;
+            }
+
+            // Use the same confirmation for the window close button and Log Out.
+            if (!Feedback.ConfirmLogout(this))
+            {
+                e.Cancel = true;
+                DialogResult = DialogResult.None;
+            }
         }
     }
 }

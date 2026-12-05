@@ -44,6 +44,42 @@ public class DbErrorsTests
         Assert.IsFalse(DbErrors.IsInUse(error));
     }
 
+
+    [TestMethod]
+    public void DuplicateSqlErrorIsFoundWhenNestedInsideProviderWrappers()
+    {
+        SqlException sql = SqlExceptionFactory.Create(2627);
+        var wrapped = new DbUpdateException(
+            "Save failed.", new InvalidOperationException("EF/provider wrapper", sql));
+
+        Assert.IsTrue(DbErrors.IsDuplicate(wrapped));
+        Assert.IsFalse(DbErrors.IsInUse(wrapped));
+    }
+
+    [TestMethod]
+    public void ForeignKeySqlErrorIsFoundWhenNestedInsideProviderWrappers()
+    {
+        SqlException sql = SqlExceptionFactory.Create(547);
+        var wrapped = new DbUpdateException(
+            "Save failed.", new InvalidOperationException("EF/provider wrapper", sql));
+
+        Assert.IsFalse(DbErrors.IsDuplicate(wrapped));
+        Assert.IsTrue(DbErrors.IsInUse(wrapped));
+    }
+
+    [TestMethod]
+    public void DatabaseExceptionDetectionWalksNestedAndAggregateExceptions()
+    {
+        var providerFailure = new DbUpdateException(
+            "Raw provider message", new InvalidOperationException("provider wrapper"));
+        var error = new AggregateException(
+            "Multiple operations failed.", new InvalidOperationException("outer", providerFailure));
+
+        Assert.IsTrue(DbErrors.ContainsDatabaseException(error));
+        Assert.IsFalse(DbErrors.ContainsDatabaseException(
+            new InvalidOperationException("ordinary application error")));
+    }
+
     // SqlException has no public constructor. Keep the internal API dependency
     // in this test helper, as required by section 5 of the DbErrors task guide.
     private static class SqlExceptionFactory

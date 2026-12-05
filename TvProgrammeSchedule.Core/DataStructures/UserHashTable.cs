@@ -5,6 +5,9 @@ using TvProgrammeSchedulingSystem.DataStructures;
 
 namespace TvProgrammeSchedule.Core.DataStructures
 {
+    // Stores users by ID, chaining collisions in each bucket.
+    // It has no lock of its own: in the app it sits inside a SnapshotCache,
+    // whose gate and WriteLock already stop two threads using it at the same time.
     public class UserHashTable : IIdTable<UserRecord>
     {
         private class HashNode
@@ -25,8 +28,6 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
         private const int InitialCapacity = 16;
 
-        private readonly WriteLock writeLock = new WriteLock();
-
         public UserHashTable(int capacity = InitialCapacity)
         {
             if (capacity <= 0)
@@ -38,9 +39,9 @@ namespace TvProgrammeSchedule.Core.DataStructures
             size = 0;
         }
 
-        public int Count => writeLock.Read(() => size);
+        public int Count => size;
 
-        public int Capacity => writeLock.Read(() => buckets.Length);
+        public int Capacity => buckets.Length;
 
         private static void ValidateKey(int key)
         {
@@ -91,7 +92,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
             ValidateKey(key);
 
-            writeLock.Write(() => UpdateOrInsert(key, value));
+            UpdateOrInsert(key, value);
         }
 
         private void UpdateOrInsert(int key, UserRecord value)
@@ -133,7 +134,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
         {
             ValidateKey(key);
 
-            return writeLock.Read(() => RetrieveRecord(key));
+            return RetrieveRecord(key);
         }
 
         private UserRecord RetrieveRecord(int key)
@@ -152,14 +153,14 @@ namespace TvProgrammeSchedule.Core.DataStructures
         {
             ValidateKey(key);
 
-            return writeLock.Read(() => FindNode(key)?.Value);
+            return FindNode(key)?.Value;
         }
 
         public bool Delete(int key)
         {
             ValidateKey(key);
 
-            return writeLock.Write(() => RemoveNode(key));
+            return RemoveNode(key);
         }
 
         private bool RemoveNode(int key)
@@ -213,7 +214,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
         public UserRecord[] ToArray()
         {
-            return writeLock.Read(CopyAllUsers);
+            return CopyAllUsers();
         }
 
         private UserRecord[] CopyAllUsers()
