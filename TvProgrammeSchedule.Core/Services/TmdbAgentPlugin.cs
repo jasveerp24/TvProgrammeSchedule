@@ -1,18 +1,28 @@
 ﻿using System.ComponentModel;
 using Microsoft.SemanticKernel;
+using TvProgrammeSchedule.Core.Api;
 
 namespace TvProgrammeSchedule.Core.Services;
 
-// The agent's two tools. Step 5 dummy: count_available returns fixed numbers;
-// step 11 replaces its body and step 12 extends propose_import. Keep the names,
-// parameters and descriptions stable.
+// The agent's two tools. count_available asks TMDB (step 11); step 12 extends
+// propose_import. Keep the names, parameters and descriptions stable.
 public class TmdbAgentPlugin
 {
-    private readonly agentImportRequest request;
+    // 3 pages of 20 titles: enough for an estimate at 1 request per page.
+    private const int pagesToCheck = 3;
 
-    public TmdbAgentPlugin(agentImportRequest request)
+    private readonly agentImportRequest request;
+    private readonly TmdbApiClient apiClient;
+    private readonly HashSet<int> existingMovieIds;
+    private readonly HashSet<int> existingSeriesIds;
+
+    public TmdbAgentPlugin(agentImportRequest request, TmdbApiClient apiClient,
+        HashSet<int> existingMovieIds, HashSet<int> existingSeriesIds)
     {
         this.request = request ?? throw new ArgumentNullException(nameof(request));
+        this.apiClient = apiClient ?? throw new ArgumentNullException(nameof(apiClient));
+        this.existingMovieIds = existingMovieIds ?? throw new ArgumentNullException(nameof(existingMovieIds));
+        this.existingSeriesIds = existingSeriesIds ?? throw new ArgumentNullException(nameof(existingSeriesIds));
     }
 
     public agentImportProposal? proposal { get; private set; }
@@ -20,7 +30,7 @@ public class TmdbAgentPlugin
     [KernelFunction("count_available")]
     [Description("Counts TMDB titles that match the filters, and how many of them " +
         "are not yet in our database.")]
-    public Task<string> countAvailableAsync(
+    public async Task<string> countAvailableAsync(
         [Description("Either 'movie' or 'tv'")] string type,
         [Description("First release year")] int yearFrom,
         [Description("Last release year")] int yearTo,
@@ -29,15 +39,80 @@ public class TmdbAgentPlugin
         double minimumRating,
         [Description("Minimum number of TMDB votes, or 0 for none")] int minimumVotes,
         [Description("Two-letter language code such as 'en', or empty for any")]
-        string language)
+        string language,
+        CancellationToken cancellationToken = default)
     {
         string? problem = checkFilters(minimumRating, minimumVotes, language);
+        if (problem == null)
+        {
+            problem = checkSearch(type, yearFrom, yearTo, genreId);
+        }
         if (problem != null)
         {
-            return Task.FromResult("Rejected: " + problem);
+            return "Rejected: " + problem;
         }
-        // Dummy result for step 5; step 11 replaces it with real calls.
-        return Task.FromResult("38 titles match; 26 are not yet in our database.");
+
+        tmdbDiscoveryFilters filters = new tmdbDiscoveryFilters
+        {
+            minimumRating = minimumRating,
+            minimumVotes = minimumVotes,
+            language = language
+        };
+        DateOnly firstDate = new DateOnly(yearFrom, 1, 1);
+        DateOnly lastDate = new DateOnly(yearTo, 12, 31);
+        int total = 0;
+        int checkedCount = 0;
+        int newCount = 0;
+
+        for (int page = 1; page <= pagesToCheck; page++)
+        {
+            List<int> ids = new List<int>();
+            int totalPages;
+            if (type == "movie")
+            {
+                tmdbDiscoveryPage<tmdbMovieSummary> result = await apiClient.discoverMoviesAsync(
+                    firstDate, lastDate, page, genreId, cancellationToken, filters);
+                total = result.totalResults;
+                totalPages = result.totalPages;
+                foreach (tmdbMovieSummary movie in result.results)
+                {
+                    ids.Add(movie.id);
+                }
+            }
+            else
+            {
+                tmdbDiscoveryPage<tmdbSeriesSummary> result = await apiClient.discoverSeriesAsync(
+                    firstDate, lastDate, page, genreId, cancellationToken, filters);
+                total = result.totalResults;
+                totalPages = result.totalPages;
+                foreach (tmdbSeriesSummary series in result.results)
+                {
+                    ids.Add(series.id);
+                }
+            }
+
+            foreach (int id in ids)
+            {
+                checkedCount++;
+                if ((type == "movie" && !existingMovieIds.Contains(id)) ||
+                    (type == "tv" && !existingSeriesIds.Contains(id)))
+                {
+                    newCount++;
+                }
+            }
+            if (page >= totalPages)
+            {
+                break;
+            }
+        }
+
+        if (checkedCount >= total)
+        {
+            return $"{total} titles match; {newCount} are not yet in our database.";
+        }
+        int estimate = (int)Math.Round((double)total * newCount / checkedCount);
+        return $"{total} titles match. {newCount} of the first {checkedCount} are not yet " +
+            $"in our database, so about {estimate} are new.";
     }
 
     [KernelFunction("propose_import")]
@@ -85,6 +160,35 @@ public class TmdbAgentPlugin
             suggestedYearTo = suggestedYearTo
         };
         return Task.FromResult("Proposal recorded for administrator approval.");
+    }
+
+    // Returns null when the search matches the form, otherwise the reason for Gemini.
+    private string? checkSearch(string type, int yearFrom, int yearTo, int genreId)
+    {
+        int formGenreId;
+        if (type == "movie" && request.contentType != "tv")
+        {
+            formGenreId = request.movieGenreId;
+        }
+        else if (type == "tv" && request.contentType != "movie")
+        {
+            formGenreId = request.seriesGenreId;
+        }
+        else
+        {
+            return "type must be 'movie' or 'tv' and be part of the form.";
+        }
+        if (genreId != formGenreId)
+        {
+            return $"genreId must be {formGenreId}, the genre chosen in the form.";
+        }
+        int firstYear = tmdbDateLimits.firstDate.Year;
+        int lastYear = tmdbDateLimits.lastDate.Year;
+        if (yearFrom < firstYear || yearTo > lastYear || yearFrom > yearTo)
+        {
+            return $"years must be between {firstYear} and {lastYear}, with yearFrom no later than yearTo.";
+        }
+        return null;
     }
 
     // Returns null when the filters are valid, otherwise the reason for Gemini.
