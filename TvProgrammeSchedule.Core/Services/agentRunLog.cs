@@ -12,6 +12,7 @@ public class agentRunRecord
     public List<string> toolCalls { get; set; } = new List<string>();
     public agentImportProposal? proposal { get; set; }
     public string decision { get; set; } = string.Empty;
+    public List<string> approvedTitles { get; set; } = new List<string>();   // filled on Approve
 }
 
 // Appends each run as one JSON line, so the file can be read in Notepad or loaded line by line.

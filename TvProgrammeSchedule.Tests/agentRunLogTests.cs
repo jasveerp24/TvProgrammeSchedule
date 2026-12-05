@@ -27,7 +27,8 @@ public class agentRunLogTests
                 request = new agentImportRequest { contentType = "movie", yearFrom = 2018, yearTo = 2020, movieCount = 20, description = "English only" },
                 toolCalls = new List<string> { "count_available(contentType=movie) -> 40 titles match" },
                 proposal = new agentImportProposal { movieCount = 20, language = "en", manifest = new tmdbDatasetManifest() },
-                decision = "approved"
+                decision = "approved",
+                approvedTitles = new List<string> { "Movie: First Film (2019)" }
             };
 
             log.write(run);
@@ -43,6 +44,7 @@ public class agentRunLogTests
             Assert.AreEqual("English only", first.request!.description);
             Assert.AreEqual("en", first.proposal!.language);
             Assert.HasCount(1, first.toolCalls);
+            CollectionAssert.AreEqual(new List<string> { "Movie: First Film (2019)" }, first.approvedTitles);
             // The manifest stays out of the log, so lines stay short.
             Assert.IsFalse(lines[0].Contains("\"manifest\""));
             StringAssert.Contains(lines[1], "\"decision\":\"cancelled\"");

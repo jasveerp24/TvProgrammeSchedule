@@ -375,6 +375,9 @@ public sealed partial class catalogueManagerForm
         {
             lines.Add($"Ready: {proposal.manifest.movieIds.Count} movies, {proposal.manifest.series.Count} series and " +
                 $"{proposal.manifest.series.Sum(item => item.episodes.Count)} episodes selected. Nothing is saved until you approve.");
+            lines.Add("");
+            lines.Add("Titles to import:");
+            lines.AddRange(agentTitleList.describe(proposal.preview));
         }
         else
         {
@@ -414,6 +417,10 @@ public sealed partial class catalogueManagerForm
                 done = "This selection was already imported. No new records were added.";
             }
             decision = "approved: " + done.Replace("\r\n", " ");
+            if (run != null)
+            {
+                run.approvedTitles = agentTitleList.describe(proposal.preview);
+            }
             clearProposal(done);
             resultBox.Text = done;
             showHistory(await service.getHistoryAsync(token));
