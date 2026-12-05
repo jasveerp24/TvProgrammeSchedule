@@ -23,7 +23,7 @@ public class UserService
         cache = new SnapshotCache<UserRecord>(
             () => new UserHashTable(),
             LoadAllAsync,
-            user => user);
+            user => CopyPublicUser(user)!);
     }
 
     public async Task<List<UserRecord>> GetAllAsync()
