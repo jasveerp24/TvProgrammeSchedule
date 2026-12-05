@@ -129,7 +129,12 @@ public sealed class SnapshotCache<T> where T : class
     // Runs one change while holding the gate. Save to SQL first, then call Put/Remove.
     public async Task<TResult> WriteAsync<TResult>(Func<Task<TResult>> work)
     {
-        
+        if (insideGate.Value)
+        {
+            throw new InvalidOperationException(
+                "WriteAsync was called from inside WriteAsync on the same cache. " +
+                "This would wait for itself forever.");
+        }
 
         await gate.WaitAsync();
         insideGate.Value = true;
