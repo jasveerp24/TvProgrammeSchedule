@@ -9,7 +9,7 @@ using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
-public sealed class catalogueManagerForm : Form
+public sealed partial class catalogueManagerForm : Form
 {
     private const string tokenVariable = "TMDB_READ_ACCESS_TOKEN";
     private readonly AuthenticationService session;
@@ -22,7 +22,7 @@ public sealed class catalogueManagerForm : Form
     private readonly Label installedLabel = Ui.Label("Imports so far: checking...", 9, false);
     private readonly Label tokenLabel = Ui.Label("TMDB token: not checked", 9, false);
     // Step 14: two tabs. Step 15 fills AI Agent; step 16 fills Import History.
-    private readonly TabControl tabs = new TabControl { Dock = DockStyle.Fill };
+    private readonly TabControl tabs = new TabControl { Dock = DockStyle.Fill, SizeMode = TabSizeMode.Fixed, ItemSize = new Size(150, 34) };
     private readonly TabPage agentTab = new TabPage("AI Agent") { BackColor = Color.White, Padding = new Padding(12) };
     private readonly TabPage historyTab = new TabPage("Import History") { BackColor = Color.White, Padding = new Padding(12) };
     private readonly Label progressLabel = Ui.Label("Ready", 10, true);
@@ -54,9 +54,8 @@ public sealed class catalogueManagerForm : Form
             tokenLabel.Text = "TMDB token: configured, not checked";
         }
         Text = "ChannelGuru - Catalogue Manager";
-        StartPosition = FormStartPosition.CenterParent;
-        Size = new Size(860, 760);
-        MinimumSize = new Size(760, 680);
+        // Step 15: centred on the screen, large, with space on every side.
+        StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
         MinimizeBox = false;
         MaximizeBox = false;
@@ -64,7 +63,12 @@ public sealed class catalogueManagerForm : Form
         Font = Ui.SharedFont("Segoe UI", 10);
         DoubleBuffered = true;
         buildLayout();
-        Shown += async delegate { await loadHistoryAsync(); };
+        Load += delegate { fitToScreen(); };
+        Shown += async delegate
+        {
+            await loadHistoryAsync();
+            await loadGenresAsync();
+        };
         checkButton.Click += async delegate { await validateTokenAsync(); };
         changeTokenButton.Click += async delegate { await configureTokenAsync(); };
         cancelButton.Click += delegate { requestCancellation(); };
@@ -86,18 +90,17 @@ public sealed class catalogueManagerForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 8,
+            RowCount = 7,
             Padding = new Padding(18, 12, 18, 12),
             Margin = Padding.Empty
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 110));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
 
         Panel headingArea = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
@@ -110,21 +113,29 @@ public sealed class catalogueManagerForm : Form
         subtitle.ForeColor = Ui.Muted;
         subtitle.Location = new Point(62, 33);
         headingArea.Controls.AddRange(new Control[] { headingIcon, heading, subtitle });
+        // Keep the subtitle below the heading at any display scaling.
+        headingArea.Layout += delegate { subtitle.Top = heading.Bottom - 2; };
         layout.Controls.Add(headingArea, 0, 0);
 
-        TableLayoutPanel databaseRows = createSection(2);
-        databaseRows.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        databaseRows.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        // Step 15: database and import count share one line to leave room for the tabs.
+        TableLayoutPanel databaseRows = createSection(1);
+        databaseRows.ColumnCount = 2;
+        databaseRows.ColumnStyles.Clear();
+        databaseRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
+        databaseRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
+        databaseRows.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         databaseRows.Controls.Add(formatStatusLabel(databaseLabel), 0, 0);
-        databaseRows.Controls.Add(formatStatusLabel(installedLabel), 0, 1);
+        databaseRows.Controls.Add(formatStatusLabel(installedLabel), 1, 0);
         layout.Controls.Add(createSectionCard(databaseRows), 0, 1);
 
         TableLayoutPanel tokenRow = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 2, RowCount = 1
+            Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 4, RowCount = 1
         };
         tokenRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 32));
         tokenRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        tokenRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
+        tokenRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
         tokenRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         PictureBox tokenIcon = new PictureBox
         {
@@ -133,29 +144,25 @@ public sealed class catalogueManagerForm : Form
         };
         tokenRow.Controls.Add(tokenIcon, 0, 0);
         tokenRow.Controls.Add(formatStatusLabel(tokenLabel), 1, 0);
-        layout.Controls.Add(createSectionCard(tokenRow), 0, 2);
-
+        // Step 15: the token buttons sit inside the token card, freeing room for the tabs.
         applyButtonIcon(checkButton, "shield-check", "blue");
         applyButtonIcon(changeTokenButton, "lock", "muted");
-        TableLayoutPanel actions = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty
-        };
-        actions.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        Button[] buttons = { checkButton, changeTokenButton };
-        for (int index = 0; index < buttons.Length; index++)
-        {
-            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            buttons[index].Dock = DockStyle.Fill;
-            buttons[index].Margin = new Padding(3, 3, 3, 5);
-            actions.Controls.Add(buttons[index], index, 0);
-        }
-        layout.Controls.Add(actions, 0, 3);
+        checkButton.Dock = DockStyle.Fill;
+        changeTokenButton.Dock = DockStyle.Fill;
+        checkButton.Margin = new Padding(3, 1, 3, 1);
+        changeTokenButton.Margin = new Padding(3, 1, 0, 1);
+        tokenRow.Controls.Add(checkButton, 2, 0);
+        tokenRow.Controls.Add(changeTokenButton, 3, 0);
+        layout.Controls.Add(createSectionCard(tokenRow), 0, 2);
 
-        Label agentPlaceholder = Ui.Label("The AI import form will appear here.", 10, false);
-        agentPlaceholder.ForeColor = Ui.Muted;
-        agentPlaceholder.Dock = DockStyle.Top;
-        agentTab.Controls.Add(agentPlaceholder);
+        tabs.Font = Ui.SharedFont("Segoe UI", 10, FontStyle.Bold);
+        agentTab.Padding = new Padding(10);
+        historyTab.Padding = new Padding(10);
+        agentTab.BackColor = Ui.Background;
+        historyTab.BackColor = Ui.Background;
+        Control agentContent = buildAgentTab();
+        agentContent.Font = Ui.SharedFont("Segoe UI", 10);
+        agentTab.Controls.Add(agentContent);
         Label historyPlaceholder = Ui.Label("Past imports will be listed here.", 10, false);
         historyPlaceholder.ForeColor = Ui.Muted;
         historyPlaceholder.Dock = DockStyle.Top;
@@ -163,8 +170,8 @@ public sealed class catalogueManagerForm : Form
         tabs.TabPages.Add(agentTab);
         tabs.TabPages.Add(historyTab);
         tabs.Margin = new Padding(0, 0, 0, 6);
-        layout.Controls.Add(tabs, 0, 4);
-        layout.Controls.Add(formatStatusLabel(progressLabel), 0, 5);
+        layout.Controls.Add(tabs, 0, 3);
+        layout.Controls.Add(formatStatusLabel(progressLabel), 0, 4);
 
         TableLayoutPanel operationRows = createSection(2);
         operationRows.RowStyles.Add(new RowStyle(SizeType.Absolute, 16));
@@ -176,7 +183,7 @@ public sealed class catalogueManagerForm : Form
         resultBox.Margin = new Padding(0, 8, 0, 0);
         operationRows.Controls.Add(progressBar, 0, 0);
         operationRows.Controls.Add(resultBox, 0, 1);
-        layout.Controls.Add(createSectionCard(operationRows), 0, 6);
+        layout.Controls.Add(createSectionCard(operationRows), 0, 5);
 
         FlowLayoutPanel footer = new FlowLayoutPanel
         {
@@ -189,9 +196,9 @@ public sealed class catalogueManagerForm : Form
         cancelButton.Margin = new Padding(6, 0, 0, 0);
         footer.Controls.Add(closeButton);
         footer.Controls.Add(cancelButton);
-        layout.Controls.Add(footer, 0, 7);
+        layout.Controls.Add(footer, 0, 6);
         Controls.Add(layout);
-        resultBox.Text = "No TMDB requests are made until you validate a token or run an import. Token entry is session-only.";
+        resultBox.Text = "TMDB is contacted only to load genres, validate the token or run an import. Token entry is session-only.";
     }
 
     private static TableLayoutPanel createSection(int rowCount)
@@ -229,6 +236,17 @@ public sealed class catalogueManagerForm : Form
         button.Image = Ui.SmallIcon(iconName, colour, 16);
         button.TextImageRelation = TextImageRelation.ImageBeforeText;
         button.ImageAlign = ContentAlignment.MiddleLeft;
+    }
+
+    // Step 15: as large as the screen allows, with a margin on every side, centred.
+    private void fitToScreen()
+    {
+        Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
+        float scale = DeviceDpi / 96f;   // sizes below are at 100% display scaling
+        int width = Math.Min((int)(1320 * scale), area.Width - (int)(120 * scale));
+        int height = Math.Min((int)(940 * scale), area.Height - (int)(80 * scale));
+        Size = new Size(width, height);
+        Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
     }
 
     private async Task loadHistoryAsync()
@@ -465,6 +483,7 @@ public sealed class catalogueManagerForm : Form
     private void updateButtons()
     {
         bool idle = operationCancellation == null;
+        updateAgentButtons();
         checkButton.Enabled = idle;
         changeTokenButton.Enabled = idle && tokenConfigured;
         closeButton.Enabled = idle;
