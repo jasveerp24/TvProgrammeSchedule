@@ -39,14 +39,14 @@ public sealed class WriteLock
     {
         CheckNotAsync<T>();
 
-        gate.EnterReadLock();
+        gate.EnterWriteLock();
         try
         {
             return write();
         }
         finally
         {
-            gate.ExitReadLock();
+            gate.ExitWriteLock();
         }
     }
 
