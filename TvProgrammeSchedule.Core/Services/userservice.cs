@@ -46,8 +46,7 @@ public class UserService
         ValidateRole(role);
 
         // Slow password work runs before entering the cache gate.
-        string passwordHash = await Task.Run(
-            () => PasswordHasher.HashPassword(password));
+        
 
         return await cache.WriteAsync(async () =>
         {
