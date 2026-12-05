@@ -70,7 +70,10 @@ namespace TvProgrammeSchedulingSystem.Services
 
             // A timed-out username is refused without checking the password,
             // so even the correct password does not work until the time is up
-           
+            if (GetLockoutRemaining(trimmedUsername) > TimeSpan.Zero)
+            {
+                return false;
+            }
 
             User? user = userRepository.GetByUsername(trimmedUsername);
 
