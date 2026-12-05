@@ -1,4 +1,6 @@
-﻿namespace TvProgrammeSchedule.Core.Services;
+﻿using System.Text.Json.Serialization;
+
+namespace TvProgrammeSchedule.Core.Services;
 
 // The admin's criteria from the AI Agent form. Agreed contract: keep it stable.
 public class agentImportRequest
@@ -26,6 +28,14 @@ public class agentImportProposal
     public int suggestedYearFrom { get; set; }   // 0 = no suggestion
     public int suggestedYearTo { get; set; }
     public string explanation { get; set; } = string.Empty;
+
+    // Step 12: filled by CatalogueAgentService.buildManifestAsync, held in memory
+    // until the admin approves. Nothing is written to the database before that.
+    [JsonIgnore]
+    public tmdbDatasetPreview? preview { get; set; }
+    [JsonIgnore]
+    public tmdbDatasetManifest? manifest { get; set; }
+    public string selectionProblem { get; set; } = string.Empty;   // shown if the selection fell short
 }
 
 // Checks the form in C# before anything is sent to Gemini.

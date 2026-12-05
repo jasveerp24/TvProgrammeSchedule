@@ -56,20 +56,8 @@ public class CatalogueAgentService
             throw new ArgumentException(problem, nameof(request));
         }
 
-        HashSet<int> existingMovieIds;
-        HashSet<int> existingSeriesIds;
-        using (TvScheduleContext database = new TvScheduleContext(options))
-        {
-            existingMovieIds = (await database.Programmes.AsNoTracking()
-                .Where(programme => programme.ExternalSource == "tmdb" &&
-                    programme.ExternalId.HasValue && programme.SeriesId == null)
-                .Select(programme => programme.ExternalId!.Value)
-                .ToListAsync(cancellationToken)).ToHashSet();
-            existingSeriesIds = (await database.SeriesList.AsNoTracking()
-                .Where(series => series.ExternalSource == "tmdb" && series.ExternalId.HasValue)
-                .Select(series => series.ExternalId!.Value)
-                .ToListAsync(cancellationToken)).ToHashSet();
-        }
+        HashSet<int> existingMovieIds = await loadExistingMovieIdsAsync(cancellationToken);
+        HashSet<int> existingSeriesIds = await loadExistingSeriesIdsAsync(cancellationToken);
 
         Kernel kernel = buildKernel();
         TmdbAgentPlugin plugin = new TmdbAgentPlugin(request, apiClient,
@@ -113,6 +101,103 @@ public class CatalogueAgentService
             plugin.proposal.explanation = reply.Content;
         }
         return plugin.proposal;
+    }
+
+    // Step 12: runs the real selection for a proposal and builds the manifest in
+    // memory. Nothing is written to the database. Run without AI uses it too, with
+    // a proposal made from the form's numbers.
+    public async Task buildManifestAsync(agentImportRequest request, agentImportProposal proposal,
+        Action<string>? reportProgress, CancellationToken cancellationToken)
+    {
+        Permissions.Require(Permissions.CanManageUsers(session));
+        string? problem = agentImportRequestValidator.validate(request);
+        if (problem != null)
+        {
+            throw new ArgumentException(problem, nameof(request));
+        }
+        if (proposal == null)
+        {
+            throw new ArgumentNullException(nameof(proposal));
+        }
+        if (proposal.movieCount < 0 || proposal.movieCount > request.movieCount ||
+            proposal.seriesCount < 0 || proposal.seriesCount > request.seriesCount)
+        {
+            throw new ArgumentException("The proposal asks for more titles than the form allows.",
+                nameof(proposal));
+        }
+
+        tmdbFullSelectionOptions selection = createSelectionOptions(request, proposal,
+            await loadExistingMovieIdsAsync(cancellationToken),
+            await loadExistingSeriesIdsAsync(cancellationToken));
+        proposal.preview = null;
+        proposal.manifest = null;
+        proposal.selectionProblem = string.Empty;
+        try
+        {
+            tmdbFullCatalogueSelectionService selector = new tmdbFullCatalogueSelectionService(apiClient);
+            tmdbDatasetPreview preview = await selector.buildFullPreviewAsync(selection,
+                reportProgress, cancellationToken);
+            tmdbDatasetManifestService manifests = new tmdbDatasetManifestService(apiClient);
+            proposal.manifest = manifests.createManifest(preview,
+                "agent-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"),
+                selection.minimumDate, selection.maximumDate);
+            proposal.preview = preview;
+        }
+        catch (ArgumentException exception)
+        {
+            proposal.selectionProblem = exception.Message;
+        }
+        catch (InvalidDataException exception)
+        {
+            // The selection is exact or nothing; the admin sees how far it got.
+            proposal.selectionProblem = exception.Message;
+        }
+    }
+
+    internal static tmdbFullSelectionOptions createSelectionOptions(agentImportRequest request,
+        agentImportProposal proposal, HashSet<int> existingMovieIds, HashSet<int> existingSeriesIds)
+    {
+        return new tmdbFullSelectionOptions
+        {
+            minimumDate = new DateOnly(request.yearFrom, 1, 1),
+            maximumDate = new DateOnly(request.yearTo, 12, 31),
+            movieGenreId = request.movieGenreId,
+            seriesGenreId = request.seriesGenreId,
+            movieTarget = proposal.movieCount,
+            seriesTarget = proposal.seriesCount,
+            // The episode total is computed here, never taken from Gemini (fix A2).
+            episodeTarget = proposal.seriesCount * request.episodesPerSeries,
+            maximumEpisodesPerSeries = Math.Max(1, request.episodesPerSeries),
+            filters = new tmdbDiscoveryFilters
+            {
+                minimumRating = proposal.minimumRating,
+                minimumVotes = proposal.minimumVotes,
+                language = proposal.language
+            },
+            existingMovieIds = existingMovieIds,
+            existingSeriesIds = existingSeriesIds
+        };
+    }
+
+    private async Task<HashSet<int>> loadExistingMovieIdsAsync(CancellationToken cancellationToken)
+    {
+        using TvScheduleContext database = new TvScheduleContext(options);
+        List<int> ids = await database.Programmes.AsNoTracking()
+            .Where(programme => programme.ExternalSource == "tmdb" &&
+                programme.ExternalId.HasValue && programme.SeriesId == null)
+            .Select(programme => programme.ExternalId!.Value)
+            .ToListAsync(cancellationToken);
+        return ids.ToHashSet();
+    }
+
+    private async Task<HashSet<int>> loadExistingSeriesIdsAsync(CancellationToken cancellationToken)
+    {
+        using TvScheduleContext database = new TvScheduleContext(options);
+        List<int> ids = await database.SeriesList.AsNoTracking()
+            .Where(series => series.ExternalSource == "tmdb" && series.ExternalId.HasValue)
+            .Select(series => series.ExternalId!.Value)
+            .ToListAsync(cancellationToken);
+        return ids.ToHashSet();
     }
 
     private Kernel buildKernel()
