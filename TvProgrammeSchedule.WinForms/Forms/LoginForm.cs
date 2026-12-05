@@ -67,20 +67,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 370));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            FlowLayoutPanel branding = new FlowLayoutPanel
+            loginSignalBackground branding = new loginSignalBackground
             {
                 Dock = DockStyle.Fill, BackColor = Ui.Navy, Margin = Padding.Empty,
                 FlowDirection = FlowDirection.TopDown, WrapContents = false,
                 AutoScroll = true, Padding = new Padding(27, 30, 12, 16), TabStop = false
             };
-            branding.Paint += delegate(object? sender, PaintEventArgs args)
-            {
-                args.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                using Pen pen = new Pen(Color.FromArgb(36, 255, 255, 255));
-                args.Graphics.DrawEllipse(pen, branding.Width - 130, -158, 270, 270);
-            };
             glowAnimation logo = new glowAnimation(Ui.SmallIcon("tv", "white", 44), Ui.Blue,
-                ColorTranslator.FromHtml("#3B82F6"), 64, 1400, 0)
+                ColorTranslator.FromHtml("#BFE8FF"), 64, 3600, 0, iconOnly: true)
             {
                 BackColor = Ui.Navy, Margin = new Padding(0, 0, 0, 10),
                 AccessibleName = "ChannelGuru television logo"
@@ -89,8 +83,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
             bool wasMinimized = WindowState == FormWindowState.Minimized;
             VisibleChanged += delegate
             {
-                if (Visible && WindowState != FormWindowState.Minimized) logo.start();
-                else logo.stop();
+                if (Visible && WindowState != FormWindowState.Minimized)
+                {
+                    logo.start();
+                    branding.start();
+                }
+                else
+                {
+                    logo.stop();
+                    branding.stop();
+                }
             };
             Resize += delegate
             {
@@ -98,13 +100,25 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 if (minimized != wasMinimized)
                 {
                     wasMinimized = minimized;
-                    if (minimized || !Visible) logo.stop();
-                    else logo.start();
+                    if (minimized || !Visible)
+                    {
+                        logo.stop();
+                        branding.stop();
+                    }
+                    else
+                    {
+                        logo.start();
+                        branding.start();
+                    }
                 }
             };
             Shown += delegate
             {
-                if (WindowState != FormWindowState.Minimized) logo.start();
+                if (WindowState != FormWindowState.Minimized)
+                {
+                    logo.start();
+                    branding.start();
+                }
             };
 
             FlowLayoutPanel wordmark = new FlowLayoutPanel
@@ -149,7 +163,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 FlowDirection = FlowDirection.TopDown, WrapContents = false,
                 AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Anchor = AnchorStyles.None, Margin = Padding.Empty, TabIndex = 0
+                Anchor = AnchorStyles.None, Margin = Padding.Empty, TabIndex = 0,
+                BackColor = Ui.Background
             };
             const int fieldWidth = 400;
             Label welcome = Ui.Label("WELCOME TO CHANNELGURU", 9, true);
@@ -279,21 +294,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private static void addHighlight(Panel card, int top, string iconName, string title, string description)
         {
-            PictureBox icon = new roundedSurfacePictureBox
+            loginFeatureRow feature = new loginFeatureRow(iconName, title, description)
             {
-                Location = new Point(16, top + 7), Size = new Size(36, 36), BackColor = ColorTranslator.FromHtml("#284366"),
-                Image = Ui.SmallIcon(iconName, "white", 23), SizeMode = PictureBoxSizeMode.CenterImage,
-                TabStop = false
+                Location = new Point(10, top),
+                Size = new Size(card.Width - 20, 61),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
-            Label heading = Ui.Label(title, 10, true);
-            heading.Location = new Point(62, top);
-            heading.ForeColor = Color.White;
-            Label text = Ui.Label(description, 9, false);
-            text.MaximumSize = new Size(238, 0);
-            text.Location = new Point(62, top + 22);
-            text.ForeColor = ColorTranslator.FromHtml("#D5E0F0");
-            Ui.RoundCorners(icon, 8);
-            card.Controls.AddRange(new Control[] { icon, heading, text });
+            if (top == 121) feature.Height = 57;
+            card.Controls.Add(feature);
         }
 
         private void TogglePasswordVisibility(

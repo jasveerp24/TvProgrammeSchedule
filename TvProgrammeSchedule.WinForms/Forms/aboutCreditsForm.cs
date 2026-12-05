@@ -58,7 +58,7 @@ internal sealed class aboutCreditsForm : Form
         TableLayoutPanel hero = createStack(Ui.Navy, new Padding(26));
         Ui.RoundCorners(hero, 15);
         Panel brand = new() { Height = 96, Dock = DockStyle.Top, BackColor = Ui.Navy };
-        glowAnimation tile = new(Ui.SmallIcon("tv", "white", 38), Ui.Blue, ColorTranslator.FromHtml("#3B82F6"), 60, 1400, 0)
+        glowAnimation tile = new(Ui.SmallIcon("tv", "white", 38), Ui.Blue, ColorTranslator.FromHtml("#BFE8FF"), 60, 3600, 0, iconOnly: true)
         { BackColor = Ui.Navy, Location = new Point(-10, 0) };
         tile.VisibleChanged += delegate { if (tile.Visible) tile.start(); };
         Load += delegate { tile.start(); };
