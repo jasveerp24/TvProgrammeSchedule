@@ -28,10 +28,23 @@ namespace TvProgrammeSchedule.Tests
         private const string BusyMessage =
             "Another user is changing the schedule. Please try again.";
 
-        private static readonly string ConnectionString =
-            "Server=(localdb)\\MSSQLLocalDB;Database=ChannelGuru_ScheduleLockTests_" +
-            Guid.NewGuid().ToString("N") +
-            ";Integrated Security=True;TrustServerCertificate=True;";
+        private static readonly string ConnectionString = TestConnectionString();
+
+        // LocalDB by default; TVSCHEDULE_TEST_SQLSERVER (as in the end-to-end tests) points at another server.
+        // Either way the tests make their own new database there and delete it at the end.
+        private static string TestConnectionString()
+        {
+            string? server = Environment.GetEnvironmentVariable("TVSCHEDULE_TEST_SQLSERVER");
+
+            if (string.IsNullOrWhiteSpace(server))
+            {
+                server = "Server=(localdb)\\MSSQLLocalDB;Integrated Security=True;TrustServerCertificate=True;";
+            }
+
+            SqlConnectionStringBuilder builder = new SqlConnectionStringBuilder(server);
+            builder.InitialCatalog = "ChannelGuru_ScheduleLockTests_" + Guid.NewGuid().ToString("N");
+            return builder.ConnectionString + ";";
+        }
 
         private static readonly DateTime Day = new DateTime(2027, 1, 15);
 
