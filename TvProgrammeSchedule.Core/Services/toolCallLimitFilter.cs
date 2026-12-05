@@ -9,6 +9,9 @@ public class toolCallLimitFilter : IAutoFunctionInvocationFilter
     private readonly int maximumCalls;
     private int callCount;
 
+    // Step 17: each call as "name(arguments) -> result", for the run log.
+    public List<string> calls { get; } = new List<string>();
+
     public toolCallLimitFilter(int maximumCalls)
     {
         this.maximumCalls = maximumCalls;
@@ -19,11 +22,27 @@ public class toolCallLimitFilter : IAutoFunctionInvocationFilter
         Func<AutoFunctionInvocationContext, Task> next)
     {
         callCount++;
+        string call = context.Function.Name + "(" + describeArguments(context.Arguments) + ")";
         if (callCount > maximumCalls)
         {
+            calls.Add(call + " -> blocked, over the limit");
             context.Terminate = true;
             return;
         }
         await next(context);
+        calls.Add(call + " -> " + context.Result.ToString());
+    }
+
+    private static string describeArguments(KernelArguments? arguments)
+    {
+        List<string> parts = new List<string>();
+        if (arguments != null)
+        {
+            foreach (KeyValuePair<string, object?> argument in arguments)
+            {
+                parts.Add(argument.Key + "=" + argument.Value);
+            }
+        }
+        return string.Join(", ", parts);
     }
 }

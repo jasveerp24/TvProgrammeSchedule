@@ -22,7 +22,10 @@ public class toolCallLimitFilterTests
         {
             AutoFunctionInvocationContext context = new AutoFunctionInvocationContext(
                 kernel, tool, new FunctionResult(tool), new ChatHistory(),
-                new ChatMessageContent(AuthorRole.Assistant, string.Empty));
+                new ChatMessageContent(AuthorRole.Assistant, string.Empty))
+            {
+                Arguments = new KernelArguments { ["contentType"] = "movie" }
+            };
 
             await filter.OnAutoFunctionInvocationAsync(context, next =>
             {
@@ -41,5 +44,9 @@ public class toolCallLimitFilterTests
         }
 
         Assert.AreEqual(3, toolRuns);
+        // Step 17: all four calls are kept for the run log, the blocked one marked.
+        Assert.HasCount(4, filter.calls);
+        StringAssert.StartsWith(filter.calls[0], "test_tool(contentType=movie) -> ");
+        StringAssert.EndsWith(filter.calls[3], "blocked, over the limit");
     }
 }

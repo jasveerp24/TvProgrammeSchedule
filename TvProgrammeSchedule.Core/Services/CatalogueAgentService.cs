@@ -26,6 +26,7 @@ public class CatalogueAgentService
     private readonly DbContextOptions<TvScheduleContext> options;
     private readonly TmdbApiClient apiClient;
     private readonly IChatCompletionService? testChat;
+    private toolCallLimitFilter? lastFilter;
 
     public CatalogueAgentService(AuthenticationService session,
         DbContextOptions<TvScheduleContext> options, TmdbApiClient apiClient)
@@ -43,6 +44,19 @@ public class CatalogueAgentService
         this.options = options ?? throw new ArgumentNullException(nameof(options));
         this.apiClient = apiClient ?? throw new ArgumentNullException(nameof(apiClient));
         this.testChat = testChat;
+    }
+
+    // Step 17: the tool calls of the last runAsync, for the run log.
+    public List<string> toolCalls
+    {
+        get
+        {
+            if (lastFilter == null)
+            {
+                return new List<string>();
+            }
+            return lastFilter.calls;
+        }
     }
 
     // Returns null when Gemini made no proposal; the form then offers Run without AI.
@@ -233,8 +247,8 @@ public class CatalogueAgentService
                 endpoint: new Uri(geminiAddress), apiKey: apiKey);
         }
         // A new filter per run, so the tool-call count starts at zero each time.
-        builder.Services.AddSingleton<IAutoFunctionInvocationFilter>(
-            new toolCallLimitFilter(maximumToolCalls));
+        lastFilter = new toolCallLimitFilter(maximumToolCalls);
+        builder.Services.AddSingleton<IAutoFunctionInvocationFilter>(lastFilter);
         return builder.Build();
     }
 

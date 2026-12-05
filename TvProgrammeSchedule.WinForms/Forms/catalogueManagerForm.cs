@@ -80,6 +80,10 @@ public sealed partial class catalogueManagerForm : Form
                 args.Cancel = true;
                 requestCancellation();
             }
+            else
+            {
+                closeRun("closed without a decision");
+            }
         };
         updateButtons();
     }

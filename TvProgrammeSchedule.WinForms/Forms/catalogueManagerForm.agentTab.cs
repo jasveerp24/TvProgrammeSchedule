@@ -29,6 +29,8 @@ public sealed partial class catalogueManagerForm
     private readonly Button adjustButton = Ui.Button("Adjust", false);
     private readonly Button discardButton = Ui.Button("Cancel", false);
     private agentImportProposal? currentProposal;
+    private readonly agentRunLog runLog = new agentRunLog(agentRunLog.defaultFilePath());
+    private agentRunRecord? currentRun;   // the run waiting for Approve, Adjust or Cancel
 
     // A genre in a drop-down: TMDB ID 0 means all genres.
     private sealed class genreChoice
@@ -80,7 +82,11 @@ public sealed partial class catalogueManagerForm
         runWithoutAiButton.Click += async delegate { await runImportAsync(false); };
         approveButton.Click += async delegate { await approveAsync(); };
         adjustButton.Click += delegate { adjustCriteria(); };
-        discardButton.Click += delegate { clearProposal("Proposal cancelled. Nothing was imported."); };
+        discardButton.Click += delegate
+        {
+            closeRun("cancelled");
+            clearProposal("Proposal cancelled. Nothing was imported.");
+        };
         clearProposal("Set the criteria on the left, then select Run AI agent. Nothing is imported until you approve.");
         return columns;
     }
@@ -253,7 +259,10 @@ public sealed partial class catalogueManagerForm
             }
         }
 
+        closeRun("replaced by a new run");
         clearProposal("Working...");
+        agentRunRecord run = newRun(request, useAi);
+        string outcome = "stopped or failed before a proposal";
         string message = "Building the selection from the form...";
         if (useAi)
         {
@@ -272,16 +281,23 @@ public sealed partial class catalogueManagerForm
                 catch (InvalidOperationException error)
                 {
                     proposalBox.Text = error.Message;   // missing key or used-up quota: our own wording
+                    outcome = "failed: " + error.Message;
                     return;
                 }
                 catch (TimeoutException error)
                 {
                     proposalBox.Text = error.Message;
+                    outcome = "failed: " + error.Message;
                     return;
+                }
+                finally
+                {
+                    run.toolCalls = agent.toolCalls;
                 }
                 if (proposal == null)
                 {
                     proposalBox.Text = "The agent did not make a proposal. Try again, or use Run without AI.";
+                    outcome = "no proposal";
                     return;
                 }
             }
@@ -295,11 +311,17 @@ public sealed partial class catalogueManagerForm
                     explanation = "Built from the form's numbers without the AI agent. The description was not used."
                 };
             }
+            run.proposal = proposal;
             progress.Report("Selecting titles from TMDB...");
             await agent.buildManifestAsync(request, proposal, stage => progress.Report(stage), token);
             currentProposal = proposal;
+            currentRun = run;
             proposalBox.Text = describeProposal(request, proposal);
         });
+        if (currentRun != run)
+        {
+            writeRun(run, outcome);
+        }
         updateAgentButtons();
     }
 
@@ -373,6 +395,9 @@ public sealed partial class catalogueManagerForm
         }
         // Reload on exit even after an interrupted write, because a commit may already have completed.
         catalogueChanged = true;
+        agentRunRecord? run = currentRun;
+        currentRun = null;
+        string decision = "approved, but the import failed or was stopped";
         await runOperationAsync("Importing the approved selection...", async (token, progress) =>
         {
             tmdbSeedResult result = await createAgent().installAsync(proposal, progress, token);
@@ -383,15 +408,21 @@ public sealed partial class catalogueManagerForm
             {
                 done = "This selection was already imported. No new records were added.";
             }
+            decision = "approved: " + done.Replace("\r\n", " ");
             clearProposal(done);
             resultBox.Text = done;
             showHistory(await service.getHistoryAsync(token));
         });
+        if (run != null)
+        {
+            writeRun(run, decision);
+        }
     }
 
     // Puts the agent's suggested years into the form, then lets the admin run again.
     private void adjustCriteria()
     {
+        closeRun("adjusted");
         if (currentProposal != null && currentProposal.suggestedYearFrom > 0 && currentProposal.suggestedYearTo > 0)
         {
             yearFrom.SelectedItem = currentProposal.suggestedYearFrom;
@@ -399,6 +430,49 @@ public sealed partial class catalogueManagerForm
         }
         clearProposal("Change the criteria on the left, then run the import again.");
         contentType.Focus();
+    }
+
+    // Step 17: the run log. One line per run, written once the run has an outcome.
+    private agentRunRecord newRun(agentImportRequest request, bool useAi)
+    {
+        agentRunRecord run = new agentRunRecord
+        {
+            startedAtUtc = DateTime.UtcNow,
+            usedAi = useAi,
+            request = request
+        };
+        if (session.CurrentUser != null)
+        {
+            run.username = session.CurrentUser.Username;
+        }
+        return run;
+    }
+
+    private void closeRun(string decision)
+    {
+        if (currentRun != null)
+        {
+            agentRunRecord run = currentRun;
+            currentRun = null;
+            writeRun(run, decision);
+        }
+    }
+
+    private void writeRun(agentRunRecord run, string decision)
+    {
+        run.decision = decision;
+        try
+        {
+            runLog.write(run);
+        }
+        catch (IOException error)
+        {
+            Feedback.Warning("The agent run log could not be saved: " + error.Message);
+        }
+        catch (UnauthorizedAccessException error)
+        {
+            Feedback.Warning("The agent run log could not be saved: " + error.Message);
+        }
     }
 
     private void clearProposal(string message)
