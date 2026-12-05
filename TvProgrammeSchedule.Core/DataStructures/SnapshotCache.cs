@@ -136,7 +136,7 @@ public sealed class SnapshotCache<T> where T : class
                 "This would wait for itself forever.");
         }
 
-        await gate.WaitAsync();
+        //await gate.WaitAsync();
         insideGate.Value = true;
 
         try
@@ -146,7 +146,7 @@ public sealed class SnapshotCache<T> where T : class
         finally
         {
             insideGate.Value = false;
-            gate.Release();
+            //gate.Release();
         }
     }
 
