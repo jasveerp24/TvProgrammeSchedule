@@ -82,7 +82,7 @@ public sealed class SnapshotCache<T> where T : class
 
                 loaded = true;
                 T? found = table.FindById(id);
-                return found == null ? null : copy(found);
+                return found ;
             });
 
             if (loaded)
