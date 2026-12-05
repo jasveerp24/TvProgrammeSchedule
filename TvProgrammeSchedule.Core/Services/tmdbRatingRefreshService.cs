@@ -143,7 +143,7 @@ public class tmdbRatingRefreshService
                 {
                     continue;
                 }
-                //current.AudienceRating = rating.rating;
+                current.AudienceRating = rating.rating;
                 current.VoteCount = rating.votes;
                 if (current.SeriesId.HasValue)
                 {
