@@ -63,7 +63,9 @@ namespace TvProgrammeSchedulingSystem.Services
             if (string.IsNullOrWhiteSpace(username) ||
                 string.IsNullOrWhiteSpace(password))
             {
-                return false;
+                RecordFailedAttempt(username.Trim());
+                 return false;
+
             }
 
             string trimmedUsername = username.Trim();
