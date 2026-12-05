@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace TvProgrammeSchedulingSystem.DataStructures;
 
 // The one place that holds a service's cache and its two locks.
-// UserService, ChannelService, GenreService, ProgrammeService and ScheduleService each own one of these.
+// UserService, ChannelService, GenreService, SeriesService, ProgrammeService and ScheduleService each own one of these.
 //
 //   gate  (SemaphoreSlim) - one change or reload at a time. Held across the whole
 //                           operation, including the database work.
