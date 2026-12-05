@@ -93,7 +93,7 @@ namespace TvProgrammeSchedulingSystem.Services
                 return false;
             }
 
-            
+            ClearFailedAttempts(trimmedUsername);
             CurrentUser = user;
             return true;
         }
