@@ -77,7 +77,7 @@ public class SeriesService
         series.Description = changes.Description;
         series.StartDate = changes.StartDate;
         series.EndDate = changes.EndDate;
-
+        series.OriginalFirstAirDate = changes.StartDate;
         await db.SaveChangesAsync();
 
         return true;
