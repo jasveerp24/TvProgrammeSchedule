@@ -21,7 +21,7 @@ public sealed class WriteLock
     // Many readers at once
     public T Read<T>(Func<T> read)
     {
-        CheckNotAsync<T>();
+        //CheckNotAsync<T>();
 
         gate.EnterReadLock();
         try
