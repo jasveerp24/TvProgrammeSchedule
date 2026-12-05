@@ -150,16 +150,16 @@ public class GenreService
     // Another app (or SSMS) changed or deleted the row after it was read.
     private static async Task SaveAsync(TvScheduleContext db)
     {
-        //try
-        //{
+        try
+        {
             await db.SaveChangesAsync();
-        //}
-        //catch (DbUpdateConcurrencyException ex)
-        //{
-           // throw UserFacingErrors.CreateException(
-               // "This genre or its channel assignments changed or were " +
-                //"removed while saving. Refresh and try again.", ex);
-        //}
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw UserFacingErrors.CreateException(
+                "This genre or its channel assignments changed or were " +
+                "removed while saving. Refresh and try again.", ex);
+        }
     }
 
     // Limits match the genres table: name varchar(100), description varchar(255).

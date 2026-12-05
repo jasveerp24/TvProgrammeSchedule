@@ -252,16 +252,16 @@ public class ChannelService
     // Another app (or SSMS) changed or deleted the row after it was read.
     private static async Task SaveAsync(TvScheduleContext db)
     {
-        //try
-        //{
+        try
+        {
             await db.SaveChangesAsync();
-        //}
-        //catch (DbUpdateConcurrencyException ex)
-        //{
-            //throw UserFacingErrors.CreateException(
-               // "This channel or its genre assignments changed or were " +
-                //"removed while saving. Refresh and try again.", ex);
-        //}
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw UserFacingErrors.CreateException(
+                "This channel or its genre assignments changed or were " +
+                "removed while saving. Refresh and try again.", ex);
+        }
     }
 
     private async Task<List<Channel>> LoadAllAsync()
