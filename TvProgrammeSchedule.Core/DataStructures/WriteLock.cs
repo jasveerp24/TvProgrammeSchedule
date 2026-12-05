@@ -10,8 +10,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures;
 public sealed class WriteLock
 {
     // NoRecursion: taking the lock again from inside throws instead of freezing
-    // private readonly ReaderWriterLockSlim gate = new ReaderWriterLockSlim(LockRecursionPolicy.NoRecursion);
-private readonly ReaderWriterLockSlim gate = new ReaderWriterLockSlim(LockRecursionPolicy.SupportsRecursion);
+    private readonly ReaderWriterLockSlim gate = new ReaderWriterLockSlim(LockRecursionPolicy.NoRecursion);
 
     // True if this thread is inside the lock
     public bool IsHeldByCurrentThread => gate.IsReadLockHeld || gate.IsWriteLockHeld;
