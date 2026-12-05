@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -30,6 +30,31 @@ public class tmdbApiClientTests
         StringAssert.Contains(messageHandler.requestedUrl!, "primary_release_date.lte=2026-11-22");
         StringAssert.Contains(messageHandler.requestedUrl!, "with_genres=28");
         StringAssert.Contains(messageHandler.requestedUrl!, "page=2");
+    }
+
+    [TestMethod]
+    public async Task discoverMoviesAsyncAddsAgentFiltersAndAllowsAllGenres()
+    {
+        using fakeMessageHandler messageHandler = new fakeMessageHandler(
+            "{\"page\":1,\"total_pages\":4,\"total_results\":61,\"results\":[]}");
+        using HttpClient httpClient = new HttpClient(messageHandler);
+        httpClient.BaseAddress = new Uri("https://api.themoviedb.org/3/");
+        TmdbApiClient client = new TmdbApiClient(httpClient, "test-token");
+        tmdbDiscoveryFilters filters = new tmdbDiscoveryFilters
+        {
+            minimumRating = 7.5,
+            minimumVotes = 100,
+            language = "en"
+        };
+
+        tmdbDiscoveryPage<tmdbMovieSummary> response = await client.discoverMoviesAsync(
+            new DateOnly(2018, 1, 1), new DateOnly(2020, 12, 31), 1, 0, default, filters);
+
+        Assert.AreEqual(61, response.totalResults);
+        Assert.IsFalse(messageHandler.requestedUrl!.Contains("with_genres"));
+        StringAssert.Contains(messageHandler.requestedUrl!, "vote_average.gte=7.5");
+        StringAssert.Contains(messageHandler.requestedUrl!, "vote_count.gte=100");
+        StringAssert.Contains(messageHandler.requestedUrl!, "with_original_language=en");
     }
 
     [TestMethod]

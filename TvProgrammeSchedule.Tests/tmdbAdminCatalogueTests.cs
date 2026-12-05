@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
@@ -49,8 +49,11 @@ public class tmdbAdminCatalogueTests
         tmdbAdminCatalogueService service = new tmdbAdminCatalogueService(session, options, new TmdbApiClient(http, "test-token"));
         session.Logout();
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(async () => await service.getStatusAsync(createManifest()));
+        await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(async () => await service.getHistoryAsync());
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(async () => await service.validateTokenAsync());
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(async () => await service.installAsync(createManifest()));
+        await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(async () =>
+            await service.installPreviewAsync(createManifest(), new tmdbDatasetPreview()));
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(async () => await service.refreshRatingsAsync());
         Assert.AreEqual(0, handler.requests);
     }
@@ -86,6 +89,45 @@ public class tmdbAdminCatalogueTests
         await using TvScheduleContext database = new TvScheduleContext(options);
         Assert.AreEqual(1, await database.Programmes.CountAsync());
         Assert.AreEqual(1, await database.seedHistoryRecords.CountAsync());
+    }
+
+    // Step 13 (fix A4): installing a downloaded preview makes no TMDB requests.
+    [TestMethod]
+    public async Task installsDownloadedPreviewWithoutDownloadingAgain()
+    {
+        using countingHandler handler = new countingHandler();
+        using HttpClient http = createClient(handler);
+        var options = createOptions();
+        TmdbApiClient api = new TmdbApiClient(http, "test-token");
+        tmdbDatasetPreview preview = await new tmdbDatasetManifestService(api).buildPreviewAsync(createManifest());
+        int requestsAfterDownload = handler.requests;
+        tmdbAdminCatalogueService service = new tmdbAdminCatalogueService(createSession(UserRole.Admin), options, api);
+
+        tmdbSeedResult installed = await service.installPreviewAsync(createManifest(), preview);
+
+        Assert.AreEqual(1, installed.imported.importedMovies);
+        Assert.AreEqual(requestsAfterDownload, handler.requests);
+        await using TvScheduleContext database = new TvScheduleContext(options);
+        Assert.AreEqual(1, await database.Programmes.CountAsync());
+        Assert.AreEqual(1, await database.seedHistoryRecords.CountAsync());
+    }
+
+    // Step 14: the Import History tab reads past imports without a manifest or TMDB.
+    [TestMethod]
+    public async Task historyListsPastImportsWithoutApi()
+    {
+        using countingHandler handler = new countingHandler();
+        using HttpClient http = createClient(handler);
+        var options = createOptions();
+        tmdbAdminCatalogueService service = new tmdbAdminCatalogueService(createSession(UserRole.Admin), options, new TmdbApiClient(http, "test-token"));
+        Assert.AreEqual(0, (await service.getHistoryAsync()).installedVersions.Count);
+        await service.installAsync(createManifest());
+        int requestsAfterInstall = handler.requests;
+
+        tmdbCatalogueStatus history = await service.getHistoryAsync();
+
+        Assert.AreEqual(1, history.installedVersions.Count);
+        Assert.AreEqual(requestsAfterInstall, handler.requests);
     }
 
     [TestMethod]

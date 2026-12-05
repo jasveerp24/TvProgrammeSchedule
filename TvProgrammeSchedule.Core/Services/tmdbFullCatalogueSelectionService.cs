@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using TvProgrammeSchedule.Core.Api;
 
 namespace TvProgrammeSchedule.Core.Services;
@@ -14,6 +14,14 @@ public class tmdbFullSelectionOptions
     public int firstPassPagesPerGenre { get; set; } = 2;
     public int maximumPagesPerGenre { get; set; } = 15;
     public int maximumSeasonsPerSeries { get; set; } = 8;
+
+    // Step 9: one genre from the form (0 = the balanced genre mix), the
+    // description's filters, and TMDB IDs already in the database (fix A1).
+    public int movieGenreId { get; set; }
+    public int seriesGenreId { get; set; }
+    public tmdbDiscoveryFilters filters { get; set; } = new();
+    public HashSet<int> existingMovieIds { get; set; } = new();
+    public HashSet<int> existingSeriesIds { get; set; } = new();
 }
 
 // Generates a balanced candidate catalogue without changing SQL Server.
@@ -72,7 +80,10 @@ public class tmdbFullCatalogueSelectionService
         List<tmdbGenre> seriesGenres = await seriesGenresTask;
 
         await selectMoviesAsync(preview, options, periods, movieGenres, reportProgress, cancellationToken);
-        await selectSeriesAsync(preview, options, periods, seriesGenres, reportProgress, cancellationToken);
+        if (options.seriesTarget > 0)
+        {
+            await selectSeriesAsync(preview, options, periods, seriesGenres, reportProgress, cancellationToken);
+        }
 
         if (preview.movies.Count != options.movieTarget ||
             preview.series.Count != options.seriesTarget ||
@@ -94,23 +105,42 @@ public class tmdbFullCatalogueSelectionService
             throw new ArgumentNullException(nameof(options));
         }
 
-        if (options.minimumDate < new DateOnly(2015, 1, 1) ||
-            options.maximumDate > new DateOnly(2026, 12, 31) ||
+        if (options.minimumDate < tmdbDateLimits.firstDate ||
+            options.maximumDate > tmdbDateLimits.lastDate ||
             options.minimumDate > options.maximumDate)
         {
-            throw new ArgumentException("Dates must be ordered and within 2015-2026.");
+            throw new ArgumentException(
+                $"Dates must be ordered and within 2015-{tmdbDateLimits.lastDate.Year}.");
         }
 
-        if (options.movieTarget < 1 || options.movieTarget > 200 ||
-            options.seriesTarget < 1 || options.seriesTarget > 30 ||
-            options.episodeTarget < 1 || options.episodeTarget > 300 ||
+        // A target of 0 skips movies or series (fix A2), but not both.
+        bool episodesFit;
+        if (options.seriesTarget == 0)
+        {
+            episodesFit = options.episodeTarget == 0;
+        }
+        else
+        {
+            episodesFit = options.episodeTarget % options.seriesTarget == 0 &&
+                options.episodeTarget >= options.seriesTarget &&
+                options.episodeTarget / options.seriesTarget <= options.maximumEpisodesPerSeries;
+        }
+
+        if (options.movieTarget < 0 || options.movieTarget > 200 ||
+            options.seriesTarget < 0 || options.seriesTarget > 30 ||
+            options.episodeTarget < 0 || options.episodeTarget > 300 ||
             options.maximumEpisodesPerSeries < 1 || options.maximumEpisodesPerSeries > 12 ||
-            options.episodeTarget % options.seriesTarget != 0 ||
-            options.episodeTarget / options.seriesTarget > options.maximumEpisodesPerSeries)
+            (options.movieTarget == 0 && options.seriesTarget == 0) || !episodesFit)
         {
             throw new ArgumentException(
                 "The targets must fit 200 movies, 30 series, 300 episodes and at most 12 episodes per series. " +
                 "Episodes must be evenly allocated across the selected series.");
+        }
+
+        if (options.movieGenreId < 0 || options.seriesGenreId < 0 || options.filters == null ||
+            options.existingMovieIds == null || options.existingSeriesIds == null)
+        {
+            throw new ArgumentException("The genre, filter and existing-title options are not valid.");
         }
 
         if (options.firstPassPagesPerGenre < 1 ||
@@ -128,7 +158,8 @@ public class tmdbFullCatalogueSelectionService
         List<tmdbGenre> genres, Action<string>? reportProgress,
         CancellationToken cancellationToken)
     {
-        HashSet<int> inspectedIds = new();
+        // Titles already in the database count as inspected, so they are skipped (fix A1).
+        HashSet<int> inspectedIds = new(options.existingMovieIds);
         HashSet<int> selectedIds = new();
 
         for (int periodIndex = 0; periodIndex < periods.Count; periodIndex++)
@@ -137,7 +168,8 @@ public class tmdbFullCatalogueSelectionService
             (DateOnly startDate, DateOnly endDate) period = periods[periodIndex];
             int periodTarget = getQuota(options.movieTarget, periods.Count, periodIndex);
             int periodSelected = 0;
-            List<genreCursor> cursors = createCursors(genres, movieCategories, periodIndex * 3);
+            List<genreCursor> cursors = createCursors(
+                genres, movieCategories, periodIndex * 3, options.movieGenreId);
 
             // First pass: distribute the period quota evenly across genres.
             for (int genreIndex = 0; genreIndex < cursors.Count; genreIndex++)
@@ -145,7 +177,8 @@ public class tmdbFullCatalogueSelectionService
                 int categoryTarget = getQuota(periodTarget, cursors.Count, genreIndex);
                 int categorySelected = await collectMoviesAsync(
                     preview, period, cursors[genreIndex], categoryTarget,
-                    options.firstPassPagesPerGenre, inspectedIds, selectedIds, cancellationToken);
+                    options.firstPassPagesPerGenre, options.filters, inspectedIds, selectedIds,
+                    cancellationToken);
                 periodSelected += categorySelected;
             }
 
@@ -159,7 +192,8 @@ public class tmdbFullCatalogueSelectionService
 
                 int added = await collectMoviesAsync(
                     preview, period, cursor, periodTarget - periodSelected,
-                    options.maximumPagesPerGenre, inspectedIds, selectedIds, cancellationToken);
+                    options.maximumPagesPerGenre, options.filters, inspectedIds, selectedIds,
+                    cancellationToken);
                 periodSelected += added;
             }
 
@@ -179,7 +213,7 @@ public class tmdbFullCatalogueSelectionService
 
     private async Task<int> collectMoviesAsync(
         tmdbDatasetPreview preview, (DateOnly startDate, DateOnly endDate) period,
-        genreCursor cursor, int requested, int maximumPage,
+        genreCursor cursor, int requested, int maximumPage, tmdbDiscoveryFilters filters,
         HashSet<int> inspectedIds, HashSet<int> selectedIds,
         CancellationToken cancellationToken)
     {
@@ -188,7 +222,8 @@ public class tmdbFullCatalogueSelectionService
         {
             cancellationToken.ThrowIfCancellationRequested();
             tmdbDiscoveryPage<tmdbMovieSummary> response = await apiClient.discoverMoviesAsync(
-                period.startDate, period.endDate, cursor.nextPage, cursor.genreId, cancellationToken);
+                period.startDate, period.endDate, cursor.nextPage, cursor.genreId, cancellationToken,
+                filters);
             cursor.nextPage++;
             cursor.lastPage = Math.Max(0, Math.Min(500, response.totalPages));
 
@@ -238,7 +273,7 @@ public class tmdbFullCatalogueSelectionService
         List<tmdbGenre> genres, Action<string>? reportProgress,
         CancellationToken cancellationToken)
     {
-        HashSet<int> inspectedIds = new();
+        HashSet<int> inspectedIds = new(options.existingSeriesIds);
         HashSet<int> selectedIds = new();
         HashSet<int> selectedEpisodeIds = new();
         int episodesPerSeries = options.episodeTarget / options.seriesTarget;
@@ -249,7 +284,8 @@ public class tmdbFullCatalogueSelectionService
             (DateOnly startDate, DateOnly endDate) period = periods[periodIndex];
             int periodTarget = getQuota(options.seriesTarget, periods.Count, periodIndex);
             int periodSelected = 0;
-            List<genreCursor> cursors = createCursors(genres, seriesCategories, periodIndex * 2);
+            List<genreCursor> cursors = createCursors(
+                genres, seriesCategories, periodIndex * 2, options.seriesGenreId);
 
             for (int genreIndex = 0; genreIndex < cursors.Count; genreIndex++)
             {
@@ -302,7 +338,8 @@ public class tmdbFullCatalogueSelectionService
         {
             cancellationToken.ThrowIfCancellationRequested();
             tmdbDiscoveryPage<tmdbSeriesSummary> response = await apiClient.discoverSeriesAsync(
-                period.startDate, period.endDate, cursor.nextPage, cursor.genreId, cancellationToken);
+                period.startDate, period.endDate, cursor.nextPage, cursor.genreId, cancellationToken,
+                options.filters);
             cursor.nextPage++;
             cursor.lastPage = Math.Max(0, Math.Min(500, response.totalPages));
 
@@ -395,9 +432,20 @@ public class tmdbFullCatalogueSelectionService
     }
 
     private static List<genreCursor> createCursors(
-        List<tmdbGenre> availableGenres, string[] desiredNames, int offset)
+        List<tmdbGenre> availableGenres, string[] desiredNames, int offset, int onlyGenreId)
     {
         List<genreCursor> cursors = new();
+        if (onlyGenreId > 0)
+        {
+            tmdbGenre? chosen = availableGenres.Find(item => item.id == onlyGenreId);
+            if (chosen == null)
+            {
+                throw new InvalidDataException($"TMDB does not list genre {onlyGenreId}.");
+            }
+            cursors.Add(new genreCursor(chosen.name ?? string.Empty, chosen.id));
+            return cursors;
+        }
+
         for (int index = 0; index < desiredNames.Length; index++)
         {
             string name = desiredNames[(index + offset) % desiredNames.Length];
@@ -424,7 +472,8 @@ public class tmdbFullCatalogueSelectionService
         {
             (new DateOnly(2015, 1, 1), new DateOnly(2018, 12, 31)),
             (new DateOnly(2019, 1, 1), new DateOnly(2022, 12, 31)),
-            (new DateOnly(2023, 1, 1), new DateOnly(2026, 12, 31))
+            // shortcut: the last band grows each year; split it if it gets too wide.
+            (new DateOnly(2023, 1, 1), tmdbDateLimits.lastDate)
         };
         List<(DateOnly startDate, DateOnly endDate)> periods = new();
 

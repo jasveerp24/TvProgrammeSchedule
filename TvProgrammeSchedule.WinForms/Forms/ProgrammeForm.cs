@@ -117,7 +117,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             Panel card = Ui.Card();
             card.Width = 260;
-            card.AutoScroll = true;
             card.Controls.Add(editorTitle);
             editorMotion = Ui.createEditorPanel(card, editorTitle, "clapperboard");
             // Paired rows keep the whole editor inside a 1280x720 (150%) page area without a scrollbar.
@@ -163,16 +162,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
             footer.Location = new Point(14, footerTop);
             footer.MaximumSize = new Size(230, 0);
             card.Controls.Add(footer);
-            return card;
+            return Ui.ScrollingCard(card);
         }
 
-        // Programmes and series are always read fresh; refresh = true also rebuilds the genre hash table
+        // refresh = true rebuilds the genre, series and programme hash tables from SQL, picking up changes made elsewhere
         private async Task LoadAllAsync(bool refresh = false)
         {
             using IDisposable loading = Ui.beginGridLoad(grid);
             try
             {
-                if (refresh) await genreService.RefreshAsync();
+                if (refresh) await Task.WhenAll(genreService.RefreshAsync(), seriesService.RefreshAsync(), programmeService.RefreshAsync());
                 List<Genre> genres = await genreService.GetAllAsync();
                 List<Series> seriesList = await seriesService.GetAllAsync();
                 allProgrammes = await programmeService.GetAllAsync();
