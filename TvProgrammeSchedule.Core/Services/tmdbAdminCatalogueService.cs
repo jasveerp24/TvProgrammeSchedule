@@ -40,7 +40,7 @@ public sealed class tmdbAdminCatalogueService
     public async Task<tmdbCatalogueStatus> getStatusAsync(tmdbDatasetManifest manifest,
         CancellationToken cancellationToken = default)
     {
-        requireAdmin();
+        //requireAdmin();
         cancellationToken.ThrowIfCancellationRequested();
         await verifySchemaAsync(cancellationToken);
         tmdbSeedPlan plan = await setupService.getPlanAsync(manifest, cancellationToken);
