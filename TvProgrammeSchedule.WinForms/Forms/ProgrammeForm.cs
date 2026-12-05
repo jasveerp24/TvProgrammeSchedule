@@ -117,7 +117,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             Panel card = Ui.Card();
             card.Width = 260;
-            card.AutoScroll = true;
             card.Controls.Add(editorTitle);
             editorMotion = Ui.createEditorPanel(card, editorTitle, "clapperboard");
             // Paired rows keep the whole editor inside a 1280x720 (150%) page area without a scrollbar.
@@ -163,7 +162,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             footer.Location = new Point(14, footerTop);
             footer.MaximumSize = new Size(230, 0);
             card.Controls.Add(footer);
-            return card;
+            return Ui.ScrollingCard(card);
         }
 
         // Programmes and series are always read fresh; refresh = true also rebuilds the genre hash table

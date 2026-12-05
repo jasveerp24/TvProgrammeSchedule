@@ -107,7 +107,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             Panel card = Ui.Card();
             card.Width = 260;
-            card.AutoScroll = true;
             card.Controls.Add(editorTitle);
             editorMotion = Ui.createEditorPanel(card, editorTitle, "sparkle");
             description.Multiline = true;
@@ -172,7 +171,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             footer.Location = new Point(14, footerTop);
             footer.MaximumSize = new Size(230, 0);
             card.Controls.Add(footer);
-            return card;
+            return Ui.ScrollingCard(card);
         }
 
         private async Task LoadSeriesAsync()
