@@ -308,7 +308,8 @@ public class UserService
                 string password = originalUsers[i].Password;
 
                 // Skip empty passwords and passwords that are already hashed
-                if (!string.IsNullOrWhiteSpace(password))
+                if (!string.IsNullOrWhiteSpace(password) &&
+                    !PasswordHasher.IsHash(password))
                 {
                     hashes[i] = PasswordHasher.HashPassword(password);
                 }
