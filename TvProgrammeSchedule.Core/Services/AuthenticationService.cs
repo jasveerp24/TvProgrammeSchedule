@@ -79,7 +79,7 @@ namespace TvProgrammeSchedulingSystem.Services
 
             if (user == null)
             {
-                RecordFailedAttempt(trimmedUsername);
+                
                 return false;
             }
 
