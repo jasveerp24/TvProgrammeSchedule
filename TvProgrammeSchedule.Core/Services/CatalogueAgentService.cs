@@ -153,7 +153,8 @@ public class CatalogueAgentService
                 reportProgress, cancellationToken);
             tmdbDatasetManifestService manifests = new tmdbDatasetManifestService(apiClient);
             proposal.manifest = manifests.createManifest(preview,
-                "agent-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"),
+                // The random part keeps two imports in the same second apart.
+                "agent-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 4),
                 selection.minimumDate, selection.maximumDate);
             proposal.preview = preview;
         }
