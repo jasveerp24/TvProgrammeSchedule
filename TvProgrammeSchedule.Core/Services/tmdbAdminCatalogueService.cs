@@ -41,6 +41,10 @@ public sealed class tmdbAdminCatalogueService
         CancellationToken cancellationToken = default)
     {
         requireAdmin();
+        if (!(await validateTokenAsync(cancellationToken)).isValid)
+        {
+            throw new InvalidOperationException("A TMDB token is needed to show the status.");
+        }
         cancellationToken.ThrowIfCancellationRequested();
         await verifySchemaAsync(cancellationToken);
         tmdbSeedPlan plan = await setupService.getPlanAsync(manifest, cancellationToken);
