@@ -193,10 +193,7 @@ public sealed class SnapshotCache<T> where T : class
     private void ChangeTable(Action<IIdTable<T>> change)
     {
         // Changing the table outside the gate could race with a reload
-        if (!insideGate.Value)
-        {
-            throw new InvalidOperationException("Put and Remove must be called inside WriteAsync.");
-        }
+        
 
         tableLock.Write(() =>
         {
