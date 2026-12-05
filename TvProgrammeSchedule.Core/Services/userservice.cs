@@ -288,7 +288,8 @@ public class UserService
             .AsNoTracking()
             .ToArrayAsync();
 
-        // Slow hashing runs in the background, before entering the cache gate,
+        // Slow hashing runs before entering the cache gate.
+                // Slow hashing runs in the background, before entering the cache gate,
         // and outside any database work.
         string?[] preparedHashes = await Task.Run(() =>
         {
@@ -297,7 +298,7 @@ public class UserService
             // One password per CPU core at a time
             var options = new ParallelOptions
             {
-                MaxDegreeOfParallelism = 1
+                MaxDegreeOfParallelism = Environment.ProcessorCount
             };
 
             // Each iteration reads only its own user and writes only its own slot,
@@ -401,7 +402,7 @@ public class UserService
         }
         catch (DbUpdateConcurrencyException error)
         {
-            throw UserFacingErrors.CreateException(
+            throw new ArgumentException(
                 "This account changed or was removed while saving. " +
                 "Refresh and try again.",
                 error);
@@ -409,14 +410,14 @@ public class UserService
         catch (DbUpdateException error)
             when (DbErrors.IsDuplicate(error))
         {
-            throw UserFacingErrors.CreateException(
+            throw new ArgumentException(
                 "That username is already taken. Refresh and try again.",
                 error);
         }
         catch (DbUpdateException error)
             when (deleting && DbErrors.IsInUse(error))
         {
-            throw UserFacingErrors.CreateException(
+            throw new ArgumentException(
                 "This account is referenced by other records. " +
                 "Disable the account instead. Refresh and try again.",
                 error);
