@@ -1,0 +1,116 @@
+﻿<html xmlns:tp="http://schemas.datacontract.org/2004/07/Microsoft.VisualStudio.TestPlatform.Extensions.HtmlLogger.ObjectModel" xmlns:a="http://schemas.microsoft.com/2003/10/Serialization/Arrays" xmlns:msxsl="urn:schemas-microsoft-com:xslt">
+  <body>
+    <h1>Test run details</h1>
+    <div class="summary">
+      <div class="block"><span>Total tests</span><div class="total-tests">1</div><br></div>
+      <div class="block"><span>Passed  : </span><span class="passedTests">0</span><br><span>Failed  : </span><span class="failedTests">1</span><br><span>Skipped : </span><span class="skippedTests">0</span><br></div>
+      <div class="block"><span>Pass percentage</span><div class="pass-percentage">0 %</div><br></div>
+      <div class="block"><span>Run duration</span><div class="test-run-time">1s 650ms</div><br></div><br></div>
+    <h2>Failed Results</h2><details open=""><summary>C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\bin\Debug\net10.0\TvProgrammeSchedule.Tests.dll</summary><div class="inner-row" Id="-1554713070-failedResult">
+        <div class="leaf-division">
+          <div><span class="fail">✘</span><span> passwordChangedDuringUpgradeIsNotOverwritten​</span><div class="duration"><span>858ms</span><br></div>
+          </div>
+          <div class="error-info">
+    Error: <span class="error-message"><pre>Test method TvProgrammeSchedule.Tests.passwordUpgradeTests.passwordChangedDuringUpgradeIsNotOverwritten threw exception:
+System.ArgumentException: This account changed or was removed while saving. Refresh and try again. ---&gt; Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException: Conflicts were detected for instance of entity type 'UserRecord' on the concurrency token properties {'Password'}. Consider using 'DbContextOptionsBuilder.EnableSensitiveDataLogging' to see the conflicting values.</pre></span><br>
+    Stack trace: <span class="error-stack-trace"><pre>   at Microsoft.EntityFrameworkCore.InMemory.Storage.Internal.InMemoryTable`1.ThrowUpdateConcurrencyException(IUpdateEntry entry, Dictionary`2 concurrencyConflicts, IDiagnosticsLogger`1 updateLogger)
+   at Microsoft.EntityFrameworkCore.InMemory.Storage.Internal.InMemoryTable`1.Update(IUpdateEntry entry, IDiagnosticsLogger`1 updateLogger)
+   at Microsoft.EntityFrameworkCore.InMemory.Storage.Internal.InMemoryStore.ExecuteTransaction(IList`1 entries, IDiagnosticsLogger`1 updateLogger)
+   at Microsoft.EntityFrameworkCore.InMemory.Storage.Internal.InMemoryDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at TvProgrammeSchedulingSystem.Services.UserService.SaveUserChangesAsync(TvScheduleContext db, Boolean deleting) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 397
+--- End of inner exception stack trace ---
+   at TvProgrammeSchedulingSystem.Services.UserService.SaveUserChangesAsync(TvScheduleContext db, Boolean deleting) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 401
+   at TvProgrammeSchedulingSystem.Services.UserService.&lt;&gt;c__DisplayClass11_0.&lt;&lt;UpgradeLegacyPasswordsAsync&gt;b__2&gt;d.MoveNext() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 349
+--- End of stack trace from previous location ---
+   at TvProgrammeSchedulingSystem.DataStructures.SnapshotCache`1.WriteAsync[TResult](Func`1 work) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\DataStructures\SnapshotCache.cs:line 144
+   at TvProgrammeSchedulingSystem.Services.UserService.UpgradeLegacyPasswordsAsync() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 321
+   at TvProgrammeSchedulingSystem.Services.UserService.UpgradeLegacyPasswordsAsync() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 321
+   at TvProgrammeSchedule.Tests.passwordUpgradeTests.passwordChangedDuringUpgradeIsNotOverwritten() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\PasswordUpgradeTests.cs:line 260
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource, TestInvocationState invocationState)
+</pre></span><br></div>
+        </div>
+      </div></details><h2>All Results</h2><details><summary>C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\bin\Debug\net10.0\TvProgrammeSchedule.Tests.dll</summary><div class="inner-row" Id="-1554713070">
+        <div class="leaf-division">
+          <div><span class="fail">✘</span><span> passwordChangedDuringUpgradeIsNotOverwritten​</span><div class="duration"><span>858ms</span><br></div>
+          </div>
+          <div class="error-info">
+    Error: <span class="error-message"><pre>Test method TvProgrammeSchedule.Tests.passwordUpgradeTests.passwordChangedDuringUpgradeIsNotOverwritten threw exception:
+System.ArgumentException: This account changed or was removed while saving. Refresh and try again. ---&gt; Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException: Conflicts were detected for instance of entity type 'UserRecord' on the concurrency token properties {'Password'}. Consider using 'DbContextOptionsBuilder.EnableSensitiveDataLogging' to see the conflicting values.</pre></span><br>
+    Stack trace: <span class="error-stack-trace"><pre>   at Microsoft.EntityFrameworkCore.InMemory.Storage.Internal.InMemoryTable`1.ThrowUpdateConcurrencyException(IUpdateEntry entry, Dictionary`2 concurrencyConflicts, IDiagnosticsLogger`1 updateLogger)
+   at Microsoft.EntityFrameworkCore.InMemory.Storage.Internal.InMemoryTable`1.Update(IUpdateEntry entry, IDiagnosticsLogger`1 updateLogger)
+   at Microsoft.EntityFrameworkCore.InMemory.Storage.Internal.InMemoryStore.ExecuteTransaction(IList`1 entries, IDiagnosticsLogger`1 updateLogger)
+   at Microsoft.EntityFrameworkCore.InMemory.Storage.Internal.InMemoryDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at TvProgrammeSchedulingSystem.Services.UserService.SaveUserChangesAsync(TvScheduleContext db, Boolean deleting) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 397
+--- End of inner exception stack trace ---
+   at TvProgrammeSchedulingSystem.Services.UserService.SaveUserChangesAsync(TvScheduleContext db, Boolean deleting) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 401
+   at TvProgrammeSchedulingSystem.Services.UserService.&lt;&gt;c__DisplayClass11_0.&lt;&lt;UpgradeLegacyPasswordsAsync&gt;b__2&gt;d.MoveNext() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 349
+--- End of stack trace from previous location ---
+   at TvProgrammeSchedulingSystem.DataStructures.SnapshotCache`1.WriteAsync[TResult](Func`1 work) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\DataStructures\SnapshotCache.cs:line 144
+   at TvProgrammeSchedulingSystem.Services.UserService.UpgradeLegacyPasswordsAsync() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 321
+   at TvProgrammeSchedulingSystem.Services.UserService.UpgradeLegacyPasswordsAsync() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 321
+   at TvProgrammeSchedule.Tests.passwordUpgradeTests.passwordChangedDuringUpgradeIsNotOverwritten() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\PasswordUpgradeTests.cs:line 260
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource, TestInvocationState invocationState)
+</pre></span><br></div>
+        </div>
+      </div></details><div>
+      <h2>Informational messages</h2><span>Test Parallelization enabled for C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\bin\Debug\net10.0\TvProgrammeSchedule.Tests.dll (Workers: 12, Scope: MethodLevel)</span><br></div>
+  </body>
+  <style>
+        body { font-family: Calibri, Verdana, Arial, sans-serif; background-color: White; color: Black; }
+        h2 {
+        margin-top: 15px;
+        margin-bottom:10px;
+        }
+        pre {
+        white-space: pre-wrap;
+        }
+        .summary {font-family:monospace;
+        display: -webkit-flex; /* Safari */
+        -webkit-flex-wrap: wrap; /* Safari 6.1+ */
+        display: flex;
+        flex-wrap: wrap;
+        }
+        .row {
+        border: 2px solid #ffffff;
+        width:100%;
+        cursor:pointer;
+        background-color:#d7e9fa;
+        }
+        .list-row {
+        border: 2px solid #ffffff;
+        width:100%;
+        cursor:pointer;
+        background-color:#ffffff;
+        }
+        .inner-row{
+        border: 2px solid #ffffff;
+        padding-left:1%;
+        margin-left:1%;
+        background-color:#ffffff;
+        }
+        .block{
+        width : 150px;
+        }
+        .leaf-division{
+        border: 2px solid #ffffff;
+        background-color:#e6eff7;
+        }
+        .pass { color: #0c0; }
+        .fail { color: #c00; }
+        .error-message { color : brown; }
+        .error-stack-trace { color: brown; }
+        .duration {float:right;padding-right:1%;}
+        .total-tests { font-size : 30px}
+        .test-run-time { font-size : 30px}
+        .pass-percentage { font-size : 30px}
+        .error-info{
+        margin-left:16px;
+        }
+      </style>
+</html>
