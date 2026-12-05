@@ -26,7 +26,7 @@ public sealed class tmdbAdminCatalogueService
         DbContextOptions<TvScheduleContext> options, TmdbApiClient apiClient)
     {
         this.session = session ?? throw new ArgumentNullException(nameof(session));
-        //requireAdmin();
+        requireAdmin();
         this.options = options ?? throw new ArgumentNullException(nameof(options));
         this.apiClient = apiClient ?? throw new ArgumentNullException(nameof(apiClient));
         setupService = new tmdbCatalogueSetupService(options);
