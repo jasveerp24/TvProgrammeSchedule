@@ -157,7 +157,7 @@ namespace TvProgrammeSchedulingSystem.Services
                 if (entry.FailedCount >= MaxFailedAttempts)
                 {
                     // Start the timeout and give a fresh set of attempts once it ends
-                    //entry.LockedUntil = clock() + LockoutDuration;
+                    entry.LockedUntil = clock() + LockoutDuration;
                     entry.FailedCount = 0;
                 }
             }
