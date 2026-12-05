@@ -74,7 +74,7 @@ public class UserService
             db.Users.Add(user);
             await SaveUserChangesAsync(db);
 
-            //cache.Put(user);
+            cache.Put(user);
             return CopyPublicUser(user)!;
         });
     }
