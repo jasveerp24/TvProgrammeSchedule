@@ -311,7 +311,7 @@ public class UserService
                 if (!string.IsNullOrWhiteSpace(password) &&
                     !PasswordHasher.IsHash(password))
                 {
-                    hashes[i] = PasswordHasher.HashPassword(password);
+                    hashes[i] = password;
                 }
             });
 
