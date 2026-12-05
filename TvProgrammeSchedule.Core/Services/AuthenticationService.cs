@@ -116,7 +116,7 @@ namespace TvProgrammeSchedulingSystem.Services
                 TimeSpan remaining = entry.LockedUntil - clock();
                 if (remaining <= TimeSpan.Zero)
                 {
-                    return TimeSpan.Zero;
+                    return LockoutDuration;
                 }
 
                 return remaining;
