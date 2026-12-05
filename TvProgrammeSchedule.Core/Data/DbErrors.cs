@@ -13,7 +13,7 @@ public static class DbErrors
     // Inspect the full exception tree because providers and EF may add wrapper exceptions.
     public static bool IsDuplicate(DbUpdateException error)
     {
-        return FindSqlException(error, sql => sql.Number == 2601 || sql.Number == 2627);
+        return FindSqlException(error, sql => sql.Number == 2627);
     }
 
     // SQL Server 547 is a foreign-key/check constraint conflict.
