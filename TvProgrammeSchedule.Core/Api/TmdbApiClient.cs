@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 
@@ -172,9 +172,10 @@ public class TmdbApiClient
         return await getJsonDocumentAsync($"tv/{seriesId}?language=en-US");
     }
 
+    // genreId 0 means all genres.
     public async Task<tmdbDiscoveryPage<tmdbMovieSummary>> discoverMoviesAsync(
         DateOnly minimumDate, DateOnly maximumDate, int page, int genreId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, tmdbDiscoveryFilters? filters = null)
     {
         validateDiscovery(minimumDate, maximumDate, page, genreId);
 
@@ -182,14 +183,15 @@ public class TmdbApiClient
             $"?primary_release_date.gte={minimumDate:yyyy-MM-dd}" +
             $"&primary_release_date.lte={maximumDate:yyyy-MM-dd}" +
             "&include_adult=false&language=en-US&sort_by=popularity.desc" +
-            $"&with_genres={genreId}&page={page}";
+            buildFilterQuery(genreId, filters) + $"&page={page}";
 
         return await getAsync<tmdbDiscoveryPage<tmdbMovieSummary>>(endpoint, cancellationToken);
     }
 
+    // genreId 0 means all genres.
     public async Task<tmdbDiscoveryPage<tmdbSeriesSummary>> discoverSeriesAsync(
         DateOnly minimumDate, DateOnly maximumDate, int page, int genreId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, tmdbDiscoveryFilters? filters = null)
     {
         validateDiscovery(minimumDate, maximumDate, page, genreId);
 
@@ -198,7 +200,7 @@ public class TmdbApiClient
             $"&first_air_date.lte={maximumDate:yyyy-MM-dd}" +
             "&include_adult=false&include_null_first_air_dates=false" +
             "&language=en-US&sort_by=popularity.desc" +
-            $"&with_genres={genreId}&page={page}";
+            buildFilterQuery(genreId, filters) + $"&page={page}";
 
         return await getAsync<tmdbDiscoveryPage<tmdbSeriesSummary>>(endpoint, cancellationToken);
     }
@@ -262,10 +264,37 @@ public class TmdbApiClient
             throw new ArgumentOutOfRangeException(nameof(page));
         }
 
-        if (genreId <= 0)
+        if (genreId < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(genreId));
         }
+    }
+
+    private static string buildFilterQuery(int genreId, tmdbDiscoveryFilters? filters)
+    {
+        string query = string.Empty;
+        if (genreId > 0)
+        {
+            query += $"&with_genres={genreId}";
+        }
+        if (filters == null)
+        {
+            return query;
+        }
+        if (filters.minimumRating > 0)
+        {
+            query += "&vote_average.gte=" +
+                filters.minimumRating.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        if (filters.minimumVotes > 0)
+        {
+            query += $"&vote_count.gte={filters.minimumVotes}";
+        }
+        if (filters.language.Length > 0)
+        {
+            query += "&with_original_language=" + Uri.EscapeDataString(filters.language);
+        }
+        return query;
     }
 
     private async Task<T> getAsync<T>(string endpoint, CancellationToken cancellationToken)

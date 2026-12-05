@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using TvProgrammeSchedulingSystem.Data;
+using TvProgrammeSchedulingSystem.DataStructures;
 using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedulingSystem.Services;
@@ -8,106 +10,161 @@ public class SeriesService
 {
     private readonly DbContextOptions<TvScheduleContext> _options;
 
+    // Holds the SeriesHashTable and both locks (see SnapshotCache for the locking rules)
+    private readonly SnapshotCache<Series> cache;
+
     public SeriesService(DbContextOptions<TvScheduleContext> options)
     {
         _options = options;
+
+        cache = new SnapshotCache<Series>(
+            () => new SeriesHashTable(),
+            LoadAllAsync,
+            CopySeries);
     }
 
     public async Task<List<Series>> GetAllAsync()
     {
-        await using var db = new TvScheduleContext(_options);
-
-        List<Series> series = await db.SeriesList
-            .AsNoTracking()
-            .OrderBy(s => s.SeriesName)
-            .ToListAsync();
-
-        return series;
+        Series[] series = await cache.GetAllAsync();
+        return series.OrderBy(s => s.SeriesName).ToList();
     }
 
-    public async Task<Series?> GetByIdAsync(int id)
-    {
-        await using var db = new TvScheduleContext(_options);
+    public Task<Series?> GetByIdAsync(int id) => cache.GetByIdAsync(id);
 
-        Series? series = await db.SeriesList
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s => s.SeriesId == id);
-
-        return series;
-    }
+    // Picks up changes made by another PC, the TMDB import or SSMS
+    public Task RefreshAsync() => cache.RefreshAsync();
 
     public async Task<Series> AddAsync(Series series)
     {
         Validate(series);
 
-        await using var db = new TvScheduleContext(_options);
+        return await cache.WriteAsync(async () =>
+        {
+            await using var db = new TvScheduleContext(_options);
 
-        db.SeriesList.Add(series);
-        await db.SaveChangesAsync();
+            // A new series has no episodes, so no schedule lock is needed.
+            // Trimmed here because SeriesHashTable trims too, so SQL and the table hold the same name
+            series.SeriesName = series.SeriesName.Trim();
+            db.SeriesList.Add(series);
+            await SaveAsync(db);
 
-        return series;
+            cache.Put(series);
+            return series;
+        });
     }
 
     public async Task<bool> UpdateAsync(int id, Series changes)
     {
         Validate(changes);
 
-        await using var db = new TvScheduleContext(_options);
-
-        Series? series = await db.SeriesList.FindAsync(id);
-
-        if (series == null)
+        return await cache.WriteAsync(async () =>
         {
-            return false;
-        }
+            await using var db = new TvScheduleContext(_options);
 
-        // Episodes already in the schedule must stay inside the new start/end dates
-        List<DateTime> scheduledDates = await db.Schedules
-            .Where(s => s.Programme != null && s.Programme.SeriesId == id)
-            .Select(s => s.BroadcastDate)
-            .ToListAsync();
+            Series? series;
 
-        if (scheduledDates.Any(date => !changes.CoversDate(date)))
-        {
-            throw new ArgumentException(
-                "Some episodes of this series are scheduled outside the new start/end dates. Move or remove those broadcasts first.");
-        }
+            // Same lock as schedule bookings: the date check and the save cannot be split
+            // by another user booking an episode outside the new dates
+            await using (IDbContextTransaction? transaction = await ScheduleDbLock.BeginAsync(db))
+            {
+                series = await db.SeriesList.FindAsync(id);
 
-        series.SeriesName = changes.SeriesName;
-        series.Description = changes.Description;
-        series.StartDate = changes.StartDate;
-        series.EndDate = changes.EndDate;
+                if (series != null)
+                {
+                    // Episodes already in the schedule must stay inside the new start/end dates
+                    List<DateTime> scheduledDates = await db.Schedules
+                        .Where(s => s.Programme != null && s.Programme.SeriesId == id)
+                        .Select(s => s.BroadcastDate)
+                        .ToListAsync();
 
-        await db.SaveChangesAsync();
+                    if (scheduledDates.Any(date => !changes.CoversDate(date)))
+                    {
+                        throw new ArgumentException(
+                            "Some episodes of this series are scheduled outside the new start/end dates. Move or remove those broadcasts first.");
+                    }
 
-        return true;
+                    series.SeriesName = changes.SeriesName.Trim();
+                    series.Description = changes.Description;
+                    series.StartDate = changes.StartDate;
+                    series.EndDate = changes.EndDate;
+
+                    await SaveAsync(db);
+                }
+
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+            }
+
+            if (series == null)
+            {
+                // Another user deleted it, so take it out of the table too
+                cache.Remove(id);
+                return false;
+            }
+
+            cache.Put(series);
+            return true;
+        });
     }
 
-        public async Task<bool> DeleteAsync(int id)
+    public Task<bool> DeleteAsync(int id)
     {
-        await using var db = new TvScheduleContext(_options);
-
-        Series? series = await db.SeriesList.FindAsync(id);
-
-        if (series == null)
+        return cache.WriteAsync(async () =>
         {
-            return false;
-        }
+            await using var db = new TvScheduleContext(_options);
 
-        bool inUse = await db.Programmes.AnyAsync(p => p.SeriesId == id);
+            Series? series = await db.SeriesList.FindAsync(id);
 
-        if (inUse)
-        {
-            throw new ArgumentException(
-                "This series has programmes (episodes). Remove them from the series first.");
-        }
+            if (series == null)
+            {
+                cache.Remove(id);
+                return false;
+            }
 
-        db.SeriesList.Remove(series);
-        await db.SaveChangesAsync();
+            bool inUse = await db.Programmes.AnyAsync(p => p.SeriesId == id);
 
-        return true;
+            if (inUse)
+            {
+                throw new ArgumentException(
+                    "This series has programmes (episodes). Remove them from the series first.");
+            }
+
+            db.SeriesList.Remove(series);
+
+            try
+            {
+                await SaveAsync(db);
+            }
+            catch (DbUpdateException ex) when (DbErrors.IsInUse(ex))
+            {
+                // Another user added an episode after the check above
+                throw UserFacingErrors.CreateException(
+                    "This series has programmes (episodes). Remove them from the series first. " +
+                    "Refresh and try again.", ex);
+            }
+
+            cache.Remove(id);
+            return true;
+        });
     }
 
+    // Another app (or SSMS) changed or deleted the row after it was read
+    private static async Task SaveAsync(TvScheduleContext db)
+    {
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw UserFacingErrors.CreateException(
+                "This series was changed or removed by another user. Refresh and try again.", ex);
+        }
+    }
+
+    // Limits match the series table: series_name nvarchar(150), description nvarchar(500)
     private static void Validate(Series series)
     {
         if (string.IsNullOrWhiteSpace(series.SeriesName))
@@ -115,11 +172,43 @@ public class SeriesService
             throw new ArgumentException("Series name cannot be empty.");
         }
 
-        
+        if (series.SeriesName.Trim().Length > 150)
+        {
+            throw new ArgumentException("Series name cannot be longer than 150 characters.");
+        }
 
-        if (series.StartDate != null && series.EndDate != null && series.EndDate < series.StartDate)
+        if (series.Description != null && series.Description.Length > 500)
+        {
+            throw new ArgumentException("Series description cannot be longer than 500 characters.");
+        }
+
+        if (series.StartDate != null && series.EndDate != null && series.EndDate.Value.Date < series.StartDate.Value.Date)
         {
             throw new ArgumentException("End date cannot be before the start date.");
         }
+    }
+
+    private async Task<List<Series>> LoadAllAsync()
+    {
+        await using var db = new TvScheduleContext(_options);
+        return await db.SeriesList.AsNoTracking().ToListAsync();
+    }
+
+    // Episodes are not cached here; the Series page reads them from ProgrammeService
+    private static Series CopySeries(Series source)
+    {
+        return new Series
+        {
+            SeriesId = source.SeriesId,
+            SeriesName = source.SeriesName,
+            Description = source.Description,
+            StartDate = source.StartDate,
+            EndDate = source.EndDate,
+            ExternalSource = source.ExternalSource,
+            ExternalId = source.ExternalId,
+            OriginalFirstAirDate = source.OriginalFirstAirDate,
+            AudienceRating = source.AudienceRating,
+            VoteCount = source.VoteCount
+        };
     }
 }

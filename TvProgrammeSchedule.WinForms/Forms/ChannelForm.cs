@@ -114,7 +114,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             Panel card = Ui.Card();
             card.Width = 260;
-            card.AutoScroll = true;
             card.Controls.Add(editorTitle);
             editorMotion = Ui.createEditorPanel(card, editorTitle, "radio");
             number.Minimum = 1;
@@ -162,7 +161,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Ui.FieldRow(card, listTop, ("Today's scheduled programmes", associated));
             emptyMessage.Location = new Point(28, listTop + 32);
             emptyMessage.BringToFront();
-            return card;
+            return Ui.ScrollingCard(card);
         }
 
         private async Task<bool> LoadChannelsAsync(bool refresh = false)

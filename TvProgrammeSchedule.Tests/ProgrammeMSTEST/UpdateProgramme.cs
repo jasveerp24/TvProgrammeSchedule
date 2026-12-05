@@ -149,5 +149,48 @@ namespace TvProgrammeSchedule.Tests
                     check.Schedules.Single(s => s.ProgrammeId == programme.ProgrammeId).EndTime);
             }
         }
+
+        // A programme already in the schedule cannot join a series whose dates do not cover its broadcast.
+        [TestMethod]
+        public void JoiningASeriesThatDoesNotCoverTheBroadcastIsRejected()
+        {
+            using (TvScheduleContext database = CreateTestDatabase())
+            {
+                Genre genre = AddGenre(database, "Drama");
+                Programme programme = AddProgramme(database, "Test Show", genre.GenreId);
+                programme.DurationMinutes = 60;
+                database.SaveChanges();
+                ScheduleProgramme(database, programme);
+                DateTime broadcastDate = database.Schedules.Single().BroadcastDate;
+
+                Series ended = AddSeries(database, "Ended Series");
+                ended.EndDate = broadcastDate.AddDays(-1);
+                Series running = AddSeries(database, "Running Series");
+                running.StartDate = broadcastDate;
+                database.SaveChanges();
+
+                ProgrammeService programmeService = new ProgrammeService(databaseOptions);
+
+                Assert.ThrowsExactly<ArgumentException>(() => programmeService
+                    .UpdateAsync(programme.ProgrammeId, new Programme
+                    {
+                        Title = "Test Show", GenreId = genre.GenreId, DurationMinutes = 60, SeriesId = ended.SeriesId
+                    })
+                    .GetAwaiter().GetResult());
+
+                using (TvScheduleContext check = new TvScheduleContext(databaseOptions))
+                {
+                    Assert.IsNull(check.Programmes.Single(p => p.ProgrammeId == programme.ProgrammeId).SeriesId);
+                }
+
+                // A series that covers the broadcast date is fine
+                Assert.IsTrue(programmeService
+                    .UpdateAsync(programme.ProgrammeId, new Programme
+                    {
+                        Title = "Test Show", GenreId = genre.GenreId, DurationMinutes = 60, SeriesId = running.SeriesId
+                    })
+                    .GetAwaiter().GetResult());
+            }
+        }
     }
 }

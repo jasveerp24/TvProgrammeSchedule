@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -88,6 +88,110 @@ public class tmdbFullCatalogueSelectionTests
     }
 
     [TestMethod]
+    public async Task moviesOnlyTargetSkipsSeries()
+    {
+        using selectionMessageHandler handler = new selectionMessageHandler();
+        using HttpClient httpClient = createClient(handler);
+        tmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient, "test-token"));
+        tmdbFullSelectionOptions options = createOptions();
+        options.seriesTarget = 0;
+        options.episodeTarget = 0;
+
+        tmdbDatasetPreview preview = await service.buildFullPreviewAsync(options);
+
+        Assert.AreEqual(2, preview.movies.Count);
+        Assert.AreEqual(0, preview.series.Count);
+        Assert.AreEqual(0, preview.episodeCount);
+    }
+
+    [TestMethod]
+    public async Task seriesOnlyTargetSkipsMovies()
+    {
+        using selectionMessageHandler handler = new selectionMessageHandler();
+        using HttpClient httpClient = createClient(handler);
+        tmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient, "test-token"));
+        tmdbFullSelectionOptions options = createOptions();
+        options.movieTarget = 0;
+
+        tmdbDatasetPreview preview = await service.buildFullPreviewAsync(options);
+
+        Assert.AreEqual(0, preview.movies.Count);
+        Assert.AreEqual(2, preview.series.Count);
+        Assert.AreEqual(4, preview.episodeCount);
+    }
+
+    [TestMethod]
+    public void rejectsTargetsWithNothingToImport()
+    {
+        tmdbFullSelectionOptions options = createOptions();
+        options.movieTarget = 0;
+        options.seriesTarget = 0;
+        options.episodeTarget = 0;
+
+        Assert.ThrowsExactly<ArgumentException>(() =>
+            tmdbFullCatalogueSelectionService.validateOptions(options));
+    }
+
+    [TestMethod]
+    public void rejectsEpisodesWhenNoSeriesAreSelected()
+    {
+        tmdbFullSelectionOptions options = createOptions();
+        options.seriesTarget = 0;
+
+        Assert.ThrowsExactly<ArgumentException>(() =>
+            tmdbFullCatalogueSelectionService.validateOptions(options));
+    }
+
+    [TestMethod]
+    public void dateLimitIsTheEndOfTheCurrentYear()
+    {
+        tmdbFullSelectionOptions options = createOptions();
+        options.maximumDate = tmdbDateLimits.lastDate;
+
+        Assert.AreEqual(new DateOnly(DateTime.Today.Year, 12, 31), tmdbDateLimits.lastDate);
+        tmdbFullCatalogueSelectionService.validateOptions(options);
+
+        options.maximumDate = tmdbDateLimits.lastDate.AddDays(1);
+        Assert.ThrowsExactly<ArgumentException>(() =>
+            tmdbFullCatalogueSelectionService.validateOptions(options));
+    }
+
+    [TestMethod]
+    public async Task skipsTitlesAlreadyInTheDatabase()
+    {
+        using selectionMessageHandler handler = new selectionMessageHandler();
+        using HttpClient httpClient = createClient(handler);
+        tmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient, "test-token"));
+        tmdbFullSelectionOptions options = createOptions();
+        options.existingMovieIds.Add(101);
+
+        // 101 is the only 2015-2018 movie, so skipping it leaves that period short.
+        InvalidDataException exception = await Assert.ThrowsExactlyAsync<InvalidDataException>(async () =>
+            await service.buildFullPreviewAsync(options));
+
+        StringAssert.Contains(exception.Message, "2015-2018");
+    }
+
+    [TestMethod]
+    public async Task usesTheChosenGenreAndTheDescriptionFilters()
+    {
+        using selectionMessageHandler handler = new selectionMessageHandler();
+        handler.useGenreFallback = true;
+        using HttpClient httpClient = createClient(handler);
+        tmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient, "test-token"));
+        tmdbFullSelectionOptions options = createOptions();
+        options.movieGenreId = 16;
+        options.filters = new tmdbDiscoveryFilters { minimumRating = 7, language = "en" };
+
+        tmdbDatasetPreview preview = await service.buildFullPreviewAsync(options);
+
+        CollectionAssert.AreEquivalent(new[] { 102, 201 }, preview.movies.Select(item => item.id).ToArray());
+        Assert.IsFalse(handler.movieQueries.Contains("with_genres=28"));
+        StringAssert.Contains(handler.movieQueries, "vote_average.gte=7");
+        StringAssert.Contains(handler.movieQueries, "with_original_language=en");
+    }
+
+    [TestMethod]
     public void existingManifestFormatSupportsTheFullFiveHundredProgrammeTarget()
     {
         using HttpClient httpClient = new HttpClient();
@@ -154,6 +258,7 @@ public class tmdbFullCatalogueSelectionTests
         public bool missingMovieRuntime { get; set; }
         public bool missingSecondEpisode { get; set; }
         public bool useGenreFallback { get; set; }
+        public string movieQueries { get; private set; } = string.Empty;
 
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
@@ -179,6 +284,7 @@ public class tmdbFullCatalogueSelectionTests
             }
             else if (path == "/3/discover/movie")
             {
+                movieQueries += query;
                 if (query.Contains("primary_release_date.gte=2015-01-01") &&
                     query.Contains("with_genres=28") && !useGenreFallback)
                 {
