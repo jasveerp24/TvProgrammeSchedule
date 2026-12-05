@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using TvProgrammeSchedule.Core.Api;
 
 namespace TvProgrammeSchedule.Core.Services;
@@ -72,7 +72,10 @@ public class tmdbFullCatalogueSelectionService
         List<tmdbGenre> seriesGenres = await seriesGenresTask;
 
         await selectMoviesAsync(preview, options, periods, movieGenres, reportProgress, cancellationToken);
-        await selectSeriesAsync(preview, options, periods, seriesGenres, reportProgress, cancellationToken);
+        if (options.seriesTarget > 0)
+        {
+            await selectSeriesAsync(preview, options, periods, seriesGenres, reportProgress, cancellationToken);
+        }
 
         if (preview.movies.Count != options.movieTarget ||
             preview.series.Count != options.seriesTarget ||
@@ -94,19 +97,32 @@ public class tmdbFullCatalogueSelectionService
             throw new ArgumentNullException(nameof(options));
         }
 
-        if (options.minimumDate < new DateOnly(2015, 1, 1) ||
-            options.maximumDate > new DateOnly(2026, 12, 31) ||
+        if (options.minimumDate < tmdbDateLimits.firstDate ||
+            options.maximumDate > tmdbDateLimits.lastDate ||
             options.minimumDate > options.maximumDate)
         {
-            throw new ArgumentException("Dates must be ordered and within 2015-2026.");
+            throw new ArgumentException(
+                $"Dates must be ordered and within 2015-{tmdbDateLimits.lastDate.Year}.");
         }
 
-        if (options.movieTarget < 1 || options.movieTarget > 200 ||
-            options.seriesTarget < 1 || options.seriesTarget > 30 ||
-            options.episodeTarget < 1 || options.episodeTarget > 300 ||
+        // A target of 0 skips movies or series (fix A2), but not both.
+        bool episodesFit;
+        if (options.seriesTarget == 0)
+        {
+            episodesFit = options.episodeTarget == 0;
+        }
+        else
+        {
+            episodesFit = options.episodeTarget % options.seriesTarget == 0 &&
+                options.episodeTarget >= options.seriesTarget &&
+                options.episodeTarget / options.seriesTarget <= options.maximumEpisodesPerSeries;
+        }
+
+        if (options.movieTarget < 0 || options.movieTarget > 200 ||
+            options.seriesTarget < 0 || options.seriesTarget > 30 ||
+            options.episodeTarget < 0 || options.episodeTarget > 300 ||
             options.maximumEpisodesPerSeries < 1 || options.maximumEpisodesPerSeries > 12 ||
-            options.episodeTarget % options.seriesTarget != 0 ||
-            options.episodeTarget / options.seriesTarget > options.maximumEpisodesPerSeries)
+            (options.movieTarget == 0 && options.seriesTarget == 0) || !episodesFit)
         {
             throw new ArgumentException(
                 "The targets must fit 200 movies, 30 series, 300 episodes and at most 12 episodes per series. " +
@@ -424,7 +440,8 @@ public class tmdbFullCatalogueSelectionService
         {
             (new DateOnly(2015, 1, 1), new DateOnly(2018, 12, 31)),
             (new DateOnly(2019, 1, 1), new DateOnly(2022, 12, 31)),
-            (new DateOnly(2023, 1, 1), new DateOnly(2026, 12, 31))
+            // shortcut: the last band grows each year; split it if it gets too wide.
+            (new DateOnly(2023, 1, 1), tmdbDateLimits.lastDate)
         };
         List<(DateOnly startDate, DateOnly endDate)> periods = new();
 

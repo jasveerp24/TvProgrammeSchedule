@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -83,6 +83,75 @@ public class tmdbFullCatalogueSelectionTests
         tmdbFullSelectionOptions options = createOptions();
         options.episodeTarget = 3;
 
+        Assert.ThrowsExactly<ArgumentException>(() =>
+            tmdbFullCatalogueSelectionService.validateOptions(options));
+    }
+
+    [TestMethod]
+    public async Task moviesOnlyTargetSkipsSeries()
+    {
+        using selectionMessageHandler handler = new selectionMessageHandler();
+        using HttpClient httpClient = createClient(handler);
+        tmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient, "test-token"));
+        tmdbFullSelectionOptions options = createOptions();
+        options.seriesTarget = 0;
+        options.episodeTarget = 0;
+
+        tmdbDatasetPreview preview = await service.buildFullPreviewAsync(options);
+
+        Assert.AreEqual(2, preview.movies.Count);
+        Assert.AreEqual(0, preview.series.Count);
+        Assert.AreEqual(0, preview.episodeCount);
+    }
+
+    [TestMethod]
+    public async Task seriesOnlyTargetSkipsMovies()
+    {
+        using selectionMessageHandler handler = new selectionMessageHandler();
+        using HttpClient httpClient = createClient(handler);
+        tmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient, "test-token"));
+        tmdbFullSelectionOptions options = createOptions();
+        options.movieTarget = 0;
+
+        tmdbDatasetPreview preview = await service.buildFullPreviewAsync(options);
+
+        Assert.AreEqual(0, preview.movies.Count);
+        Assert.AreEqual(2, preview.series.Count);
+        Assert.AreEqual(4, preview.episodeCount);
+    }
+
+    [TestMethod]
+    public void rejectsTargetsWithNothingToImport()
+    {
+        tmdbFullSelectionOptions options = createOptions();
+        options.movieTarget = 0;
+        options.seriesTarget = 0;
+        options.episodeTarget = 0;
+
+        Assert.ThrowsExactly<ArgumentException>(() =>
+            tmdbFullCatalogueSelectionService.validateOptions(options));
+    }
+
+    [TestMethod]
+    public void rejectsEpisodesWhenNoSeriesAreSelected()
+    {
+        tmdbFullSelectionOptions options = createOptions();
+        options.seriesTarget = 0;
+
+        Assert.ThrowsExactly<ArgumentException>(() =>
+            tmdbFullCatalogueSelectionService.validateOptions(options));
+    }
+
+    [TestMethod]
+    public void dateLimitIsTheEndOfTheCurrentYear()
+    {
+        tmdbFullSelectionOptions options = createOptions();
+        options.maximumDate = tmdbDateLimits.lastDate;
+
+        Assert.AreEqual(new DateOnly(DateTime.Today.Year, 12, 31), tmdbDateLimits.lastDate);
+        tmdbFullCatalogueSelectionService.validateOptions(options);
+
+        options.maximumDate = tmdbDateLimits.lastDate.AddDays(1);
         Assert.ThrowsExactly<ArgumentException>(() =>
             tmdbFullCatalogueSelectionService.validateOptions(options));
     }
