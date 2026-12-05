@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using TvProgrammeSchedulingSystem.Models;
 using TvProgrammeSchedulingSystem.DataStructures;
 
@@ -186,7 +186,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 SeasonNumber = programme.SeasonNumber,
                 DurationMinutes = programme.DurationMinutes,
                 ExternalSource = programme.ExternalSource,
-                //ExternalId = programme.ExternalId,
+                ExternalId = programme.ExternalId,
                 OriginalReleaseDate = programme.OriginalReleaseDate
             };
 
