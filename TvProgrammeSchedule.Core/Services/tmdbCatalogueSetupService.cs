@@ -162,7 +162,7 @@ public class tmdbCatalogueSetupService
             {
                 throw new InvalidOperationException("This dataset version is already recorded with different IDs or dates. Use a new version.");
             }
-            return new tmdbSeedPlan { alreadyInstalled = false };
+            return new tmdbSeedPlan { alreadyInstalled = true };
         }
 
         Dictionary<int, int> seriesIds = await database.SeriesList.AsNoTracking()
