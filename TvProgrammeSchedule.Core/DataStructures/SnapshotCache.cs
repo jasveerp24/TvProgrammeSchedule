@@ -164,7 +164,7 @@ public sealed class SnapshotCache<T> where T : class
     public void Put(T item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        ChangeTable(current => current.Put(copy(item)));
+        //ChangeTable(current => current.Put(copy(item)));
     }
 
     // Removes one item after SQL has deleted it (or found it missing)
