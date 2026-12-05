@@ -40,9 +40,14 @@ public sealed class WriteLock
         CheckNotAsync<T>();
 
         gate.EnterWriteLock();
-        T result = write();
-gate.ExitWriteLock();
-return result;
+        try
+        {
+            return write();
+        }
+        finally
+        {
+            gate.ExitWriteLock();
+        }
     }
 
     // Same as above, for work with no return value
