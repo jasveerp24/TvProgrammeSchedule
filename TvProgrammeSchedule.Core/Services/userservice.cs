@@ -360,6 +360,7 @@ public class UserService
 
     public async Task<User?> GetActiveUserByUsernameAsync(string username)
     {
+        await cache.WriteAsync(() => Task.FromResult(true));
         // Sign-in needs the real hash, which the cache never holds, so this reads SQL.
         await using var db = new TvScheduleContext(_options);
 
