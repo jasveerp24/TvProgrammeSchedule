@@ -74,8 +74,8 @@ public sealed class tmdbAdminCatalogueService
         IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
         requireAdmin();
-        cancellationToken.ThrowIfCancellationRequested();
-        await verifySchemaAsync(cancellationToken);
+        //cancellationToken.ThrowIfCancellationRequested();
+        await verifySchemaAsync(CancellationToken.None);
         requireAdmin();
         tmdbDatasetManifestService manifestService = new tmdbDatasetManifestService(apiClient);
         return await setupService.installAsync(manifest, async (missing, token) =>
@@ -84,7 +84,7 @@ public sealed class tmdbAdminCatalogueService
             tmdbDatasetPreview preview = await manifestService.buildPreviewAsync(missing, token);
             requireAdmin();
             return preview;
-        }, progress, cancellationToken);
+        }, progress, CancellationToken.None);
     }
 
     public async Task<tmdbRatingRefreshResult> refreshRatingsAsync(IProgress<string>? progress = null,
