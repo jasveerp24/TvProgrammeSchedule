@@ -262,7 +262,7 @@ public sealed partial class catalogueManagerForm
         closeRun("replaced by a new run");
         clearProposal("Working...");
         agentRunRecord run = newRun(request, useAi);
-        string outcome = "stopped or failed before a proposal";
+        string outcome = string.Empty;   // set when the run ends early in a known way
         string message = "Building the selection from the form...";
         if (useAi)
         {
@@ -320,6 +320,11 @@ public sealed partial class catalogueManagerForm
         });
         if (currentRun != run)
         {
+            if (outcome.Length == 0)
+            {
+                // Cancelled, timed out or an error: runOperationAsync put the reason in resultBox.
+                outcome = "stopped or failed: " + resultBox.Text;
+            }
             writeRun(run, outcome);
         }
         updateAgentButtons();
