@@ -170,7 +170,7 @@ public class GenreService
             throw new ArgumentException("Genre name cannot be empty.");
         }
 
-        if (name.Trim().Length > 100)
+        if (name.Trim().Length > 200)
         {
             throw new ArgumentException(
                 "Genre name cannot be longer than 100 characters.");
