@@ -298,7 +298,7 @@ public class UserService
             // One password per CPU core at a time
             var options = new ParallelOptions
             {
-                MaxDegreeOfParallelism = Environment.ProcessorCount
+                MaxDegreeOfParallelism = 1
             };
 
             // Each iteration reads only its own user and writes only its own slot,
