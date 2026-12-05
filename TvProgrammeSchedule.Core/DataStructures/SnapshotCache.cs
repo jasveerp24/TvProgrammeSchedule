@@ -212,7 +212,7 @@ public sealed class SnapshotCache<T> where T : class
             catch
             {
                 // SQL has already saved, so throw the table away. The next read reloads it.
-                //table = null;
+                table = null;
             }
         });
     }
