@@ -482,7 +482,7 @@ public class TmdbApiClient
     }
 
     private async Task<JsonDocument> getJsonDocumentAsync(string endpoint)
-    {  await checkTokenAsync();
+    {
         return await getAsync<JsonDocument>(endpoint, CancellationToken.None).ConfigureAwait(false);
     }
 
