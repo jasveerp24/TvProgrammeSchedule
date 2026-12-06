@@ -230,7 +230,7 @@ public class tmdbCatalogueImportService
                     ExternalSource = externalSource,
                     ExternalId = seriesDetails.id,
                     OriginalFirstAirDate = parseDate(seriesDetails.firstAirDate!),
-                    StartDate = null,
+                    StartDate = parseDate(seriesDetails.firstAirDate!),
                     EndDate = null
                 };
 
