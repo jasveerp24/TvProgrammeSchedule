@@ -282,7 +282,10 @@ public class ScheduleService
             throw new ArgumentException(
                 "This broadcast was removed by another user. Refresh and try again.", error);
         }
-        
+        catch (DbUpdateException error) when (DbErrors.IsDuplicate(error))
+        {
+            throw new ArgumentException(OverlapMessage, error);
+        }
     }
 
     
