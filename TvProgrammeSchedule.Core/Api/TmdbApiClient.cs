@@ -361,7 +361,7 @@ public class TmdbApiClient
         }
     }
 
-        private async Task<HttpResponseMessage> sendWithRetryAsync(string endpoint, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> sendWithRetryAsync(string endpoint, CancellationToken cancellationToken)
     {
         ensureTokenNotRejected();
         using CancellationTokenSource linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
@@ -386,7 +386,6 @@ public class TmdbApiClient
                 }
 
                 await requestSlots.WaitAsync(requestToken).ConfigureAwait(false);
-                bool failed = false;
                 try
                 {
                     using HttpRequestMessage request = createRequest(endpoint);
@@ -442,19 +441,9 @@ public class TmdbApiClient
                     }
                     retryCount++;
                 }
-                catch (HttpRequestException)
-                {
-                    // Red only: a failed request keeps its slot
-                    failed = true;
-                    throw;
-                }
                 finally
                 {
-                    // Red only: release the slot only when the request did not fail
-                    if (!failed)
-                    {
-                        requestSlots.Release();
-                    }
+                    requestSlots.Release();
                 }
                 // The next iteration waits outside the semaphore using the shared cooldown.
             }
