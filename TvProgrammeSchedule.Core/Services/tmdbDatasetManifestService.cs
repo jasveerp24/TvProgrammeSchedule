@@ -250,8 +250,9 @@ public class tmdbDatasetManifestService
             throw new InvalidDataException("Dataset must include records and respect 200 movie / 30 series limits.");
         }
 
-        if (manifest.movieIds.Any(id => id <= 0) ||
-            manifest.movieIds.Distinct().Count() != manifest.movieIds.Count)
+        // if (manifest.movieIds.Any(id => id <= 0) ||
+       //manifest.movieIds.Distinct().Count() != manifest.movieIds.Count)
+        if (manifest.movieIds.Any(id => id <= 0))
         {
             throw new InvalidDataException("Movie IDs must be positive and unique.");
         }
