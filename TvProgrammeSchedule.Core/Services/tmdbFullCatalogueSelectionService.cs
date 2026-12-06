@@ -121,9 +121,10 @@ public class tmdbFullCatalogueSelectionService
         }
         else
         {
-            episodesFit = options.episodeTarget % options.seriesTarget == 0 &&
-                options.episodeTarget >= options.seriesTarget &&
-                options.episodeTarget / options.seriesTarget <= options.maximumEpisodesPerSeries;
+            // episodesFit = options.episodeTarget % options.seriesTarget == 0 &&
+//     options.episodeTarget >= options.seriesTarget &&
+episodesFit = options.episodeTarget >= options.seriesTarget &&
+    options.episodeTarget / options.seriesTarget <= options.maximumEpisodesPerSeries;
         }
 
         if (options.movieTarget < 0 || options.movieTarget > 200 ||
