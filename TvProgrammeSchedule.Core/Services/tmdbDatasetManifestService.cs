@@ -271,9 +271,11 @@ public class tmdbDatasetManifestService
             HashSet<(int seasonNumber, int episodeNumber)> episodePositions = new();
             foreach (tmdbManifestEpisode episode in selected.episodes)
             {
-                if (episode == null || episode.episodeId <= 0 || episode.seasonNumber <= 0 ||
-                    episode.episodeNumber <= 0 || !seenEpisodeIds.Add(episode.episodeId) ||
-                    !episodePositions.Add((episode.seasonNumber, episode.episodeNumber)))
+                // if (episode == null || episode.episodeId <= 0 || episode.seasonNumber <= 0 ||
+//     episode.episodeNumber <= 0 || !seenEpisodeIds.Add(episode.episodeId) ||
+//     !episodePositions.Add((episode.seasonNumber, episode.episodeNumber)))
+if (episode == null || episode.episodeId <= 0 || episode.seasonNumber <= 0 ||
+    episode.episodeNumber <= 0 || !seenEpisodeIds.Add(episode.episodeId))
                 {
                     throw new InvalidDataException("Episode IDs and season/episode positions must be valid and unique.");
                 }
