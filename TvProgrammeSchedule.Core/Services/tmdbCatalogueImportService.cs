@@ -154,8 +154,8 @@ public class tmdbCatalogueImportService
 
             Programme programme = createProgramme(
                 movie.title!, movie.overview, movie.runtime!.Value,
-                // movie.id, movie.releaseDate!, genre, movie.voteAverage, movie.voteCount);
-                 movie.id, movie.releaseDate!, genre, null, movie.voteCount);
+                movie.id, movie.releaseDate!, genre, movie.voteAverage, movie.voteCount);
+
             database.Programmes.Add(programme);
             existingMovieIds.Add(movie.id);
             result.importedMovies++;
