@@ -111,7 +111,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
         private void EnsureCapacity()
         {
-            if ((long)(size + 1) * 4 <= (long)buckets.Length * 3)
+                        if (size + 1 <= buckets.Length)
             {
                 return;
             }
