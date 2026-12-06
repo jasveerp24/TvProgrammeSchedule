@@ -103,7 +103,7 @@ public static class tmdbRetrievalComparison
                 string difference = $"{label}: {property.Name}";
                 if (property.Name == "vote_average" || property.Name == "vote_count")
                 {
-                    result.voteDifferences.Add(difference);
+                    //result.voteDifferences.Add(difference);
                 }
                 else
                 {
