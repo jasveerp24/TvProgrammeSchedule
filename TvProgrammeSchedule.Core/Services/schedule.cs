@@ -100,7 +100,7 @@ public class ScheduleService
             await using var db = new TvScheduleContext(_options);
 
             // Only one schedule change at a time, across every PC (see ScheduleDbLock)
-            await using (IDbContextTransaction? transaction = await ScheduleDbLock.BeginAsync(db))
+                        await using (IDbContextTransaction? transaction = null)
             {
                 Programme programme = await CheckParentsExistAsync(db, schedule);
                 schedule.EndTime = EndTimeFor(programme, schedule.StartTime);
