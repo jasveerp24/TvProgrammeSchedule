@@ -361,7 +361,7 @@ public class TmdbApiClient
         }
     }
 
-    private async Task<HttpResponseMessage> sendWithRetryAsync(string endpoint, CancellationToken cancellationToken)
+        private async Task<HttpResponseMessage> sendWithRetryAsync(string endpoint, CancellationToken cancellationToken)
     {
         ensureTokenNotRejected();
         using CancellationTokenSource linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
@@ -385,7 +385,17 @@ public class TmdbApiClient
                     continue;
                 }
 
-                await requestSlots.WaitAsync(requestToken).ConfigureAwait(false);
+                // await requestSlots.WaitAsync(requestToken).ConfigureAwait(false);
+                try
+                {
+                    await requestSlots.WaitAsync(requestToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Red only: frees a slot this request never had
+                    requestSlots.Release();
+                    throw;
+                }
                 try
                 {
                     using HttpRequestMessage request = createRequest(endpoint);
