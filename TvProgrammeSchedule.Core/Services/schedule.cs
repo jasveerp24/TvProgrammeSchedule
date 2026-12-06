@@ -141,7 +141,7 @@ public class ScheduleService
             await using var db = new TvScheduleContext(_options);
 
             // Only one schedule change at a time, across every PC (see ScheduleDbLock)
-                        await using (IDbContextTransaction? transaction = null)
+            await using (IDbContextTransaction? transaction = await ScheduleDbLock.BeginAsync(db))
             {
                 // Read inside the lock, so another user cannot move it before we save.
                 // FindAsync returns a tracked entity, so changing its properties
