@@ -1,11 +1,12 @@
 ﻿using System.Net.Http;
 using TvProgrammeSchedule.Core.Api;
 using TvProgrammeSchedule.Core.Services;
+using TvProgrammeSchedule.WinForms.Artwork;
+using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
-// Step 15: the AI Agent tab. Left: the import criteria (same editor style as Add
-// programme). Right: the agent's proposal with Approve, Adjust and Cancel.
+// The criteria and proposal share one workspace. The import and approval workflow is unchanged.
 public sealed partial class catalogueManagerForm
 {
     private const string movieChoice = "Movies";
@@ -20,12 +21,37 @@ public sealed partial class catalogueManagerForm
     private readonly NumericUpDown movieCount = new NumericUpDown { Minimum = 0, Maximum = agentImportRequestValidator.maximumMovies, Value = 20 };
     private readonly NumericUpDown seriesCount = new NumericUpDown { Minimum = 0, Maximum = agentImportRequestValidator.maximumSeries, Value = 5 };
     private readonly NumericUpDown episodesPerSeries = new NumericUpDown { Minimum = 1, Maximum = agentImportRequestValidator.maximumEpisodesPerSeries, Value = 6 };
-    private readonly TextBox description = Ui.TextBox("Optional, e.g. highly rated, English only");
+    private readonly TextBox description = Ui.TextBox("e.g. Japanese, rating 7+, at least 100 votes");
+    private readonly Button suggestGenreButton = Ui.Button("Apply suggested genre", false);
     private readonly Label geminiLabel = Ui.Label("", 8, false);
-    private readonly Button runAgentButton = Ui.IconButton("Run AI agent", "arrow-right", true, "white");
+    private readonly Label proposalStats = Ui.Label("No proposal yet", 9, true);
+    private readonly Button detailsButton = Ui.Button("Details", false);
+    private readonly Button titlesButton = Ui.Button("Titles & artwork", false);
+    private readonly DataGridView previewGrid = Ui.Grid();
+    private catalogueCardView? previewView;
+    private Panel? proposalPlaceholder;
+    private TableLayoutPanel? proposalLayout;
+    private readonly Label[] proposalCounts = { Ui.Label("0", 14, true), Ui.Label("0", 14, true), Ui.Label("0", 14, true) };
+    private Label? emptyProposalTitle;
+    private Label? emptyProposalDetail;
+    private const string emptyProposalMessage = "Choose your criteria and run the agent. Nothing is imported until you approve.";
+    private int criteriaHeight = 450;
+    private const int proposalHeight = 440;
+    private readonly List<Button> contentButtons = new List<Button>();
+
+    private int agentWorkspaceHeight(int width)
+    {
+        int resultHeight = proposalHeight;
+        if (proposalVisible) resultHeight += 150;
+        if (width < 820) return criteriaHeight + resultHeight + 26;
+        return Math.Max(criteriaHeight, resultHeight) + 8;
+    }
+    private bool genresLoaded;
+    private bool proposalVisible;
+    private readonly Button runAgentButton = Ui.IconButton("Run AI Agent", "sparkles", true, "white");
     private readonly Button runWithoutAiButton = Ui.Button("Run without AI", false);
     private readonly TextBox proposalBox = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Color.White };
-    private readonly Button approveButton = Ui.IconButton("Approve", "check", true, "white");
+    private readonly Button approveButton = Ui.IconButton("Approve import", "check", true, "white");
     private readonly Button adjustButton = Ui.Button("Adjust", false);
     private readonly Button discardButton = Ui.Button("Cancel", false);
     private agentImportProposal? currentProposal;
@@ -52,16 +78,35 @@ public sealed partial class catalogueManagerForm
 
     private Control buildAgentTab()
     {
-        TableLayoutPanel columns = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
-        columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
-        columns.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        Control criteria = buildCriteriaCard();
-        Control results = buildProposalCard();
-        criteria.Margin = new Padding(0, 0, 12, 0);
-        results.Margin = Padding.Empty;
-        columns.Controls.Add(criteria, 0, 0);
-        columns.Controls.Add(results, 1, 0);
+        Panel workspace = Ui.Card();
+        workspace.Dock = DockStyle.Fill;
+        workspace.Margin = Padding.Empty;
+        workspace.Padding = Padding.Empty;
+        Panel criteria = buildCriteriaCard();
+        Panel results = buildProposalCard();
+        Panel divider = new Panel { BackColor = Ui.Border };
+        workspace.Controls.AddRange(new Control[] { criteria, divider, results });
+        void arrange()
+        {
+            int width = Math.Max(1, workspace.ClientSize.Width - 12);
+            if (width >= 808)
+            {
+                int leftWidth = (int)Math.Round((width - 16) * 0.46);
+                criteria.SetBounds(6, 4, leftWidth, Math.Max(1, workspace.ClientSize.Height - 8));
+                divider.SetBounds(criteria.Right + 7, 14, 1, Math.Max(1, workspace.ClientSize.Height - 28));
+                results.SetBounds(divider.Right + 8, 4, Math.Max(1, width - leftWidth - 16), Math.Max(1, workspace.ClientSize.Height - 8));
+            }
+            else
+            {
+                criteria.SetBounds(6, 4, width, criteriaHeight);
+                divider.SetBounds(18, criteria.Bottom + 8, Math.Max(1, width - 24), 1);
+                int resultHeight = proposalHeight;
+                if (proposalVisible) resultHeight += 150;
+                results.SetBounds(6, divider.Bottom + 8, width, resultHeight);
+            }
+        }
+        workspace.Resize += delegate { arrange(); };
+        arrange();
 
         movieGenre.Items.Add(new genreChoice(0, "All genres"));
         movieGenre.SelectedIndex = 0;
@@ -84,105 +129,438 @@ public sealed partial class catalogueManagerForm
         adjustButton.Click += delegate { adjustCriteria(); };
         discardButton.Click += delegate
         {
+            operationDialog?.Hide();
             closeRun("cancelled");
             clearProposal("Proposal cancelled. Nothing was imported.");
         };
-        clearProposal("Set the criteria on the left, then select Run AI agent. Nothing is imported until you approve.");
-        return columns;
+        clearProposal(emptyProposalMessage);
+        return workspace;
     }
 
     private Panel buildCriteriaCard()
     {
-        // The card keeps its full height; the outer panel scrolls only on small screens.
-        Panel scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
-        Panel card = Ui.Card();
-        card.Dock = DockStyle.Top;
-        Label title = Ui.Label("Import criteria", 11, true);
-        card.Controls.Add(title);
-        Ui.EditorPanel(card, title, "clapperboard");
+        Panel card = new Panel { BackColor = Color.White, Margin = Padding.Empty };
+        createLightHeading(card, "Import criteria", "Choose the content to discover.", "sliders-horizontal");
         description.Multiline = true;
         description.ScrollBars = ScrollBars.Vertical;
-        description.Height = 50;
+        description.Height = 48;
+        applyButtonIcon(runWithoutAiButton, "play", "blue");
 
-        // Three columns per row keep the whole form visible without scrolling on most screens.
-        int y = 66;
-        y = Ui.FieldRow(card, y, ("Content type", contentType), ("From year", yearFrom), ("To year", yearTo));
+        Label typeLabel = Ui.Label("Content type", 8, true);
+        typeLabel.ForeColor = Ui.LabelInk;
+        typeLabel.Location = new Point(16, 58);
+        card.Controls.Add(typeLabel);
+        contentType.Visible = false;
+        card.Controls.Add(contentType);
+        string[] types = { movieChoice, seriesChoice, bothChoice };
+        foreach (string choice in types)
+        {
+            Button button = Ui.Button(choice, false);
+            button.Tag = choice;
+            button.Click += delegate { contentType.SelectedItem = choice; };
+            contentButtons.Add(button);
+            card.Controls.Add(button);
+        }
+        void arrangeTypes()
+        {
+            int width = Math.Max(1, (card.ClientSize.Width - 40) / 3);
+            for (int index = 0; index < contentButtons.Count; index++)
+            {
+                contentButtons[index].SetBounds(14 + index * (width + 6), 77, width, 30);
+            }
+        }
+        card.Resize += delegate { arrangeTypes(); };
+        arrangeTypes();
+
+        int y = 113;
+        y = Ui.FieldRow(card, y, ("From year", yearFrom), ("To year", yearTo));
         y = Ui.FieldRow(card, y, ("Movie genre", movieGenre), ("Series genre", seriesGenre));
-        y = Ui.FieldRow(card, y, ("Movies (0-200)", movieCount), ("Series (0-30)", seriesCount),
-            ("Episodes per series (1-12)", episodesPerSeries));
-        y = Ui.FieldRow(card, y, ("Description (optional, max 300 characters)", description));
-        y = Ui.ButtonRow(card, y + 6, runAgentButton, runWithoutAiButton);
+        y = Ui.FieldRow(card, y, ("Movies (0–200)", movieCount), ("Series (0–30)", seriesCount), ("Episodes/series", episodesPerSeries));
+        episodesPerSeries.AccessibleDescription = "Episodes per series, 1 to 12";
+        Panel instructionsDivider = new Panel { BackColor = Ui.Border, Height = 1, Location = new Point(14, y + 1) };
+        card.Controls.Add(instructionsDivider);
+        card.Resize += delegate { instructionsDivider.Width = Math.Max(1, card.Width - 28); };
+        instructionsDivider.Width = Math.Max(1, card.Width - 28);
+        y += 10;
+        PictureBox aiIcon = new PictureBox { Image = Ui.SmallIcon("sparkles", "blue", 14), Size = new Size(16, 16), SizeMode = PictureBoxSizeMode.CenterImage, Location = new Point(14, y + 1) };
+        card.Controls.Add(aiIcon);
+        y = Ui.FieldRow(card, y, ("     AI instructions (optional, max 300)", description));
+        aiIcon.BringToFront();
+        y = Ui.ButtonRow(card, y + 3, runAgentButton, runWithoutAiButton);
         geminiLabel.ForeColor = Ui.Muted;
         geminiLabel.AutoSize = false;
-        geminiLabel.AutoEllipsis = true;
-        geminiLabel.SetBounds(14, y, Math.Max(100, card.ClientSize.Width - 28), 22);
+        geminiLabel.AutoEllipsis = false;
+        geminiLabel.SetBounds(14, y - 3, Math.Max(1, card.ClientSize.Width - 28), 49);
         geminiLabel.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         card.Controls.Add(geminiLabel);
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GEMINI_API_KEY")))
         {
-            geminiLabel.Text = "Gemini: no GEMINI_API_KEY in .env. Use Run without AI.";
+            geminiLabel.Text = "Gemini: no key configured. Use Run without AI.";
         }
         else
         {
-            geminiLabel.Text = "Gemini: key found in .env.";
+            geminiLabel.Text = "AI supports minimum rating, vote count and original language. Choose genres above. Title, franchise and theme searches are not supported. Anime can suggest Animation (approximate). Run without AI ignores instructions.";
         }
-        card.Height = y + 36;
-        scroller.Controls.Add(card);
-        return scroller;
+        suggestGenreButton.SetBounds(14, y + 48, Math.Max(1, card.ClientSize.Width - 28), 30);
+        suggestGenreButton.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        suggestGenreButton.Visible = false;
+        applyButtonIcon(suggestGenreButton, "sparkles", "blue");
+        card.Controls.Add(suggestGenreButton);
+        suggestGenreButton.Click += delegate
+        {
+            foreach ((ComboBox list, genreChoice genre) suggestion in getGenreSuggestions())
+            {
+                suggestion.list.SelectedItem = suggestion.genre;
+            }
+            updateGenreSuggestion();
+        };
+        description.TextChanged += delegate { updateGenreSuggestion(); };
+        movieGenre.SelectedIndexChanged += delegate { updateGenreSuggestion(); };
+        seriesGenre.SelectedIndexChanged += delegate { updateGenreSuggestion(); };
+        criteriaHeight = y + 84;
+        return card;
+    }
+
+    // Genre choices remain explicit. Never silently override the administrator's selection.
+    private List<(ComboBox list, genreChoice genre)> getGenreSuggestions()
+    {
+        List<(ComboBox list, genreChoice genre)> suggestions = new();
+        string instructions = description.Text.Trim();
+        string suggestedName = instructions;
+        if (System.Text.RegularExpressions.Regex.IsMatch(instructions, @"\banime\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+        {
+            suggestedName = "Animation";
+        }
+        else if (instructions.StartsWith("genre:", StringComparison.OrdinalIgnoreCase))
+        {
+            suggestedName = instructions.Substring(6).Split(',', ';')[0].Trim();
+        }
+        string choice = contentType.SelectedItem as string ?? bothChoice;
+        void addSuggestion(ComboBox list)
+        {
+            if (list.SelectedItem is not genreChoice selected || selected.id != 0) return;
+            foreach (object item in list.Items)
+            {
+                if (item is genreChoice genre && genre.id > 0 && string.Equals(genre.name, suggestedName, StringComparison.OrdinalIgnoreCase))
+                {
+                    suggestions.Add((list, genre));
+                    break;
+                }
+            }
+        }
+        if (choice != seriesChoice) addSuggestion(movieGenre);
+        if (choice != movieChoice) addSuggestion(seriesGenre);
+        return suggestions;
+    }
+
+    private void updateGenreSuggestion()
+    {
+        if (IsDisposed || suggestGenreButton.IsDisposed) return;
+        List<(ComboBox list, genreChoice genre)> suggestions = getGenreSuggestions();
+        bool available = description.Enabled && currentProposal == null && operationCancellation == null && suggestions.Count > 0;
+        suggestGenreButton.Visible = available;
+        suggestGenreButton.Enabled = available;
+        if (available)
+        {
+            string target = "movies and series";
+            if (suggestions.Count == 1)
+            {
+                target = "movies";
+                if (suggestions[0].list == seriesGenre) target = "series";
+            }
+            suggestGenreButton.Text = $"Use {suggestions[0].genre.name} for {target}";
+        }
+    }
+
+    private void updateContentButtons()
+    {
+        foreach (Button button in contentButtons)
+        {
+            bool active = string.Equals(button.Tag as string, contentType.SelectedItem as string, StringComparison.Ordinal);
+            button.Enabled = contentType.Enabled;
+            button.BackColor = Color.White;
+            button.ForeColor = Ui.Muted;
+            button.FlatAppearance.BorderColor = Ui.Border;
+            if (active)
+            {
+                button.BackColor = Ui.PaleBlue;
+                button.ForeColor = Ui.Blue;
+                button.FlatAppearance.BorderColor = Color.FromArgb(191, 219, 254);
+            }
+            button.Invalidate();
+        }
     }
 
     private Panel buildProposalCard()
     {
-        Panel card = Ui.Card();
-        card.Dock = DockStyle.Fill;
-        Label title = Ui.Label("Agent proposal", 11, true);
-        card.Controls.Add(title);
-        Ui.EditorPanel(card, title, "check");
+        Panel card = new Panel { BackColor = Color.White, Margin = Padding.Empty };
+        createLightHeading(card, "Import proposal", "Review the selection before importing.", "clipboard-check");
 
-        TableLayoutPanel body = new TableLayoutPanel { ColumnCount = 3, RowCount = 2, BackColor = card.BackColor };
-        body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
-        body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
-        body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
+        TableLayoutPanel body = new TableLayoutPanel { ColumnCount = 1, RowCount = 5, BackColor = card.BackColor, Margin = Padding.Empty };
+        body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        proposalStats.AutoSize = false;
+        proposalStats.Dock = DockStyle.Fill;
+        proposalStats.TextAlign = ContentAlignment.MiddleLeft;
+        proposalStats.ForeColor = Ui.Muted;
+        proposalStats.AutoEllipsis = true;
+        body.Controls.Add(proposalStats, 0, 0);
+        proposalLayout = body;
+        TableLayoutPanel totals = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
+        string[] names = { "Movies", "Series", "Episodes" };
+        string[] metricIcons = { "clapperboard", "tv", "layers" };
+        for (int index = 0; index < names.Length; index++)
+        {
+            totals.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+            Panel metric = new roundedSurfacePanel { BackColor = Ui.RowHover, Dock = DockStyle.Fill, Margin = new Padding(2, 2, 5, 5), cornerRadius = 8 };
+            Label count = proposalCounts[index];
+            count.ForeColor = Ui.Blue;
+            PictureBox metricIcon = new PictureBox { Image = Ui.SmallIcon(metricIcons[index], "blue", 18), Size = new Size(22, 22), Location = new Point(9, 11), SizeMode = PictureBoxSizeMode.CenterImage };
+            count.Location = new Point(37, 4);
+            Label name = Ui.Label(names[index], 8, false);
+            name.ForeColor = Ui.Muted;
+            name.Location = new Point(37, 28);
+            metric.Controls.AddRange(new Control[] { metricIcon, count, name });
+            totals.Controls.Add(metric, index, 0);
+        }
+        totals.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        body.Controls.Add(totals, 0, 1);
+        FlowLayoutPanel switches = new FlowLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, WrapContents = false };
+        detailsButton.Size = new Size(94, 30);
+        applyButtonIcon(detailsButton, "info", "blue");
+        titlesButton.Size = new Size(146, 30);
+        applyButtonIcon(titlesButton, "images", "blue");
+        switches.Controls.AddRange(new Control[] { detailsButton, titlesButton });
+        body.Controls.Add(switches, 0, 2);
+
+        Panel results = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Margin = Padding.Empty };
         proposalBox.Dock = DockStyle.Fill;
         proposalBox.Font = Ui.SharedFont("Segoe UI", 10);
         proposalBox.ForeColor = Ui.Ink;
-        proposalBox.Margin = new Padding(0, 0, 0, 8);
-        body.Controls.Add(proposalBox, 0, 0);
-        body.SetColumnSpan(proposalBox, 3);
-        Button[] actions = { approveButton, adjustButton, discardButton };
-        for (int index = 0; index < actions.Length; index++)
+        Ui.AddTextColumn(previewGrid, "Title", "Title", 50);
+        Ui.AddTextColumn(previewGrid, "Type", "Type", 30);
+        Ui.AddTextColumn(previewGrid, "Rating", "Rating", 20);
+        artworkImageService images = new artworkImageService(new customArtworkService(options, session));
+        previewView = new catalogueCardView(previewGrid, images, false, "titles", selectPreviewTitle, delegate { });
+        results.Controls.Add(proposalBox);
+        results.Controls.Add(previewView);
+        proposalPlaceholder = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
+        PictureBox placeholderIcon = createCatalogueTile("file-check", 44, 24);
+        emptyProposalTitle = Ui.Label("No import proposal yet", 11, true);
+        emptyProposalTitle.AutoSize = false;
+        emptyProposalTitle.TextAlign = ContentAlignment.MiddleCenter;
+        emptyProposalDetail = Ui.Label(emptyProposalMessage, 9, false);
+        emptyProposalDetail.AutoSize = false;
+        emptyProposalDetail.TextAlign = ContentAlignment.TopCenter;
+        emptyProposalDetail.ForeColor = Ui.Muted;
+        proposalPlaceholder.Controls.AddRange(new Control[] { placeholderIcon, emptyProposalTitle, emptyProposalDetail });
+        void arrangeEmpty()
         {
-            actions[index].Dock = DockStyle.Fill;
-            actions[index].Margin = new Padding(3, 3, 3, 5);
-            body.Controls.Add(actions[index], index, 1);
+            if (proposalPlaceholder == null || emptyProposalTitle == null || emptyProposalDetail == null) return;
+            int top = Math.Max(8, (proposalPlaceholder.Height - 120) / 2);
+            placeholderIcon.Location = new Point(Math.Max(0, (proposalPlaceholder.Width - 44) / 2), top);
+            emptyProposalTitle.SetBounds(8, top + 52, Math.Max(1, proposalPlaceholder.Width - 16), 24);
+            emptyProposalDetail.SetBounds(16, top + 80, Math.Max(1, proposalPlaceholder.Width - 32), 52);
         }
+        proposalPlaceholder.Resize += delegate { arrangeEmpty(); };
+        results.Controls.Add(proposalPlaceholder);
+        proposalBox.TextChanged += delegate { updateProposalPresentation(); };
+        configureTextScrolling(proposalBox);
+        previewView.Visible = false;
+        proposalBox.BringToFront();
+        detailsButton.Click += delegate { showProposalView(false); };
+        titlesButton.Click += delegate { showProposalView(true); };
+        body.Controls.Add(results, 0, 3);
+        TableLayoutPanel actions = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
+        actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28));
+        actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28));
+        actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44));
+        actions.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        Button[] actionButtons = { discardButton, adjustButton, approveButton };
+        applyButtonIcon(adjustButton, "edit", "blue");
+        applyButtonIcon(discardButton, "x", "muted");
+        for (int index = 0; index < actionButtons.Length; index++)
+        {
+            actionButtons[index].Dock = DockStyle.Fill;
+            actionButtons[index].Margin = new Padding(3, 4, 3, 2);
+            actions.Controls.Add(actionButtons[index], index, 0);
+        }
+        body.Controls.Add(actions, 0, 4);
         card.Controls.Add(body);
-        // Below the navy title bar (54 px), filling the rest of the card.
         void place()
         {
-            body.SetBounds(14, 66, Math.Max(100, card.ClientSize.Width - 28), Math.Max(100, card.ClientSize.Height - 78));
+            body.SetBounds(14, 58, Math.Max(1, card.ClientSize.Width - 28), Math.Max(1, card.ClientSize.Height - 70));
         }
         card.Resize += delegate { place(); };
         place();
         return card;
     }
 
+    private void selectPreviewTitle(int id)
+    {
+        previewView?.setSelected(id);
+    }
+
+    private void showProposalView(bool showTitles)
+    {
+        if (previewView == null) return;
+        proposalVisible = showTitles && currentProposal?.manifest != null && currentProposal.preview != null;
+        previewView.Visible = proposalVisible;
+        proposalBox.Visible = !proposalVisible;
+        if (proposalVisible)
+        {
+            previewView.BringToFront();
+        }
+        else
+        {
+            proposalBox.BringToFront();
+        }
+        updateProposalPresentation();
+        arrangeActiveTab?.Invoke();
+        detailsButton.BackColor = Color.White;
+        detailsButton.ForeColor = Ui.Ink;
+        titlesButton.BackColor = Color.White;
+        titlesButton.ForeColor = Ui.Ink;
+        if (proposalVisible)
+        {
+            titlesButton.BackColor = Ui.PaleBlue;
+            titlesButton.ForeColor = Ui.Blue;
+        }
+        else
+        {
+            detailsButton.BackColor = Ui.PaleBlue;
+            detailsButton.ForeColor = Ui.Blue;
+        }
+    }
+
+    private void updateProposalPresentation()
+    {
+        if (proposalPlaceholder == null || emptyProposalTitle == null || emptyProposalDetail == null || previewView == null) return;
+        bool empty = currentProposal == null && proposalBox.Text == emptyProposalMessage;
+        proposalPlaceholder.Visible = empty && !proposalVisible;
+        proposalBox.Visible = !proposalVisible && !empty;
+        if (empty)
+        {
+            proposalPlaceholder.BringToFront();
+        }
+        else if (!proposalVisible)
+        {
+            proposalBox.BringToFront();
+        }
+        if (currentProposal?.manifest != null)
+        {
+            proposalStats.Text = "Ready for approval";
+            proposalStats.ForeColor = Ui.Green;
+            if (!string.IsNullOrWhiteSpace(currentProposal.notApplied))
+            {
+                proposalStats.Text = "Ready — some instructions not applied";
+                proposalStats.ForeColor = ColorTranslator.FromHtml("#92400E");
+            }
+            proposalCounts[0].Text = currentProposal.manifest.movieIds.Count.ToString();
+            proposalCounts[1].Text = currentProposal.manifest.series.Count.ToString();
+            proposalCounts[2].Text = currentProposal.manifest.series.Sum(item => item.episodes.Count).ToString();
+            if (proposalLayout != null) proposalLayout.RowStyles[1].Height = 54;
+        }
+        else
+        {
+            if (currentProposal != null)
+            {
+                proposalStats.ForeColor = Ui.Red;
+            }
+            else
+            {
+                proposalStats.ForeColor = Ui.Muted;
+                if (proposalBox.Text == "Working...") proposalStats.Text = "Preparing selection...";
+            }
+            if (proposalLayout != null) proposalLayout.RowStyles[1].Height = 0;
+        }
+    }
+
+    private static string formatPreviewRating(decimal? rating)
+    {
+        if (rating.HasValue && rating.Value > 0)
+        {
+            return $"{rating.Value:0.00}/10";
+        }
+        return "Not rated";
+    }
+
+    private static string? choosePath(params string?[] paths)
+    {
+        foreach (string? path in paths)
+        {
+            if (artworkImageService.isProviderPath(path))
+            {
+                return path;
+            }
+        }
+        return null;
+    }
+
+    private void fillPreview(tmdbDatasetPreview? preview)
+    {
+        if (previewView == null) return;
+        List<catalogueCardEntry> records = new List<catalogueCardEntry>();
+        if (preview != null)
+        {
+            foreach (tmdbMovieDetails movie in preview.movies)
+            {
+                records.Add(new catalogueCardEntry(records.Count + 1, movie.title ?? "Untitled movie", "Movie",
+                    movie.overview ?? "", formatPreviewRating(movie.voteAverage), "Movie",
+                    "tmdb", choosePath(movie.backdropPath, movie.posterPath), null, movie.genres.FirstOrDefault()?.name));
+            }
+            foreach (tmdbSeriesPreview item in preview.series)
+            {
+                string? genre = item.series.genres.FirstOrDefault()?.name;
+                string? path = choosePath(item.series.backdropPath, item.series.posterPath);
+                records.Add(new catalogueCardEntry(records.Count + 1, item.series.name ?? "Untitled series", "Series",
+                    item.series.overview ?? "", formatPreviewRating(item.series.voteAverage), $"{item.episodes.Count} episodes",
+                    "tmdb", path, null, genre));
+                foreach (tmdbEpisode episode in item.episodes)
+                {
+                    records.Add(new catalogueCardEntry(records.Count + 1, episode.name ?? "Untitled episode",
+                        $"{item.series.name} · S{episode.seasonNumber} E{episode.episodeNumber}", episode.overview ?? "",
+                        formatPreviewRating(episode.voteAverage), "Episode", "tmdb", choosePath(episode.stillPath, path), null, genre));
+                }
+            }
+        }
+        previewGrid.Rows.Clear();
+        foreach (catalogueCardEntry entry in records)
+        {
+            previewGrid.Rows.Add(entry.title, entry.metadata, entry.rating);
+        }
+        previewView.setRecords(records, 0, true);
+    }
+
     // Fills the genre lists from TMDB (2 requests). Without a token they stay at "All genres".
     private async Task loadGenresAsync()
     {
-        if (!tokenConfigured || tokenRejected || movieGenre.Items.Count > 1)
+        if (!tokenConfigured || tokenRejected || genresLoaded || IsDisposed)
         {
             return;
         }
         await runOperationAsync("Loading TMDB genres...", async (token, progress) =>
         {
             TmdbApiClient api = new TmdbApiClient(httpClient, Environment.GetEnvironmentVariable(tokenVariable));
-            fillGenres(movieGenre, await api.getMovieGenresAsync(token));
-            fillGenres(seriesGenre, await api.getSeriesGenresAsync(token));
+            List<tmdbGenre> movies = await api.getMovieGenresAsync(token);
+            List<tmdbGenre> series = await api.getSeriesGenresAsync(token);
+            token.ThrowIfCancellationRequested();
+            fillGenres(movieGenre, movies);
+            fillGenres(seriesGenre, series);
+            genresLoaded = true;
+            tokenLabel.Text = "Verified";
+            tokenLabel.ForeColor = Ui.Green;
             resultBox.Text = "TMDB genres loaded. Nothing is imported until you approve a proposal.";
-        });
+        }, showFeedback: false);
+        if (!IsDisposed && operationFailed)
+        {
+            tokenLabel.Text = "Genre retrieval failed";
+            tokenLabel.ForeColor = Ui.Red;
+        }
     }
 
     private static void fillGenres(ComboBox list, List<tmdbGenre> genres)
@@ -253,10 +631,8 @@ public sealed partial class catalogueManagerForm
         }
         if (!tokenConfigured || tokenRejected)
         {
-            if (!await configureTokenAsync())
-            {
-                return;
-            }
+            Feedback.Warning("Configure TMDB_READ_ACCESS_TOKEN in .env and restart ChannelGuru.");
+            return;
         }
 
         closeRun("replaced by a new run");
@@ -280,13 +656,19 @@ public sealed partial class catalogueManagerForm
                 }
                 catch (InvalidOperationException error)
                 {
-                    proposalBox.Text = error.Message;   // missing key or used-up quota: our own wording
+                    proposalBox.Text = error.Message;
+                    geminiStatus.Text = "Request unsuccessful";
+                    geminiStatus.ForeColor = Ui.Red;
+                    reportOperationFailure("AI request failed", error.Message);
                     outcome = "failed: " + error.Message;
                     return;
                 }
                 catch (TimeoutException error)
                 {
                     proposalBox.Text = error.Message;
+                    geminiStatus.Text = "Request unsuccessful";
+                    geminiStatus.ForeColor = Ui.Red;
+                    reportOperationFailure("AI request timed out", error.Message);
                     outcome = "failed: " + error.Message;
                     return;
                 }
@@ -298,8 +680,11 @@ public sealed partial class catalogueManagerForm
                 {
                     proposalBox.Text = "The agent did not make a proposal. Try again, or use Run without AI.";
                     outcome = "no proposal";
+                    reportOperationFailure("No proposal generated", proposalBox.Text);
                     return;
                 }
+                geminiStatus.Text = "Verified during run";
+                geminiStatus.ForeColor = Ui.Green;
             }
             else
             {
@@ -308,16 +693,37 @@ public sealed partial class catalogueManagerForm
                 {
                     movieCount = request.movieCount,
                     seriesCount = request.seriesCount,
-                    explanation = "Built from the form's numbers without the AI agent. The description was not used."
+                    explanation = "Built from the form's numbers without the AI agent. The description was not used.",
+                    notApplied = request.description
                 };
             }
             run.proposal = proposal;
             progress.Report("Selecting titles from TMDB...");
             await agent.buildManifestAsync(request, proposal, stage => progress.Report(stage), token);
+            token.ThrowIfCancellationRequested();
+            if (IsDisposed) return;
             currentProposal = proposal;
             currentRun = run;
             proposalBox.Text = describeProposal(request, proposal);
+            if (proposal.manifest != null)
+            {
+                proposalStats.Text = "Ready for approval";
+                updateProposalPresentation();
+                fillPreview(proposal.preview);
+                resultBox.Text = "Proposal ready for approval. No database changes have been made.";
+                if (!string.IsNullOrWhiteSpace(proposal.notApplied))
+                {
+                    resultBox.Text += "\r\nNot applied: " + proposal.notApplied + " — review the selection before approving.";
+                }
+            }
+            else
+            {
+                proposalStats.Text = "Selection incomplete — adjust criteria";
+                proposalStats.ForeColor = Ui.Red;
+                reportOperationFailure("Selection incomplete", proposal.selectionProblem);
+            }
         });
+        if (IsDisposed) return;
         if (currentRun != run)
         {
             if (outcome.Length == 0)
@@ -327,15 +733,25 @@ public sealed partial class catalogueManagerForm
             }
             writeRun(run, outcome);
         }
-        updateAgentButtons();
+        if (!IsDisposed) updateAgentButtons();
     }
 
-    private static string describeProposal(agentImportRequest request, agentImportProposal proposal)
+    private string describeProposal(agentImportRequest request, agentImportProposal proposal)
     {
         List<string> lines = new List<string>();
-        lines.Add($"Proposal: {proposal.movieCount} movies, {proposal.seriesCount} series x " +
+        lines.Add($"Selection: {proposal.movieCount} movies, {proposal.seriesCount} series x " +
             $"{request.episodesPerSeries} episodes ({proposal.seriesCount * request.episodesPerSeries} episodes), " +
             $"{request.yearFrom}-{request.yearTo}.");
+        lines.Add("Form criteria: selected content type, years, genre choices and quantity limits.");
+        if (request.movieCount > 0 && movieGenre.SelectedItem is genreChoice chosenMovieGenre)
+        {
+            lines.Add("Movie genre: " + chosenMovieGenre.name + ".");
+        }
+        if (request.seriesCount > 0 && seriesGenre.SelectedItem is genreChoice chosenSeriesGenre)
+        {
+            lines.Add("Series genre: " + chosenSeriesGenre.name + ".");
+        }
+        lines.Add("");
         List<string> filters = new List<string>();
         if (proposal.minimumRating > 0)
         {
@@ -351,19 +767,21 @@ public sealed partial class catalogueManagerForm
         }
         if (filters.Count == 0)
         {
-            lines.Add("Filters: none.");
+            lines.Add("Applied AI filters: none.");
         }
         else
         {
-            lines.Add("Filters: " + string.Join(", ", filters) + ".");
+            lines.Add("Applied AI filters: " + string.Join(", ", filters) + ".");
         }
         if (proposal.notApplied.Length > 0)
         {
-            lines.Add("Not applied: " + proposal.notApplied);
+            lines.Add("");
+            lines.Add("NOT APPLIED: " + proposal.notApplied);
+            lines.Add("These phrases were not applied as additional AI filters. The form criteria still apply. Review the titles or Adjust before importing.");
         }
         if (proposal.suggestedYearFrom > 0 && proposal.suggestedYearTo > 0)
         {
-            lines.Add($"Suggestion: widen the years to {proposal.suggestedYearFrom}-{proposal.suggestedYearTo} (select Adjust).");
+            lines.Add($"Suggested adjustment (not applied): widen the years to {proposal.suggestedYearFrom}-{proposal.suggestedYearTo} (select Adjust).");
         }
         if (proposal.explanation.Length > 0)
         {
@@ -397,7 +815,12 @@ public sealed partial class catalogueManagerForm
         tmdbDatasetManifest manifest = proposal.manifest;
         string confirmation = $"Import {manifest.movieIds.Count} movies, {manifest.series.Count} series and " +
             $"{manifest.series.Sum(item => item.episodes.Count)} episodes?\n\nExisting programmes and schedules will not be overwritten.";
-        if (!Feedback.Confirm(this, "Approve import", confirmation, "Import", false))
+        if (!string.IsNullOrWhiteSpace(proposal.notApplied))
+        {
+            confirmation += "\n\nNot applied: " + proposal.notApplied + "\nThese phrases were not applied as additional AI filters. The form criteria still apply. Continue only if the selection is acceptable.";
+        }
+        operationDialog?.Hide();
+        if (!Feedback.Confirm(operationOwner() ?? this, "Approve import", confirmation, "Import", false, "clipboard-check"))
         {
             return;
         }
@@ -423,7 +846,17 @@ public sealed partial class catalogueManagerForm
             }
             clearProposal(done);
             resultBox.Text = done;
-            showHistory(await service.getHistoryAsync(token));
+            try
+            {
+                showHistory(await service.getHistoryAsync(token));
+            }
+            catch (Exception)
+            {
+                if (!IsDisposed)
+                {
+                    reportOperationFailure("Import saved — history not refreshed", done + "\r\nCheck Import History before retrying.");
+                }
+            }
         });
         if (run != null)
         {
@@ -434,6 +867,7 @@ public sealed partial class catalogueManagerForm
     // Puts the agent's suggested years into the form, then lets the admin run again.
     private void adjustCriteria()
     {
+        operationDialog?.Hide();
         closeRun("adjusted");
         if (currentProposal != null && currentProposal.suggestedYearFrom > 0 && currentProposal.suggestedYearTo > 0)
         {
@@ -491,6 +925,10 @@ public sealed partial class catalogueManagerForm
     {
         currentProposal = null;
         proposalBox.Text = message;
+        proposalStats.Text = "No proposal yet";
+        if (message == "Working...") proposalStats.Text = "Preparing selection...";
+        showProposalView(false);
+        fillPreview(null);
         updateAgentButtons();
     }
 
@@ -509,10 +947,30 @@ public sealed partial class catalogueManagerForm
         yearFrom.Enabled = idle;
         yearTo.Enabled = idle;
         description.Enabled = idle;
-        runAgentButton.Enabled = idle && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GEMINI_API_KEY"));
-        runWithoutAiButton.Enabled = idle;
+        bool canImport = idle && tokenConfigured && !tokenRejected;
+        runAgentButton.Enabled = canImport && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GEMINI_API_KEY"));
+        runWithoutAiButton.Enabled = canImport;
+        detailsButton.Enabled = idle;
+        titlesButton.Enabled = idle && currentProposal?.manifest != null && currentProposal.preview != null;
+        if (currentProposal != null)
+        {
+            contentType.Enabled = false;
+            yearFrom.Enabled = false;
+            yearTo.Enabled = false;
+            movieGenre.Enabled = false;
+            seriesGenre.Enabled = false;
+            movieCount.Enabled = false;
+            seriesCount.Enabled = false;
+            episodesPerSeries.Enabled = false;
+            description.Enabled = false;
+            runAgentButton.Enabled = false;
+            runWithoutAiButton.Enabled = false;
+        }
         approveButton.Enabled = idle && currentProposal != null && currentProposal.manifest != null;
         adjustButton.Enabled = idle && currentProposal != null;
         discardButton.Enabled = idle && currentProposal != null;
+        updateContentButtons();
+        updateGenreSuggestion();
+        updateProposalPresentation();
     }
 }

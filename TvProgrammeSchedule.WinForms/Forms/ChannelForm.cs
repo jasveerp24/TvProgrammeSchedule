@@ -112,19 +112,21 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private Panel BuildEditor()
         {
-            Panel card = Ui.Card();
-            card.Width = 260;
-            card.Controls.Add(editorTitle);
-            editorMotion = Ui.createEditorPanel(card, editorTitle, "radio-tower");
+            Panel body = new Panel
+            {
+                BackColor = Ui.Surface,
+                Padding = new Padding(14),
+                Width = 260
+            };
             number.Minimum = 1;
             number.Maximum = 9999;
             number.Value = 1;
             // Pick a timezone from the list or type one (e.g. GMT+4 is saved as UTC+4)
             timezone.DropDownStyle = ComboBoxStyle.DropDown;
             foreach (string value in ChannelService.Timezones) timezone.Items.Add(value);
-            int y = 66;
-            y = Ui.FieldRow(card, y, ("Channel name", name));
-            y = Ui.FieldRow(card, y, ("Number", number), ("Timezone", timezone));
+            int y = 12;
+            y = Ui.FieldRow(body, y, ("Channel name", name));
+            y = Ui.FieldRow(body, y, ("Number", number), ("Timezone", timezone));
             name.ReadOnly = !canEdit;
             number.Enabled = canEdit;
             timezone.Enabled = canEdit;
@@ -133,7 +135,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             genreChoices.CheckOnClick = true;
             genreChoices.DisplayMember = "Name";
             genreChoices.Enabled = canEdit;
-            y = Ui.FieldRow(card, y, ("Supported genres (optional)", genreChoices));
+            y = Ui.FieldRow(body, y, ("Supported genres (optional)", genreChoices));
 
             if (canEdit)
             {
@@ -141,14 +143,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 saveButton.Click += Save;
                 clearButton = Ui.IconButton("Clear", "rotate-ccw", false, "muted");
                 clearButton.Click += delegate { if (!loading && !saving) startAdding(); };
-                y = Ui.ButtonRow(card, y + 6, saveButton, clearButton);
+                y = Ui.ButtonRow(body, y + 6, saveButton, clearButton);
             }
 
             // Divider separates the channel's own fields from the read-only list of today's broadcasts.
             Panel divider = new Panel { BackColor = Ui.Border, Height = 1, Location = new Point(14, y + 2),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
-            card.Controls.Add(divider);
-            card.Resize += delegate { divider.Width = Math.Max(100, card.ClientSize.Width - 28); };
+            body.Controls.Add(divider);
+            body.Resize += delegate { divider.Width = Math.Max(100, body.ClientSize.Width - 28); };
             associated.Height = 120;
             associated.Font = new Font("Segoe UI", 9);
             associated.IntegralHeight = false;
@@ -156,18 +158,21 @@ namespace TvProgrammeSchedule.WinForms.Forms
             emptyMessage.ForeColor = Ui.Muted;
             emptyMessage.BackColor = Color.White;
             emptyMessage.MaximumSize = new Size(200, 0);
-            card.Controls.Add(emptyMessage);
+            body.Controls.Add(emptyMessage);
             int listTop = y + 12;
-            Ui.FieldRow(card, listTop, ("Today's scheduled programmes", associated));
+            Ui.FieldRow(body, listTop, ("Today's scheduled programmes", associated));
             emptyMessage.Location = new Point(58, listTop + 32);
             PictureBox emptyIcon = new() { Image = Ui.SmallIcon("calendar-clock", "blue", 22), Size = new Size(25, 25),
                 SizeMode = PictureBoxSizeMode.CenterImage, BackColor = Color.White, Location = new Point(27, listTop + 32) };
             emptyIcon.Visible = !string.IsNullOrEmpty(emptyMessage.Text);
             emptyMessage.TextChanged += delegate { emptyIcon.Visible = !string.IsNullOrEmpty(emptyMessage.Text); };
-            card.Controls.Add(emptyIcon);
+            body.Controls.Add(emptyIcon);
             emptyIcon.BringToFront();
             emptyMessage.BringToFront();
-            return Ui.ScrollingCard(card);
+            Panel editorCard = Ui.Card();
+            editorCard.Width = 260;
+            editorMotion = Ui.createPinnedEditorPanel(editorCard, body, editorTitle, "radio-tower");
+            return editorCard;
         }
 
         private async Task<bool> LoadChannelsAsync(bool refresh = false)

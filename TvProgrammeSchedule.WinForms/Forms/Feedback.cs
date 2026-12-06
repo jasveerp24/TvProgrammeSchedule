@@ -204,9 +204,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 iconColour = "red";
                 iconBackground = Ui.LightRed;
             }
-            else if (icon == "rotate-ccw")
+            else if (icon == "rotate-ccw" || icon == "clipboard-check")
             {
-                iconName = "rotate-ccw";
+                iconName = icon;
                 iconColour = "blue";
                 iconBackground = Ui.PaleBlue;
             }

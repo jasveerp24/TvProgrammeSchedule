@@ -77,7 +77,7 @@ internal sealed class artworkImageService
         return await Task.Run(() => loadDefault(genreName), cancellationToken).ConfigureAwait(false);
     }
 
-    private static bool isProviderPath(string? path)
+    internal static bool isProviderPath(string? path)
     {
         return path != null && path.Length <= 300 &&
             Regex.IsMatch(path, @"\A/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -281,6 +281,30 @@ internal sealed class artworkImageService
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+    }
+
+    internal static int clearLocalCache(CancellationToken cancellationToken)
+    {
+        int removed = 0;
+        lock (pruneLock)
+        {
+            if (!Directory.Exists(cacheDirectory))
+            {
+                return removed;
+            }
+            foreach (string file in Directory.EnumerateFiles(cacheDirectory, "*.jpg"))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    File.Delete(file);
+                    removed++;
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+        return removed;
     }
 
     private static void pruneCache()

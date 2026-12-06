@@ -77,7 +77,7 @@ internal sealed class aboutCreditsForm : Form
 
     private TableLayoutPanel buildAbout()
     {
-        TableLayoutPanel section = createSection("About ChannelGuru", "info", "muted");
+        TableLayoutPanel section = createSection("About ChannelGuru", "info", "blue");
         addText(section, "A desktop scheduling and catalogue workspace developed for CST2550 group coursework.", 10, false, Ui.Ink, 12);
         TableLayoutPanel features = new()
         {
@@ -90,8 +90,8 @@ internal sealed class aboutCreditsForm : Form
         addFeature(features, 1, 0, "clapperboard", "blue", "Programme & series management", "Maintain your programme library.");
         addFeature(features, 0, 1, "radio-tower", "blue", "Channel & genre management", "Organise channels and genres.");
         addFeature(features, 1, 1, "users", "blue", "Role-based access", "Manage authorised user access.");
-        addFeature(features, 0, 2, "database", "blue", "Catalogue integration", "Import and maintain metadata.");
-        addFeature(features, 1, 2, "clock", "blue", "Live broadcast monitoring", "Track currently airing programmes.");
+        addFeature(features, 0, 2, "layers", "blue", "Catalogue integration", "Import and maintain metadata.");
+        addFeature(features, 1, 2, "activity", "blue", "Live broadcast monitoring", "Track currently airing programmes.");
         addRow(section, features, 0);
         return section;
     }
@@ -117,10 +117,13 @@ internal sealed class aboutCreditsForm : Form
         provider.Controls.Add(providerLogo);
         Ui.centreChild(provider, providerLogo);
         addCredit(section, provider, "The Movie Database (TMDB)",
-            "Catalogue metadata and audience ratings. This product uses the TMDB API but is not endorsed or certified by TMDB.",
+            "Catalogue metadata, audience ratings and artwork. This product uses the TMDB API but is not endorsed or certified by TMDB.",
             "https://www.themoviedb.org");
         addDivider(section);
-        addCredit(section, creditIcon("shapes", "blue"), "Lucide Icons",
+        addCredit(section, creditIcon("sparkles", "blue"), "Google Gemini & Semantic Kernel",
+            "AI-assisted catalogue criteria interpretation and tool orchestration.", "https://ai.google.dev");
+        addDivider(section);
+        addCredit(section, creditIcon("palette", "blue"), "Lucide Icons",
             "Interface icons by Lucide contributors, with portions derived from Feather by Cole Bemis. See Lucide for its open-source license.",
             "https://lucide.dev");
         addDivider(section);
@@ -190,8 +193,8 @@ internal sealed class aboutCreditsForm : Form
         addPolicy(rows, "Data collection and usage", "Account and scheduling records.", "ChannelGuru stores account identifiers, usernames, roles, account status and creation dates, along with password hashes. Programme, series, genre, channel and broadcast records support scheduling. Broadcasts also record the account that created them.", "database", "blue");
         addPolicy(rows, "Account security", "Password protection and login lockout.", "Passwords are verified using salted PBKDF2-SHA256 hashes. Repeated incorrect login attempts trigger a temporary lockout.", "lock-keyhole", "blue");
         addPolicy(rows, "Access control", "Responsibilities and role-based permissions.", "Signed-in users can view schedules; administrators and schedulers have management permissions as defined by their roles. User and channel administration is restricted to administrators.", "shield-check", "blue");
-        addPolicy(rows, "Storage and retention", "SQL Server storage and account management.", "Application records are stored in the configured SQL Server database. Administrators can manage accounts using the existing user management tools, subject to database constraints. Visual preferences are stored in a local JSON file for this Windows account, with personal settings scoped to the signed-in account and configured database. The preferences file contains no passwords or API tokens. This coursework version does not define a fixed retention period or automated data erasure policy. Contact the project or database administrator about account data and retention.", "server", "blue");
-        addPolicy(rows, "Third-party services", "Catalogue data and responsible token handling.", "Catalogue operations request metadata from TMDB over HTTPS using a bearer access token. The catalogue requests do not include ChannelGuru login passwords. A replacement token entered in Catalogue Manager is configured for the current application process after validation. Do not share API tokens or include them in source control. TMDB handles its own service data under its policies.", "globe", "blue");
+        addPolicy(rows, "Storage and retention", "SQL Server storage and account management.", "Application records are stored in the configured SQL Server database. Administrators can manage accounts using the existing user management tools, subject to database constraints. Visual preferences are stored in a local JSON file for this Windows account, with personal settings scoped to the signed-in account and configured database. The preferences file contains no passwords or API tokens. Imported artwork references and custom artwork are stored with catalogue data in SQL Server; downloaded TMDB images may be cached on this computer. This coursework version does not define a fixed retention period or automated data erasure policy. Contact the project or database administrator about account data and retention.", "server", "blue");
+        addPolicy(rows, "Third-party services", "Catalogue data, AI instructions and credential handling.", "Catalogue operations request metadata and artwork from TMDB over HTTPS. When the AI agent is used, import criteria and optional instructions are sent to Google Gemini. Do not include personal or confidential information in those instructions. API credentials are read from local environment configuration, not entered in Catalogue Manager. Do not share API keys or commit them to source control. TMDB and Google handle their service data under their own policies.", "globe", "blue");
         addPolicy(rows, "Acceptable use", "Protect credentials and respect access restrictions.", "Use only your authorised account. Protect your password and API credentials, respect third-party content and attribution requirements, and do not attempt to bypass permissions or interfere with other users' schedules. Report suspected problems to the project team or administrator.", "file-check", "blue");
         policyAccordionAnimation contactRow = addPolicy(rows, "Privacy and data enquiries", "Contact ChannelGuru management or your system administrator.", "Contact the ChannelGuru project team or your system administrator. No new data collection or external service is introduced by this page.\n\nManagement contact: Tommy\nEmail: tommy2550@gmail.com\nTelephone: +230 58286755", "message-square", "blue");
         ContextMenuStrip contactMenu = new();

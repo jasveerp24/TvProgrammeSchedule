@@ -62,6 +62,8 @@ internal sealed class editorHeaderSurface : Control
     private readonly Image? addIcon = Ui.SmallIcon("plus", "white", 18);
     private readonly Image? editIcon = Ui.SmallIcon("edit", "blue", 18);
     private readonly Image? detailsIcon;
+    private readonly bool catalogueStyle;
+    private readonly Font subtitleFont = new Font("Segoe UI", 8, FontStyle.Regular);
     private Bitmap? previousFrame;
     private Bitmap? targetFrame;
     private string mode = string.Empty;
@@ -75,6 +77,8 @@ internal sealed class editorHeaderSurface : Control
         headingFont = (Font)font.Clone();
         detailsIcon = icon;
         heading = initialHeading;
+        catalogueStyle = initialHeading == "Programme details" || initialHeading == "Series details" ||
+            initialHeading == "Channel details" || initialHeading == "Genre details";
         AccessibleName = initialHeading;
         AccessibleRole = AccessibleRole.StaticText;
         TabStop = false;
@@ -204,6 +208,12 @@ internal sealed class editorHeaderSurface : Control
             accent = Color.FromArgb(96, 165, 250);
         }
 
+        if (catalogueStyle)
+        {
+            drawCatalogueHeader(graphics, frameMode, frameHeading, width, height, scale, icon);
+            return frame;
+        }
+
         Rectangle tileBounds = new Rectangle(scaled(14), scaled(11), scaled(32), scaled(32));
         using (SolidBrush tileBrush = new SolidBrush(tileColor))
         using (GraphicsPath tileShape = Ui.RoundedPath(tileBounds, scaled(8)))
@@ -247,6 +257,93 @@ internal sealed class editorHeaderSurface : Control
             graphics.FillRectangle(accentBrush, 0, height - scaled(3), width, scaled(3));
         }
         return frame;
+    }
+
+    private void drawCatalogueHeader(Graphics graphics, string frameMode, string frameHeading,
+        int width, int height, float scale, Image? icon)
+    {
+        int scaled(int value) => Math.Max(1, (int)Math.Round(value * scale));
+        Color accent = Color.FromArgb(96, 165, 250);
+        Color tileColor = Ui.Blue;
+        Color pillColor = Color.FromArgb(28, 61, 105);
+        Color pillText = Ui.PaleBlue;
+        string badge = "New";
+        string subtitle = "Create a catalogue record";
+        if (frameMode == "Edit")
+        {
+            accent = Color.FromArgb(6, 182, 212);
+            tileColor = Color.FromArgb(205, 239, 243);
+            pillColor = Color.FromArgb(23, 67, 81);
+            pillText = Color.FromArgb(205, 239, 243);
+            badge = "Editing";
+            subtitle = "Update catalogue details";
+        }
+        else if (frameMode != "Add")
+        {
+            badge = "";
+            subtitle = "View catalogue details";
+        }
+        Rectangle tile = new Rectangle(scaled(12), (height - scaled(32)) / 2, scaled(32), scaled(32));
+        using (SolidBrush brush = new SolidBrush(tileColor))
+        using (GraphicsPath path = Ui.RoundedPath(tile, scaled(8)))
+        {
+            graphics.FillPath(brush, path);
+        }
+        if (icon != null)
+        {
+            int iconSize = scaled(18);
+            Rectangle bounds = new Rectangle(tile.X + (tile.Width - iconSize) / 2,
+                tile.Y + (tile.Height - iconSize) / 2, iconSize, iconSize);
+            if (frameMode == "Edit")
+            {
+                using ImageAttributes tint = new ImageAttributes();
+                tint.SetColorMatrix(new ColorMatrix(new float[][]
+                {
+                    new float[] { 0, 0, 0, 0, 0 },
+                    new float[] { 0, 0, 0, 0, 0 },
+                    new float[] { 0, 0, 0, 0, 0 },
+                    new float[] { 0, 0, 0, 1, 0 },
+                    new float[] { 8f / 255f, 127f / 255f, 149f / 255f, 0, 1 }
+                }));
+                graphics.DrawImage(icon, bounds, 0, 0, icon.Width, icon.Height, GraphicsUnit.Pixel, tint);
+            }
+            else
+            {
+                graphics.DrawImage(icon, bounds);
+            }
+        }
+        int left = scaled(54);
+        int right = width - scaled(12);
+        int pillWidth = (int)Math.Ceiling(graphics.MeasureString(badge, badgeFont).Width) + scaled(24);
+        int headingWidth = (int)Math.Ceiling(graphics.MeasureString(frameHeading, headingFont).Width);
+        if (badge.Length > 0 && right - left >= headingWidth + pillWidth + scaled(8))
+        {
+            Rectangle pill = new Rectangle(right - pillWidth, (height - scaled(22)) / 2, pillWidth, scaled(22));
+            using (SolidBrush brush = new SolidBrush(pillColor))
+            using (GraphicsPath path = Ui.RoundedPath(pill, scaled(11)))
+            {
+                graphics.FillPath(brush, path);
+            }
+            using (SolidBrush dot = new SolidBrush(accent))
+            {
+                graphics.FillEllipse(dot, pill.Left + scaled(8), pill.Top + scaled(8), scaled(6), scaled(6));
+            }
+            Rectangle textBounds = new Rectangle(pill.Left + scaled(17), pill.Top, pill.Width - scaled(20), pill.Height);
+            drawText(graphics, badge, badgeFont, pillText, textBounds, StringAlignment.Center);
+            right = pill.Left - scaled(6);
+        }
+        if (right > left)
+        {
+            drawText(graphics, frameHeading, headingFont, Color.White,
+                new Rectangle(left, scaled(5), right - left, scaled(25)), StringAlignment.Near);
+            drawText(graphics, subtitle, subtitleFont, Color.FromArgb(163, 185, 215),
+                new Rectangle(left, scaled(30), right - left, scaled(16)), StringAlignment.Near);
+        }
+        if (frameMode == "Add" || frameMode == "Edit")
+        {
+            using SolidBrush brush = new SolidBrush(accent);
+            graphics.FillRectangle(brush, 1, height - scaled(2), Math.Max(0, width - 2), scaled(2));
+        }
     }
 
     private static void drawText(Graphics graphics, string text, Font font, Color color,
@@ -298,7 +395,9 @@ internal sealed class editorHeaderSurface : Control
 
     private void paintAccentSweep(Graphics graphics)
     {
-        int stripeHeight = Math.Max(2, (int)Math.Round(3 * ClientSize.Height / 54f));
+        int stripeSize = 3;
+        if (catalogueStyle) stripeSize = 2;
+        int stripeHeight = Math.Max(2, (int)Math.Round(stripeSize * ClientSize.Height / 54f));
         int sweepWidth = Math.Max(1, ClientSize.Width / 4);
         int sweepLeft = (int)Math.Round((ClientSize.Width + sweepWidth) * progress) - sweepWidth;
         Rectangle stripe = new Rectangle(sweepLeft, ClientSize.Height - stripeHeight, sweepWidth, stripeHeight);
@@ -328,6 +427,7 @@ internal sealed class editorHeaderSurface : Control
             clearFrames();
             headingFont.Dispose();
             badgeFont.Dispose();
+            subtitleFont.Dispose();
         }
         base.Dispose(disposing);
     }

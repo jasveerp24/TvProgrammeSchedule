@@ -8,6 +8,7 @@ namespace TvProgrammeSchedule.WinForms.Forms;
 public sealed partial class catalogueManagerForm
 {
     private readonly DataGridView historyGrid = Ui.Grid();
+    private readonly Label databaseDetailsLabel = Ui.Label("Database not yet checked", 9, false);
     private readonly Button refreshArtworkButton = Ui.Button("Refresh missing artwork", false);
 
     private Control buildHistoryTab()
@@ -22,24 +23,23 @@ public sealed partial class catalogueManagerForm
 
         Panel card = Ui.Card();
         card.Dock = DockStyle.Fill;
-        TableLayoutPanel historyLayout = new TableLayoutPanel
+        card.Padding = Padding.Empty;
+        createLightHeading(card, "Completed catalogue imports", "Review previously completed catalogue installations.", "history");
+        databaseDetailsLabel.AutoSize = false;
+        databaseDetailsLabel.AutoEllipsis = true;
+        databaseDetailsLabel.ForeColor = Ui.Muted;
+        databaseDetailsLabel.Location = new Point(14, 58);
+        databaseDetailsLabel.Height = 24;
+        card.Controls.Add(databaseDetailsLabel);
+        historyGrid.Dock = DockStyle.None;
+        card.Controls.Add(historyGrid);
+        void arrange()
         {
-            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty
-        };
-        historyLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        historyLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        historyLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        FlowLayoutPanel actions = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false
-        };
-        refreshArtworkButton.Size = new Size(205, 34);
-        applyButtonIcon(refreshArtworkButton, "refresh-cw", "blue");
-        refreshArtworkButton.Click += async delegate { await refreshMissingArtworkAsync(); };
-        actions.Controls.Add(refreshArtworkButton);
-        historyLayout.Controls.Add(actions, 0, 0);
-        historyLayout.Controls.Add(historyGrid, 0, 1);
-        card.Controls.Add(historyLayout);
+            databaseDetailsLabel.Width = Math.Max(1, card.ClientSize.Width - 28);
+            historyGrid.SetBounds(14, 84, Math.Max(1, card.ClientSize.Width - 28), Math.Max(1, card.ClientSize.Height - 98));
+        }
+        card.Resize += delegate { arrange(); };
+        arrange();
         return card;
     }
 

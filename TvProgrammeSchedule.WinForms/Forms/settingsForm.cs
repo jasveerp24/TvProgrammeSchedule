@@ -72,7 +72,7 @@ internal sealed class settingsForm : Form
 
     private TableLayoutPanel buildAppearance()
     {
-        TableLayoutPanel section = createSection("Appearance & animations", "shapes", "Device preferences · apply to everyone using this Windows account.");
+        TableLayoutPanel section = createSection("Appearance & animations", "palette", "Device preferences · apply to everyone using this Windows account.");
         addToggle(section, "Enable interface animations", "Use animated transitions, hover effects and decorative motion.",
             () => preferencesService.device.enableAnimations,
             value => save(preferencesService.device with { enableAnimations = value }, preferencesService.account));
@@ -108,7 +108,7 @@ internal sealed class settingsForm : Form
 
     private TableLayoutPanel buildWorkspace()
     {
-        TableLayoutPanel section = createSection("Workspace preferences", "monitor", "Personal preferences · saved for your account.");
+        TableLayoutPanel section = createSection("Workspace preferences", "layout-dashboard", "Personal preferences · saved for your account.");
         addChoice(section, "Default landing page", "Choose the page displayed after signing in.",
             new[] { "Home", "TV Schedule", "Programmes", "Series", "Genres", "Channels" },
             new[] { "welcome", "schedule", "programmes", "series", "genres", "channels" },

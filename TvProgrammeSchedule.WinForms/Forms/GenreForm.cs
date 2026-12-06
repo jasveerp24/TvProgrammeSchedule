@@ -83,16 +83,18 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private Panel BuildEditor()
         {
-            Panel card = Ui.Card();
-            card.Width = 260;
-            card.Controls.Add(editorTitle);
-            editorMotion = Ui.createEditorPanel(card, editorTitle, "tags");
+            Panel body = new Panel
+            {
+                BackColor = Ui.Surface,
+                Padding = new Padding(14),
+                Width = 260
+            };
             description.Multiline = true;
             description.ScrollBars = ScrollBars.Vertical;
             description.Height = 90;
-            int y = 66;
-            y = Ui.FieldRow(card, y, ("Genre name", name));
-            y = Ui.FieldRow(card, y, ("Description (optional)", description));
+            int y = 12;
+            y = Ui.FieldRow(body, y, ("Genre name", name));
+            y = Ui.FieldRow(body, y, ("Description (optional)", description));
             name.ReadOnly = !canEdit;
             description.ReadOnly = !canEdit;
 
@@ -103,13 +105,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 save.Click += Save;
                 Button clear = Ui.IconButton("Clear", "rotate-ccw", false, "muted");
                 clear.Click += delegate { startAdding(); };
-                footerTop = Ui.ButtonRow(card, y + 6, save, clear);
+                footerTop = Ui.ButtonRow(body, y + 6, save, clear);
             }
             footer.ForeColor = Ui.Muted;
             footer.Location = new Point(14, footerTop);
             footer.MaximumSize = new Size(230, 0);
-            card.Controls.Add(footer);
-            return Ui.ScrollingCard(card);
+            body.Controls.Add(footer);
+            Panel editorCard = Ui.Card();
+            editorCard.Width = 260;
+            editorMotion = Ui.createPinnedEditorPanel(editorCard, body, editorTitle, "tags");
+            return editorCard;
         }
 
         // refresh = true rebuilds the genre hash table from SQL, picking up changes made elsewhere

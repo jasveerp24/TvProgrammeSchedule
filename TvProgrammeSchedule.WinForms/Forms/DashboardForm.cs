@@ -208,9 +208,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private void AddNav(Panel area, string caption, string icon, string page, ref int y)
         {
-            Button button;
-            if (page == "catalogue") button = new popupNavigationButton();
-            else button = new pageNavigationButton();
+            Button button = new pageNavigationButton();
             button.Text = "  " + caption;
             button.AccessibleName = caption;
             button.Image = Ui.SmallIcon(icon, "white", 21);
@@ -229,10 +227,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
             button.UseVisualStyleBackColor = false;
             button.FlatAppearance.BorderSize = 0;
             button.FlatAppearance.MouseOverBackColor = Color.FromArgb(34, 75, 126);
-            if (button is popupNavigationButton)
-            {
-                hints.SetToolTip(button, "Open " + caption + " dialog");
-            }
             // The normal navigation control draws its own rounded focus and selection indicators.
             button.Click += delegate
             {
@@ -252,17 +246,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             // The page remains protected even if a caller bypasses the sidebar.
             if (page == "users" && !Permissions.CanManageUsers(session)) return;
 
-            if (page == "catalogue")
+            if (page == "catalogue" && !Permissions.CanManageUsers(session)) return;
+            if (pageHost.Controls.Count > 0 && pageHost.Controls[0] is catalogueManagerForm manager)
             {
-                if (!Permissions.CanManageUsers(session)) return;
-                using catalogueManagerForm manager = new catalogueManagerForm(session, options);
-                showSidebarPopup(manager, page);
-                if (manager.catalogueChanged)
+                if (page == "catalogue" || !manager.tryLeave(this))
                 {
-                    // Recreate the active page so its services read the committed catalogue.
-                    ShowPage("programmes");
+                    return;
                 }
-                return;
             }
             Form control;
             switch (page)
@@ -277,6 +267,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 case "credits": control = new aboutCreditsForm(); break;
                 case "settings": control = new settingsForm(applyPreferences); break;
                 case "users": control = new AdminManagementForm(session, options); break;
+                case "catalogue": control = new catalogueManagerForm(session, options); break;
                 default: return;
             }
 
@@ -309,6 +300,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             else if (page == "credits") pageTitle = "About / Credits";
             else if (page == "users") pageTitle = "User Management";
             else if (page == "settings") pageTitle = "Settings";
+            else if (page == "catalogue") pageTitle = "Catalogue Manager";
             accountButton?.setProfileSelected(page == "profile");
             statusText.Text = pageTitle + " workspace";
             if (page == "welcome") statusText.Text = "Welcome to ChannelGuru";
@@ -321,28 +313,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
             clockText.Text = preferencesService.formatDateTime(DateTime.Now, "ddd d MMM yyyy");
             foreach (Button button in menuButtons) button.Invalidate();
             statusText.Text = "Preferences saved on this computer";
-        }
-
-        private void showSidebarPopup(Form dialog, string page)
-        {
-            popupNavigationButton? shortcut = null;
-            foreach (Button button in menuButtons)
-            {
-                if (button is popupNavigationButton popup && (string?)popup.Tag == page)
-                {
-                    shortcut = popup;
-                    break;
-                }
-            }
-            shortcut?.setPopupOpen(true);
-            try
-            {
-                dialog.ShowDialog(this);
-            }
-            finally
-            {
-                if (shortcut != null && !shortcut.IsDisposed) shortcut.setPopupOpen(false);
-            }
         }
 
         // Used by the Series page: opens Programmes with one of the series' episodes already selected
@@ -377,8 +347,21 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 return;
             }
 
+            if (pageHost.Controls.Count > 0 && pageHost.Controls[0] is catalogueManagerForm activeManager && activeManager.isBusy)
+            {
+                activeManager.tryLeave(this);
+                e.Cancel = true;
+                return;
+            }
+
             // Use the same confirmation for the window close button and Log Out.
             if (!Feedback.ConfirmLogout(this))
+            {
+                e.Cancel = true;
+                DialogResult = DialogResult.None;
+                return;
+            }
+            if (pageHost.Controls.Count > 0 && pageHost.Controls[0] is catalogueManagerForm manager && !manager.tryLeave(this))
             {
                 e.Cancel = true;
                 DialogResult = DialogResult.None;

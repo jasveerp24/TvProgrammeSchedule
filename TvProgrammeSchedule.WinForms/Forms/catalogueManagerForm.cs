@@ -14,24 +14,28 @@ public sealed partial class catalogueManagerForm : Form
     private const string tokenVariable = "TMDB_READ_ACCESS_TOKEN";
     private readonly AuthenticationService session;
     private readonly DbContextOptions<TvScheduleContext> options;
-    private HttpClient httpClient;
-    private tmdbAdminCatalogueService service;
-    private bool tokenConfigured;
+    private readonly HttpClient httpClient;
+    private readonly tmdbAdminCatalogueService service;
+    private readonly bool tokenConfigured;
     private bool tokenRejected;
-    private readonly Label databaseLabel = Ui.Label("Database: checking...", 9, false);
-    private readonly Label installedLabel = Ui.Label("Imports so far: checking...", 9, false);
-    private readonly Label tokenLabel = Ui.Label("TMDB token: not checked", 9, false);
-    // Step 14: two tabs. Step 15 fills AI Agent; step 16 fills Import History.
-    private readonly TabControl tabs = new TabControl { Dock = DockStyle.Fill, SizeMode = TabSizeMode.Fixed, ItemSize = new Size(150, 34) };
-    private readonly TabPage agentTab = new TabPage("AI Agent") { BackColor = Color.White, Padding = new Padding(12) };
-    private readonly TabPage historyTab = new TabPage("Import History") { BackColor = Color.White, Padding = new Padding(12) };
+    private readonly Label databaseLabel = Ui.Label("Checking database...", 9, false);
+    private readonly Label installedLabel = Ui.Label("Imports: checking...", 8, false);
+    private readonly Label tokenLabel = Ui.Label("Not checked", 9, false);
+    private readonly Label geminiStatus = Ui.Label("Not configured", 9, false);
+    private readonly Panel tabHost = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Background };
+    private readonly Button agentTabButton = Ui.Button("Import Agent", false);
+    private readonly Button artworkTabButton = Ui.Button("Artwork", false);
+    private readonly Button historyTabButton = Ui.Button("Import History", false);
     private readonly Label progressLabel = Ui.Label("Ready", 10, true);
     private readonly TextBox resultBox = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, BackColor = Color.White };
-    private readonly ProgressBar progressBar = new ProgressBar { Dock = DockStyle.Fill, Style = ProgressBarStyle.Blocks, MarqueeAnimationSpeed = 25 };
-    private readonly Button checkButton = Ui.Button("Validate token", false);
-    private readonly Button changeTokenButton = Ui.Button("Change token", false);
+    private readonly catalogueProgressTrack progressBar = new catalogueProgressTrack { Dock = DockStyle.Fill };
+    private readonly Button checkButton = Ui.Button("Check connections", false);
     private readonly Button cancelButton = Ui.Button("Cancel operation", false);
-    private readonly Button closeButton = Ui.Button("Close", false);
+    private catalogueOperationDialog? operationDialog;
+    private bool backgroundCheck;
+    private bool operationFailed;
+    private Action? arrangeActiveTab;
+    private bool lastOperationCancelled;
     private CancellationTokenSource? operationCancellation;
 
     public bool catalogueChanged { get; private set; }
@@ -47,189 +51,318 @@ public sealed partial class catalogueManagerForm : Form
         tokenConfigured = !string.IsNullOrWhiteSpace(token);
         if (!tokenConfigured)
         {
-            tokenLabel.Text = "TMDB token: not configured. Select Validate token.";
+            tokenLabel.Text = "Missing token in .env";
+            tokenLabel.ForeColor = Ui.Red;
         }
         else
         {
-            tokenLabel.Text = "TMDB token: configured, not checked";
+            tokenLabel.Text = "Configured, not verified";
+            tokenLabel.ForeColor = Ui.Muted;
         }
-        Text = "ChannelGuru - Catalogue Manager";
-        // Step 15: centred on the screen, large, with space on every side.
-        StartPosition = FormStartPosition.Manual;
-        ShowInTaskbar = false;
-        MinimizeBox = false;
-        MaximizeBox = false;
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GEMINI_API_KEY")))
+        {
+            geminiStatus.Text = "Configured, not verified";
+            geminiStatus.ForeColor = Ui.Muted;
+        }
+        else
+        {
+            geminiStatus.ForeColor = Ui.Red;
+        }
+        Text = "Catalogue Manager";
         BackColor = Ui.Background;
         Font = Ui.SharedFont("Segoe UI", 10);
         DoubleBuffered = true;
         buildLayout();
-        Load += delegate { fitToScreen(); };
-        Shown += async delegate
+        Load += async delegate
         {
             await loadHistoryAsync();
-            await loadGenresAsync();
+            if (!IsDisposed && !lastOperationCancelled)
+            {
+                await loadGenresAsync();
+            }
         };
-        checkButton.Click += async delegate { await validateTokenAsync(); };
-        changeTokenButton.Click += async delegate { await configureTokenAsync(); };
-        cancelButton.Click += delegate { requestCancellation(); };
-        closeButton.Click += delegate { Close(); };
-        FormClosing += (sender, args) =>
+        checkButton.Click += async delegate
         {
-            if (operationCancellation != null)
+            if (backgroundCheck && isBusy)
             {
-                args.Cancel = true;
                 requestCancellation();
+                return;
             }
-            else
+            await loadHistoryAsync();
+            if (!IsDisposed && !lastOperationCancelled && tokenConfigured)
             {
-                closeRun("closed without a decision");
+                await validateTokenAsync();
+                if (!IsDisposed && !lastOperationCancelled && !operationFailed && !tokenRejected)
+                {
+                    await loadGenresAsync();
+                }
             }
         };
+        operationDialog = new catalogueOperationDialog(progressLabel, resultBox, progressBar, cancelButton, requestCancellation);
+        cancelButton.Click += delegate { requestCancellation(); };
         updateButtons();
+    }
+
+    internal bool isBusy => operationCancellation != null;
+
+    internal bool tryLeave(IWin32Window owner)
+    {
+        if (isBusy)
+        {
+            Feedback.Warning("An operation is still running. Wait for it to finish, or select Cancel operation before leaving Catalogue Manager.");
+            return false;
+        }
+        if (currentProposal != null && !Feedback.Confirm(owner, "Discard import proposal?",
+            "Leaving Catalogue Manager discards this unapproved selection. Nothing in the proposal will be imported.", "Discard", true))
+        {
+            return false;
+        }
+        closeRun("closed without a decision");
+        currentProposal = null;
+        return true;
     }
 
     private void buildLayout()
     {
         TableLayoutPanel layout = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 7,
-            Padding = new Padding(18, 12, 18, 12),
-            Margin = Padding.Empty
+            Dock = DockStyle.Top, ColumnCount = 1, RowCount = 4,
+            Padding = new Padding(0, 0, 0, 0), Margin = Padding.Empty,
+            BackColor = Ui.Background
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 60));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 96));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 490));
 
         Panel headingArea = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
-        Panel headingIcon = popupStyle.createIconTile("clapperboard", "blue", Ui.PaleBlue);
+        Panel headingIcon = popupStyle.createIconTile("layers", "blue", Ui.PaleBlue);
         headingIcon.Location = new Point(0, 4);
         Label heading = Ui.Label("Catalogue Manager", 18, true);
         heading.Font = Ui.DisplayFont(18);
         heading.Location = new Point(60, 1);
-        Label subtitle = Ui.Label("Import programmes from TMDB with the AI agent and review past imports.", 10, false);
+        Label subtitle = Ui.Label("Discover, import and maintain your television catalogue.", 9, false);
         subtitle.ForeColor = Ui.Muted;
-        subtitle.Location = new Point(62, 33);
+        subtitle.Location = new Point(60, 35);
         headingArea.Controls.AddRange(new Control[] { headingIcon, heading, subtitle });
-        // Keep the subtitle below the heading at any display scaling.
-        headingArea.Layout += delegate { subtitle.Top = heading.Bottom - 2; };
         layout.Controls.Add(headingArea, 0, 0);
 
-        // Step 15: database and import count share one line to leave room for the tabs.
-        TableLayoutPanel databaseRows = createSection(1);
-        databaseRows.ColumnCount = 2;
-        databaseRows.ColumnStyles.Clear();
-        databaseRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
-        databaseRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
-        databaseRows.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        databaseRows.Controls.Add(formatStatusLabel(databaseLabel), 0, 0);
-        databaseRows.Controls.Add(formatStatusLabel(installedLabel), 1, 0);
-        layout.Controls.Add(createSectionCard(databaseRows), 0, 1);
-
-        TableLayoutPanel tokenRow = new TableLayoutPanel
+        TableLayoutPanel services = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 4, RowCount = 1
+            Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty
         };
-        tokenRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 32));
-        tokenRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        tokenRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
-        tokenRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
-        tokenRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        PictureBox tokenIcon = new PictureBox
+        for (int index = 0; index < 3; index++)
         {
-            Dock = DockStyle.Fill, Image = Ui.SmallIcon("shield-check", "blue", 21),
-            SizeMode = PictureBoxSizeMode.CenterImage, Margin = Padding.Empty
-        };
-        tokenRow.Controls.Add(tokenIcon, 0, 0);
-        tokenRow.Controls.Add(formatStatusLabel(tokenLabel), 1, 0);
-        // Step 15: the token buttons sit inside the token card, freeing room for the tabs.
-        applyButtonIcon(checkButton, "shield-check", "blue");
-        applyButtonIcon(changeTokenButton, "key-round", "muted");
-        checkButton.Dock = DockStyle.Fill;
-        changeTokenButton.Dock = DockStyle.Fill;
-        checkButton.Margin = new Padding(3, 1, 3, 1);
-        changeTokenButton.Margin = new Padding(3, 1, 0, 1);
-        tokenRow.Controls.Add(checkButton, 2, 0);
-        tokenRow.Controls.Add(changeTokenButton, 3, 0);
-        layout.Controls.Add(createSectionCard(tokenRow), 0, 2);
+            services.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+        }
+        services.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        services.Controls.Add(wrapStatusCard(createStatusCard("SQL Server", "database", databaseLabel, installedLabel)), 0, 0);
+        services.Controls.Add(wrapStatusCard(createStatusCard("TMDB API", "clapperboard", tokenLabel, null)), 1, 0);
+        Panel geminiCard = createStatusCard("Gemini AI", "sparkles", geminiStatus, null);
+        geminiCard.Margin = new Padding(0, 0, 0, 8);
+        services.Controls.Add(wrapStatusCard(geminiCard), 2, 0);
+        layout.Controls.Add(services, 0, 1);
 
-        tabs.Font = Ui.SharedFont("Segoe UI", 10, FontStyle.Bold);
-        agentTab.Padding = new Padding(10);
-        historyTab.Padding = new Padding(10);
-        agentTab.BackColor = Ui.Background;
-        historyTab.BackColor = Ui.Background;
-        Control agentContent = buildAgentTab();
-        agentContent.Font = Ui.SharedFont("Segoe UI", 10);
-        agentTab.Controls.Add(agentContent);
-        historyTab.Controls.Add(buildHistoryTab());
-        tabs.TabPages.Add(agentTab);
-        tabs.TabPages.Add(historyTab);
-        tabs.Margin = new Padding(0, 0, 0, 6);
-        layout.Controls.Add(tabs, 0, 3);
-        layout.Controls.Add(formatStatusLabel(progressLabel), 0, 4);
-
-        TableLayoutPanel operationRows = createSection(2);
-        operationRows.RowStyles.Add(new RowStyle(SizeType.Absolute, 16));
-        operationRows.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        progressBar.Margin = new Padding(0, 0, 0, 4);
-        resultBox.Font = Ui.SharedFont("Segoe UI", 10);
-        resultBox.ForeColor = Ui.Ink;
-        resultBox.BorderStyle = BorderStyle.None;
-        resultBox.Margin = new Padding(0, 8, 0, 0);
-        operationRows.Controls.Add(progressBar, 0, 0);
-        operationRows.Controls.Add(resultBox, 0, 1);
-        layout.Controls.Add(createSectionCard(operationRows), 0, 5);
-
-        FlowLayoutPanel footer = new FlowLayoutPanel
+        Panel tabRow = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        Button[] buttons = { agentTabButton, artworkTabButton, historyTabButton };
+        Control[] pages = { buildAgentTab(), buildArtworkTab(), buildHistoryTab() };
+        string[] tabIcons = { "sparkles", "images", "history" };
+        for (int index = 0; index < buttons.Length; index++)
         {
-            Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft,
-            WrapContents = false, Margin = Padding.Empty, Padding = new Padding(0, 5, 0, 0)
+            Button button = buttons[index];
+            Control page = pages[index];
+            page.Dock = DockStyle.Fill;
+            page.Visible = false;
+            tabHost.Controls.Add(page);
+            applyButtonIcon(button, tabIcons[index], "blue");
+            button.SetBounds(index * 134, 3, 128, 34);
+            tabRow.Controls.Add(button);
+            button.Click += delegate
+            {
+                selectTab(button, page, buttons, pages);
+                arrangeActiveTab?.Invoke();
+            };
+        }
+        checkButton.Size = new Size(158, 34);
+        checkButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        applyButtonIcon(checkButton, "refresh-cw", "blue");
+        tabRow.Controls.Add(checkButton);
+        void arrangeTabs()
+        {
+            int top = 3;
+            if (tabRow.Width < 570) top = 41;
+            checkButton.Location = new Point(Math.Max(0, tabRow.Width - checkButton.Width), top);
+        }
+        tabRow.Resize += delegate { arrangeTabs(); };
+        arrangeTabs();
+        layout.Controls.Add(tabRow, 0, 2);
+        layout.Controls.Add(tabHost, 0, 3);
+        selectTab(agentTabButton, pages[0], buttons, pages);
+
+        Panel workspaceScroll = new Panel
+        {
+            Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty,
+            Padding = new Padding(24, 4, 24, 12), BackColor = Ui.Background
         };
-        closeButton.Size = new Size(112, 36);
-        cancelButton.Size = new Size(148, 36);
-        closeButton.Margin = new Padding(6, 0, 0, 0);
-        cancelButton.Margin = new Padding(6, 0, 0, 0);
-        footer.Controls.Add(closeButton);
-        footer.Controls.Add(cancelButton);
-        layout.Controls.Add(footer, 0, 6);
-        Controls.Add(layout);
-        resultBox.Text = "TMDB is contacted only to load genres, validate the token or run an import. Token entry is session-only.";
+        workspaceScroll.Controls.Add(layout);
+        bool arranging = false;
+        void arrangeWorkspace()
+        {
+            if (arranging) return;
+            arranging = true;
+            try
+            {
+                int availableWidth = layout.ClientSize.Width;
+                if (availableWidth < 1) availableWidth = Math.Max(1, workspaceScroll.ClientSize.Width - workspaceScroll.Padding.Horizontal);
+                int tabHeight = 400;
+                if (pages[0].Visible || agentTabButton.BackColor == Ui.PaleBlue)
+                {
+                    tabHeight = agentWorkspaceHeight(availableWidth);
+                }
+                else if (pages[1].Visible || artworkTabButton.BackColor == Ui.PaleBlue)
+                {
+                    tabHeight = artworkWorkspaceHeight;
+                }
+                else
+                {
+                    tabHeight = Math.Max(280, Math.Min(460, 100 + historyGrid.Rows.Count * 46));
+                }
+                int tabsHeight = 42;
+                if (availableWidth < 570) tabsHeight = 82;
+                layout.RowStyles[2].Height = tabsHeight;
+                int fixedHeight = 60 + 96 + tabsHeight;
+                if (availableWidth >= 820 && (pages[0].Visible || agentTabButton.BackColor == Ui.PaleBlue))
+                {
+                    tabHeight = Math.Max(tabHeight, workspaceScroll.ClientSize.Height - workspaceScroll.Padding.Vertical - fixedHeight);
+                }
+                layout.RowStyles[3].Height = tabHeight;
+                int height = fixedHeight + tabHeight;
+                if (layout.Height != height) layout.Height = height;
+            }
+            finally
+            {
+                arranging = false;
+            }
+        }
+        arrangeActiveTab = arrangeWorkspace;
+        workspaceScroll.Resize += delegate { arrangeWorkspace(); };
+        layout.SizeChanged += delegate { arrangeWorkspace(); };
+        Controls.Add(workspaceScroll);
+        arrangeWorkspace();
+        resultBox.Text = "API credentials are read from .env or environment variables. Restart ChannelGuru after changing them. Gemini is verified only when used.";
     }
 
-    private static TableLayoutPanel createSection(int rowCount)
+    private static PictureBox createCatalogueTile(string icon, int size = 32, int iconSize = 19)
     {
-        TableLayoutPanel section = new TableLayoutPanel
+        PictureBox tile = new roundedSurfacePictureBox
         {
-            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = rowCount,
-            Margin = Padding.Empty, BackColor = Color.White
+            Image = Ui.SmallIcon(icon, "blue", iconSize), BackColor = Ui.PaleBlue,
+            SizeMode = PictureBoxSizeMode.CenterImage, Size = new Size(size, size)
         };
-        section.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        return section;
+        Ui.RoundCorners(tile, 8);
+        return tile;
     }
 
-    private static Panel createSectionCard(Control content)
+    private static Panel wrapStatusCard(Panel card)
+    {
+        return new hoverCardHost(card, 5, 210, Ui.Background);
+    }
+
+    private static Panel createStatusCard(string heading, string icon, Label status, Label? detail)
     {
         Panel card = Ui.Card();
         card.Dock = DockStyle.Fill;
-        card.Padding = new Padding(12, 6, 12, 6);
-        card.Margin = new Padding(0, 0, 0, 6);
-        card.Controls.Add(content);
+        card.Margin = new Padding(0, 0, 10, 8);
+        PictureBox tile = createCatalogueTile(icon, 34, 20);
+        tile.Location = new Point(12, 12);
+        Label title = Ui.Label(heading, 10, true);
+        title.Location = new Point(56, 9);
+        status.AutoSize = false;
+        status.AutoEllipsis = true;
+        status.Location = new Point(69, 31);
+        status.Size = new Size(160, 20);
+        status.TextAlign = ContentAlignment.MiddleLeft;
+        Panel dot = new roundedSurfacePanel { Size = new Size(7, 7), Location = new Point(56, 38), BackColor = status.ForeColor, cornerRadius = 4 };
+        status.ForeColorChanged += delegate { dot.BackColor = status.ForeColor; dot.Invalidate(); };
+        card.Controls.AddRange(new Control[] { tile, title, status, dot });
+        if (detail != null)
+        {
+            detail.AutoSize = false;
+            detail.AutoEllipsis = true;
+            detail.ForeColor = Ui.Muted;
+            detail.SetBounds(56, 52, 160, 18);
+            card.Controls.Add(detail);
+        }
+        void arrange()
+        {
+            status.Width = Math.Max(1, card.ClientSize.Width - 79);
+            if (detail != null) detail.Width = Math.Max(1, card.ClientSize.Width - 66);
+        }
+        card.Resize += delegate { arrange(); };
+        arrange();
+        Ui.animateCardHover(card, Color.White, Ui.RowHover);
         return card;
     }
 
-    private static Label formatStatusLabel(Label label)
+    private static void createLightHeading(Panel parent, string titleText, string subtitleText, string icon)
     {
-        label.AutoSize = false;
-        label.Dock = DockStyle.Fill;
-        label.Margin = Padding.Empty;
-        label.TextAlign = ContentAlignment.MiddleLeft;
-        return label;
+        PictureBox tile = createCatalogueTile(icon, 34, 20);
+        tile.Location = new Point(14, 12);
+        Label title = Ui.Label(titleText, 12, true);
+        title.Location = new Point(58, 10);
+        Label subtitle = Ui.Label(subtitleText, 8, false);
+        subtitle.ForeColor = Ui.Muted;
+        subtitle.AutoSize = false;
+        subtitle.AutoEllipsis = true;
+        subtitle.SetBounds(58, 32, 150, 20);
+        parent.Controls.AddRange(new Control[] { tile, title, subtitle });
+        void arrange()
+        {
+            subtitle.Width = Math.Max(1, parent.Width - 70);
+        }
+        parent.Resize += delegate { arrange(); };
+        arrange();
+    }
+
+    private static void selectTab(Button selected, Control visiblePage, Button[] buttons, Control[] pages)
+    {
+        foreach (Control page in pages)
+        {
+            page.Visible = page == visiblePage;
+        }
+        visiblePage.BringToFront();
+        foreach (Button button in buttons)
+        {
+            bool active = button == selected;
+            button.BackColor = Ui.Background;
+            button.ForeColor = Ui.Muted;
+            button.FlatAppearance.BorderColor = Ui.Background;
+            if (active)
+            {
+                button.BackColor = Ui.PaleBlue;
+                button.ForeColor = Ui.Blue;
+                button.FlatAppearance.BorderColor = Color.FromArgb(191, 219, 254);
+            }
+            button.Invalidate();
+        }
+    }
+
+    private static void configureTextScrolling(TextBox box)
+    {
+        void arrange()
+        {
+            if (box.ClientSize.Width < 1 || box.ClientSize.Height < 1) return;
+            int width = Math.Max(1, box.Width - 6);
+            Size measured = TextRenderer.MeasureText(box.Text, box.Font, new Size(width, int.MaxValue),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl);
+            ScrollBars desired = ScrollBars.None;
+            if (measured.Height > box.Height - 2) desired = ScrollBars.Vertical;
+            if (box.ScrollBars != desired) box.ScrollBars = desired;
+        }
+        box.TextChanged += delegate { arrange(); };
+        box.Resize += delegate { arrange(); };
+        arrange();
     }
 
     private static void applyButtonIcon(Button button, string iconName, string colour)
@@ -239,38 +372,38 @@ public sealed partial class catalogueManagerForm : Form
         button.ImageAlign = ContentAlignment.MiddleLeft;
     }
 
-    // Step 15: as large as the screen allows, with a margin on every side, centred.
-    private void fitToScreen()
-    {
-        Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
-        float scale = DeviceDpi / 96f;   // sizes below are at 100% display scaling
-        int width = Math.Min((int)(1320 * scale), area.Width - (int)(120 * scale));
-        int height = Math.Min((int)(940 * scale), area.Height - (int)(80 * scale));
-        Size = new Size(width, height);
-        Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
-    }
-
     private async Task loadHistoryAsync()
     {
+        databaseLabel.Text = "Checking database...";
+        databaseLabel.ForeColor = Ui.Muted;
         await runOperationAsync("Checking the database...", async (token, progress) =>
         {
             showHistory(await service.getHistoryAsync(token));
-        });
+            resultBox.Text = "Database connection verified.";
+        }, showFeedback: false);
+        if (!IsDisposed && databaseLabel.Text != "Connected")
+        {
+            databaseLabel.Text = "Not verified";
+            databaseLabel.ForeColor = Ui.Red;
+        }
     }
 
     private void showHistory(tmdbCatalogueStatus history)
     {
-        databaseLabel.Text = $"Database: {history.databaseName}  |  Server: {history.serverName}";
+        databaseLabel.Text = "Connected";
+        databaseLabel.ForeColor = Ui.Green;
+        databaseLabel.AccessibleDescription = $"{history.databaseName} on {history.serverName}";
+        databaseDetailsLabel.Text = $"Database: {history.databaseName} · Server: {history.serverName}";
         fillHistoryGrid(history);
+        arrangeActiveTab?.Invoke();
         if (history.installedVersions.Count == 0)
         {
-            installedLabel.Text = "Imports so far: none";
+            installedLabel.Text = "Imports: none";
         }
         else
         {
             seedHistory latest = history.installedVersions[0];
-            installedLabel.Text = $"Imports so far: {history.installedVersions.Count} " +
-                $"(latest {latest.datasetVersion} on {latest.completedAtUtc.ToLocalTime():d MMM yyyy})";
+            installedLabel.Text = $"{history.installedVersions.Count} imports · {latest.completedAtUtc.ToLocalTime():d MMM yyyy}";
         }
     }
 
@@ -285,100 +418,49 @@ public sealed partial class catalogueManagerForm : Form
 
     private async Task validateTokenAsync()
     {
-        if (operationCancellation != null)
+        if (operationCancellation != null || !tokenConfigured)
         {
             return;
         }
-
-        if (!tokenConfigured || tokenRejected)
+        await runOperationAsync("Checking TMDB connection...", async (token, progress) =>
         {
-            await configureTokenAsync();
-            return;
-        }
-
-        tmdbTokenValidationResult? validation = null;
-        await runOperationAsync("Validating TMDB token...", async (token, progress) =>
-        {
-            validation = await service.validateTokenAsync(token);
-            tokenRejected = validation.status == tmdbTokenStatus.invalid ||
-                validation.status == tmdbTokenStatus.missing;
-            tokenLabel.Text = validation.message;
-            resultBox.Text = validation.message;
-        });
-        showValidationFailure(validation);
-    }
-
-    private async Task<bool> configureTokenAsync()
-    {
-        if (operationCancellation != null || !Permissions.CanManageUsers(session))
-        {
-            return false;
-        }
-
-        string proposedToken;
-        using (tmdbTokenEntryForm dialog = new tmdbTokenEntryForm())
-        {
-            if (dialog.ShowDialog(this) != DialogResult.OK)
+            tmdbTokenValidationResult validation = await service.validateTokenAsync(token);
+            tokenRejected = validation.status == tmdbTokenStatus.invalid || validation.status == tmdbTokenStatus.missing;
+            if (validation.isValid)
             {
-                return false;
+                tokenLabel.Text = "Verified";
+                tokenLabel.ForeColor = Ui.Green;
+                resultBox.Text = validation.message;
             }
-            proposedToken = dialog.takeToken();
-        }
-
-        bool accepted = false;
-        tmdbTokenValidationResult? validation = null;
-        await runOperationAsync("Validating new TMDB token...", async (token, progress) =>
-        {
-            HttpClient candidateClient = createHttpClient();
-            try
+            else
             {
-                tmdbAdminCatalogueService candidateService = new tmdbAdminCatalogueService(
-                    session, options, new TmdbApiClient(candidateClient, proposedToken));
-                validation = await candidateService.validateTokenAsync(token);
-                token.ThrowIfCancellationRequested();
-                if (!validation.isValid)
+                tokenLabel.Text = "Not verified";
+                tokenLabel.ForeColor = Ui.Red;
+                if (tokenRejected)
                 {
-                    resultBox.Text = validation.message + "\r\nExisting token configuration was not changed.";
-                    return;
+                    tokenLabel.Text = "Token rejected";
                 }
-
-                Permissions.Require(Permissions.CanManageUsers(session));
-                // Adopt the replacement only after validation succeeds.
-                Environment.SetEnvironmentVariable(tokenVariable, proposedToken, EnvironmentVariableTarget.Process);
-                HttpClient previousClient = httpClient;
-                httpClient = candidateClient;
-                service = candidateService;
-                accepted = true;
-                tokenConfigured = true;
-                tokenRejected = false;
-                previousClient.Dispose();
-                tokenLabel.Text = "TMDB token: validated (current application session)";
-                resultBox.Text = "TMDB authentication successful. Token configured for this application session.";
+                reportOperationFailure("TMDB check unsuccessful", validation.message + " Check .env and restart if the token is invalid.");
             }
-            finally
-            {
-                if (!accepted)
-                {
-                    candidateClient.Dispose();
-                }
-            }
-        });
-        proposedToken = string.Empty;
-        showValidationFailure(validation);
-        return accepted;
+        }, showFeedback: false);
     }
 
-    private void showValidationFailure(tmdbTokenValidationResult? validation)
+    private void reportOperationFailure(string heading, string message)
     {
-        if (validation != null && !validation.isValid)
+        operationFailed = true;
+        progressLabel.Text = heading;
+        progressLabel.ForeColor = Ui.Red;
+        resultBox.Text = message;
+        if (currentProposal == null && proposalStats.Text == "Preparing selection...")
         {
-            progressLabel.Text = "Token validation unsuccessful";
-            progressBar.Style = ProgressBarStyle.Blocks;
-            progressBar.Value = 0;
+            proposalStats.Text = "No proposal generated";
+            proposalStats.ForeColor = Ui.Red;
         }
+        progressBar.Style = ProgressBarStyle.Blocks;
+        progressBar.Value = 0;
     }
 
-    private async Task runOperationAsync(string message, Func<CancellationToken, IProgress<string>, Task> operation)
+    private async Task runOperationAsync(string message, Func<CancellationToken, IProgress<string>, Task> operation, bool showFeedback = true)
     {
         if (operationCancellation != null)
         {
@@ -386,26 +468,66 @@ public sealed partial class catalogueManagerForm : Form
         }
         using CancellationTokenSource cancellation = new CancellationTokenSource();
         operationCancellation = cancellation;
+        backgroundCheck = !showFeedback;
+        operationFailed = false;
+        lastOperationCancelled = false;
+        progressLabel.ForeColor = Ui.Blue;
         progressLabel.Text = message;
+        resultBox.Text = message;
+        progressBar.Style = ProgressBarStyle.Blocks;
+        progressBar.Value = 0;
         progressBar.Style = ProgressBarStyle.Marquee;
-        progressBar.MarqueeAnimationSpeed = 25;
         updateButtons();
         IProgress<string> progress = new Progress<string>(stage =>
         {
-            if (operationCancellation == cancellation && !cancellation.IsCancellationRequested)
+            if (!IsDisposed && operationCancellation == cancellation && !cancellation.IsCancellationRequested && !operationFailed)
             {
                 progressLabel.Text = stage;
+                resultBox.Text = stage;
             }
         });
         try
         {
+            if (showFeedback)
+            {
+                operationDialog?.begin(operationOwner());
+            }
+            else
+            {
+                operationDialog?.Hide();
+            }
             await operation(cancellation.Token, progress);
-            progressLabel.Text = "Operation finished";
-            progressBar.Style = ProgressBarStyle.Blocks;
-            progressBar.Value = progressBar.Maximum;
+            if (!IsDisposed && !operationFailed)
+            {
+                if (currentProposal?.manifest != null && resultBox.Text.StartsWith("Proposal ready", StringComparison.Ordinal))
+                {
+                    progressLabel.Text = "Proposal ready for approval";
+                }
+                else if (resultBox.Text.StartsWith("Import completed", StringComparison.Ordinal))
+                {
+                    progressLabel.Text = "Import completed";
+                }
+                else if (resultBox.Text.StartsWith("This selection was already imported", StringComparison.Ordinal))
+                {
+                    progressLabel.Text = "Selection already imported";
+                }
+                else
+                {
+                    progressLabel.Text = "Operation finished";
+                }
+                progressLabel.ForeColor = Ui.Green;
+                if (progressLabel.Text == "Proposal ready for approval")
+                {
+                    progressLabel.ForeColor = Ui.Blue;
+                }
+                progressBar.Style = ProgressBarStyle.Blocks;
+                progressBar.Value = progressBar.Maximum;
+            }
         }
         catch (OperationCanceledException)
         {
+            if (IsDisposed) return;
+            progressLabel.ForeColor = Ui.Muted;
             if (cancellation.IsCancellationRequested)
             {
                 progressLabel.Text = "Operation cancelled";
@@ -416,27 +538,59 @@ public sealed partial class catalogueManagerForm : Form
                 progressLabel.Text = "Request timed out";
                 resultBox.Text = "The request timed out. Check your internet connection or database, and the Import History tab, before retrying.";
             }
+            if (currentProposal == null && proposalStats.Text == "Preparing selection...")
+            {
+                proposalStats.Text = "No proposal generated";
+                proposalStats.ForeColor = Ui.Muted;
+            }
             progressBar.Style = ProgressBarStyle.Blocks;
             progressBar.Value = 0;
         }
         catch (Exception error)
         {
+            if (IsDisposed) return;
+            operationFailed = true;
+            progressLabel.ForeColor = Ui.Red;
             progressLabel.Text = "Operation could not complete";
             resultBox.Text = safeMessage(error);
+            if (currentProposal == null && proposalStats.Text == "Preparing selection...")
+            {
+                proposalStats.Text = "No proposal generated";
+                proposalStats.ForeColor = Ui.Red;
+            }
             if (error is tmdbTokenValidationException validation &&
                 (validation.validationResult.status == tmdbTokenStatus.invalid ||
                  validation.validationResult.status == tmdbTokenStatus.missing))
             {
                 tokenRejected = true;
-                tokenLabel.Text = "TMDB token: rejected or missing. Select Validate token to replace it.";
+                tokenLabel.Text = "Token rejected — check .env";
+                tokenLabel.ForeColor = Ui.Red;
+            }
+            else if (error is HttpRequestException request &&
+                (request.StatusCode == System.Net.HttpStatusCode.Unauthorized || request.StatusCode == System.Net.HttpStatusCode.Forbidden))
+            {
+                tokenRejected = true;
+                tokenLabel.Text = "Token rejected — check .env";
+                tokenLabel.ForeColor = Ui.Red;
             }
             progressBar.Style = ProgressBarStyle.Blocks;
             progressBar.Value = 0;
         }
         finally
         {
+            lastOperationCancelled = cancellation.IsCancellationRequested;
             operationCancellation = null;
-            updateButtons();
+            backgroundCheck = false;
+            if (!IsDisposed)
+            {
+                updateButtons();
+                if (showFeedback)
+                {
+                    bool proposalReady = currentProposal?.manifest != null && progressLabel.Text == "Proposal ready for approval";
+                    bool success = !operationFailed && !lastOperationCancelled && progressLabel.ForeColor == Ui.Green;
+                    operationDialog?.finish(proposalReady, success);
+                }
+            }
         }
     }
 
@@ -478,6 +632,7 @@ public sealed partial class catalogueManagerForm : Form
         {
             operationCancellation.Cancel();
             cancelButton.Enabled = false;
+            if (backgroundCheck) checkButton.Enabled = false;
             progressLabel.Text = "Cancelling safely...";
         }
     }
@@ -486,17 +641,34 @@ public sealed partial class catalogueManagerForm : Form
     {
         bool idle = operationCancellation == null;
         updateAgentButtons();
-        checkButton.Enabled = idle;
+        checkButton.Enabled = idle || (backgroundCheck && operationCancellation?.IsCancellationRequested != true);
+        checkButton.Text = "Check connections";
+        if (backgroundCheck) checkButton.Text = "Cancel check";
         refreshArtworkButton.Enabled = idle && tokenConfigured && !tokenRejected;
-        changeTokenButton.Enabled = idle && tokenConfigured;
-        closeButton.Enabled = idle;
+        clearCacheButton.Enabled = idle;
+        agentTabButton.Enabled = idle;
+        artworkTabButton.Enabled = idle;
+        historyTabButton.Enabled = idle;
         cancelButton.Enabled = !idle;
+    }
+
+    private Form? operationOwner()
+    {
+        Control? parent = this;
+        while (parent != null)
+        {
+            if (parent is Form form && form.TopLevel) return form;
+            parent = parent.Parent;
+        }
+        return null;
     }
 
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
+            operationCancellation?.Cancel();
+            operationDialog?.Dispose();
             httpClient.Dispose();
         }
         base.Dispose(disposing);
