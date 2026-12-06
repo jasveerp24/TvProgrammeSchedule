@@ -206,10 +206,7 @@ public class tmdbCatalogueSetupService
                     }
                     continue;
                 }
-                if (seriesExists && occupiedPositions.Contains((localSeriesId, episode.seasonNumber, episode.episodeNumber)))
-                {
-                    throw new InvalidOperationException($"An existing programme occupies the selected episode position in TMDB series {selected.seriesId}. No records will be overwritten.");
-                }
+                
                 missingSeries.episodes.Add(new tmdbManifestEpisode
                 {
                     episodeId = episode.episodeId,
