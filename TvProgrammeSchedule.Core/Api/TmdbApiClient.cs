@@ -12,7 +12,7 @@ public class TmdbApiClient
     private Task<tmdbTokenValidationResult>? validationTask;
     private bool retryValidation;
     private tmdbTokenValidationResult? lastValidationResult;
-    private readonly SemaphoreSlim requestSlots = new SemaphoreSlim(8, 8);
+    private readonly SemaphoreSlim requestSlots = new SemaphoreSlim(4, 4);
     private readonly object dispatchGate = new object();
     private readonly CancellationTokenSource invalidTokenCancellation = new();
     private volatile bool tokenRejected;
