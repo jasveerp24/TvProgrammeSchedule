@@ -242,7 +242,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             button.ImageAlign = ContentAlignment.MiddleCenter;
             button.AccessibleName = description;
             button.AccessibleDescription = description;
-            ToolTip hint = new ToolTip();
+            ToolTip hint = preferencesService.createToolTip();
             hint.SetToolTip(button, description);
             button.Disposed += delegate { hint.Dispose(); };
             return button;
@@ -505,6 +505,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 BorderStyle = BorderStyle.None,
                 AutoGenerateColumns = false,
                 ReadOnly = true,
+                ShowCellToolTips = preferencesService.account.showTooltips,
                 AllowUserToAddRows = false,
                 AllowUserToDeleteRows = false,
                 AllowUserToResizeRows = false,
@@ -1289,7 +1290,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             hoverMotion = new uiMotion(this);
             rotationTimer.Tick += delegate
             {
-                if (!Visible)
+                if (!Visible || !preferencesService.animationsEnabled)
                 {
                     stopRotation();
                     return;
@@ -1324,7 +1325,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         public void startRotation()
         {
-            if (!Visible || !SystemInformation.IsMenuAnimationEnabled || SystemInformation.HighContrast) return;
+            if (!Visible || !preferencesService.animationsEnabled) return;
             rotationEnd = double.PositiveInfinity;
             rotationElapsed = 0;
             rotationAngle = 0;
@@ -1383,7 +1384,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             else if (!FlatAppearance.MouseOverBackColor.IsEmpty) fill = uiMotion.blend(BackColor, FlatAppearance.MouseOverBackColor, hoverAmount);
 
             bool primary = BackColor == Ui.Blue;
-            bool motionEnabled = SystemInformation.IsMenuAnimationEnabled && !SystemInformation.HighContrast;
+            bool motionEnabled = preferencesService.animationsEnabled;
             float lift = 0;
             if (Enabled && Text.Length > 0 && motionEnabled)
             {
@@ -1467,7 +1468,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (Image != null)
             {
                 int imageX = textFirst ? x + textSize.Width + spacing : x;
-                if (textFirst && Enabled && SystemInformation.IsMenuAnimationEnabled && !SystemInformation.HighContrast) imageX += (int)Math.Round(hoverAmount * 5);
+                if (textFirst && Enabled && preferencesService.animationsEnabled) imageX += (int)Math.Round(hoverAmount * 5);
                 g.DrawImage(Image, imageX, (Height - Image.Height) / 2 - (int)Math.Round(lift), Image.Width, Image.Height);
             }
             TextRenderer.DrawText(g, label, Font, new Point(textX, (Height - textSize.Height) / 2 - (int)Math.Round(lift)), textColour,

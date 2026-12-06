@@ -20,7 +20,7 @@ internal sealed class loginSignalBackground : FlowLayoutPanel
     public void start()
     {
         if (animationDisposed || animationTimer.Enabled || !Visible) return;
-        if (!SystemInformation.IsMenuAnimationEnabled || SystemInformation.HighContrast) return;
+        if (!preferencesService.animationsEnabled || !preferencesService.device.animatedLoginBackground) { Invalidate(); return; }
         clock.Restart();
         animationTimer.Start();
     }
@@ -35,7 +35,7 @@ internal sealed class loginSignalBackground : FlowLayoutPanel
 
     private void updateFrame(object? sender, EventArgs e)
     {
-        if (!Visible || !SystemInformation.IsMenuAnimationEnabled || SystemInformation.HighContrast)
+        if (!Visible || !preferencesService.animationsEnabled || !preferencesService.device.animatedLoginBackground)
         {
             stop();
             Invalidate();
@@ -75,8 +75,9 @@ internal sealed class loginSignalBackground : FlowLayoutPanel
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         base.OnPaintBackground(e);
-        if (SystemInformation.HighContrast || Width < 1 || Height < 1) return;
-        double seconds = elapsed + clock.Elapsed.TotalSeconds;
+        if (SystemInformation.HighContrast || Width < 1 || Height < 1 || !preferencesService.device.animatedLoginBackground) return;
+        double seconds = 0;
+        if (preferencesService.animationsEnabled && preferencesService.device.animatedLoginBackground) seconds = elapsed + clock.Elapsed.TotalSeconds;
         GraphicsState state = e.Graphics.Save();
         try
         {

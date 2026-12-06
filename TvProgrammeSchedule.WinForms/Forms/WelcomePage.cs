@@ -22,7 +22,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label nowEmpty = Ui.roundedLabel("Loading today's schedule...", 10, false);
         private readonly Label onAirSummary = Ui.Label("", 9, false);
         private readonly DayStrip dayStrip = new DayStrip();
-        private readonly ToolTip hints = new ToolTip();
+        private readonly ToolTip hints = preferencesService.createToolTip();
         // One service for the page, instead of a new one on every 30-second check
         private readonly ScheduleService scheduleService;
         private bool loadingOnAir;
@@ -175,10 +175,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             onAirSummary.Height = 17;
             onAir.Controls.Add(onAirSummary);
             airHeading.SizeChanged += delegate { alignAirHeader(); };
-            onAirTime.Text = DateTime.Now.ToString("HH:mm:ss");
+            onAirTime.Text = preferencesService.formatTime(DateTime.Now, true);
             alignAirHeader();
 
-            Button go = Ui.IconButton("Open TV Schedule", "arrow-right", true, "white");
+            Button go = Ui.IconButton("Open TV Schedule", "arrow-right", false, "white");
+            go.BackColor = ColorTranslator.FromHtml("#294D7B");
+            go.ForeColor = Color.White;
+            go.FlatAppearance.BorderColor = ColorTranslator.FromHtml("#60A5FA");
+            go.FlatAppearance.MouseOverBackColor = ColorTranslator.FromHtml("#38649C");
+            go.FlatAppearance.MouseDownBackColor = ColorTranslator.FromHtml("#1E4782");
             go.Size = new Size(190, 36);
             go.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             go.Click += delegate { openSchedule(); };
@@ -209,7 +214,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             timelineTitle.ForeColor = Color.White;
             timelineTitle.Location = new Point(20, 173);
             onAir.Controls.Add(timelineTitle);
-            Label timelineLegend = Ui.Label("Blue = Scheduled   ·   Aqua = Now", 8, false);
+            string legendText = "Blue = Scheduled";
+            if (preferencesService.account.showCurrentTimeMarker) legendText += "   ·   Aqua = Now";
+            Label timelineLegend = Ui.Label(legendText, 8, false);
             timelineLegend.ForeColor = NavyText;
             onAir.Controls.Add(timelineLegend);
             dayStrip.Location = new Point(20, 191);
@@ -234,7 +241,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             clock.Tick += async delegate
             {
                 DateTime now = DateTime.Now;
-                onAirTime.Text = now.ToString("HH:mm:ss");
+                onAirTime.Text = preferencesService.formatTime(now, true);
                 dayStrip.Invalidate();
                 if (scheduleAvailable && loadedDay == now.Date)
                 {
@@ -411,7 +418,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (IsDisposed || Disposing || liveDot.IsDisposed) return;
             Form? dashboard = TopLevelControl as Form;
             bool minimized = dashboard != null && dashboard.WindowState == FormWindowState.Minimized;
-            if (hasLiveBroadcast && Visible && !minimized && SystemInformation.IsMenuAnimationEnabled && !SystemInformation.HighContrast)
+            if (hasLiveBroadcast && Visible && !minimized && preferencesService.animationsEnabled)
             {
                 liveDot.start();
                 if (!badgeTimer.Enabled)
@@ -466,7 +473,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 channel = createLabel((schedule.Channel?.ChannelNum.ToString() ?? "") + "  " + (schedule.Channel?.Name ?? "Channel"), 8, true, NavyText);
                 programme = createLabel(schedule.Programme?.Title ?? "Untitled programme", 12, true, Color.White);
                 genre = createLabel(schedule.Programme?.Genre?.Name ?? "Genre not specified", 8, false, NavyText);
-                slot = createLabel(schedule.StartTime.ToString(@"hh\:mm") + "–" + schedule.EndTime.ToString(@"hh\:mm"), 8, false, NavyText);
+                slot = createLabel(preferencesService.formatTime(schedule.StartsAt) + "–" + preferencesService.formatTime(schedule.EndsAt), 8, false, NavyText);
                 remaining = createLabel("", 9, true, Color.White);
                 remaining.TextAlign = ContentAlignment.MiddleRight;
                 string badgeText = "Next";
@@ -517,6 +524,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     programme.SetBounds(12, 28, width, 24);
                     genre.SetBounds(12, 52, width, 18);
                     int slotWidth = Math.Max(0, width * 44 / 100);
+                    if (preferencesService.account.timeFormat == "12") slotWidth = Math.Max(0, width * 60 / 100);
                     slot.SetBounds(12, 73, slotWidth, 19);
                     remaining.Font = Ui.SharedFont("Segoe UI", 8, FontStyle.Bold);
                     remaining.SetBounds(12 + slotWidth, 71, Math.Max(0, width - slotWidth), 22);
@@ -563,7 +571,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private static readonly Font HourFont = new Font("Segoe UI", 7);
         private List<Schedule> slots = new List<Schedule>();
         private DateTime day = DateTime.Today;
-        private readonly ToolTip slotHint = new ToolTip();
+        private readonly ToolTip slotHint = preferencesService.createToolTip();
         private string currentHint = "";
 
         public DayStrip()
@@ -596,6 +604,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            if (!preferencesService.account.showTooltips)
+            {
+                hideHint();
+                return;
+            }
             List<string> matches = new List<string>();
             if (Width >= 50 && e.Y >= 0 && e.Y <= 14)
             {
@@ -606,7 +619,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     {
                         string title = slot.Programme?.Title ?? "Untitled programme";
                         string channel = slot.Channel?.Name ?? "Channel";
-                        string times = slot.StartsAt.ToString("HH:mm") + "–" + slot.EndsAt.ToString("HH:mm");
+                        string times = preferencesService.formatTime(slot.StartsAt) + "–" + preferencesService.formatTime(slot.EndsAt);
                         if (slot.StartsAt.Date != slot.EndsAt.Date) times += " (overnight)";
                         matches.Add(title + " · " + channel + " · " + times);
                     }
@@ -664,16 +677,21 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     }
                 e.Graphics.ResetClip();
             }
-            int now = bar.X + (int)(bar.Width * DateTime.Now.TimeOfDay.TotalMinutes / day);
-            using (Pen line = new Pen(ColorTranslator.FromHtml("#06B6D4"), 2))
-                e.Graphics.DrawLine(line, now, 0, now, 14);
-            using (SolidBrush dot = new SolidBrush(ColorTranslator.FromHtml("#06B6D4")))
-                e.Graphics.FillEllipse(dot, now - 3, -1, 7, 7);
+            if (preferencesService.account.showCurrentTimeMarker)
+            {
+                int now = bar.X + (int)(bar.Width * DateTime.Now.TimeOfDay.TotalMinutes / day);
+                using (Pen line = new Pen(ColorTranslator.FromHtml("#06B6D4"), 2))
+                    e.Graphics.DrawLine(line, now, 0, now, 14);
+                using (SolidBrush dot = new SolidBrush(ColorTranslator.FromHtml("#06B6D4")))
+                    e.Graphics.FillEllipse(dot, now - 3, -1, 7, 7);
+            }
 
             for (int hour = 0; hour <= 24; hour += 3)
             {
                 // The strip ends at the last minute of the day, not the next day's 00:00
-                string label = hour == 24 ? "23:59" : hour.ToString("00") + ":00";
+                DateTime labelTime = DateTime.Today.AddHours(hour);
+                if (hour == 24) labelTime = DateTime.Today.AddHours(24).AddMinutes(-1);
+                string label = preferencesService.formatTime(labelTime);
                 int x = bar.X + bar.Width * hour / 24;
                 TextFormatFlags align = hour == 0 ? TextFormatFlags.Left : hour == 24 ? TextFormatFlags.Right : TextFormatFlags.HorizontalCenter;
                 Rectangle area = hour == 0 ? new Rectangle(x, 15, 60, 14)

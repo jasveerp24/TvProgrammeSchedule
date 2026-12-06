@@ -148,8 +148,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 BackColor = Color.White, Margin = Padding.Empty, WrapContents = true
             };
             legend.Controls.Add(createLegendItem("Scheduled", ColorTranslator.FromHtml("#D6E8FC"), ColorTranslator.FromHtml("#CDEFF3")));
-            legend.Controls.Add(createLegendItem("On air", Ui.Blue, scheduleTimeline.accentColour(1)));
-            legend.Controls.Add(createLegendItem("Current time", ColorTranslator.FromHtml("#06B6D4"), Color.Empty));
+            if (preferencesService.account.highlightLiveBroadcasts) legend.Controls.Add(createLegendItem("On air", Ui.Blue, scheduleTimeline.accentColour(1)));
+            if (preferencesService.account.showCurrentTimeMarker) legend.Controls.Add(createLegendItem("Current time", ColorTranslator.FromHtml("#06B6D4"), Color.Empty));
             nowButton.Size = new Size(90, 30);
             nowButton.Margin = new Padding(5, 0, 0, 0);
             nowButton.Anchor = AnchorStyles.Right | AnchorStyles.Top;
@@ -435,6 +435,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     timeline.ResumeLayout(true);
                 }
                 if (keepScroll) timeline.AutoScrollPosition = new Point(-previousScroll.X, -previousScroll.Y);
+                else if (preferencesService.account.jumpToCurrentTime && canvas.currentTimePosition >= 0)
+                {
+                    int target = Math.Max(0, canvas.currentTimePosition - timeline.ClientSize.Width / 2);
+                    timeline.AutoScrollPosition = new Point(target, 0);
+                }
                 else timeline.AutoScrollPosition = Point.Empty;
                 channelColumn.Invalidate();
 
@@ -485,8 +490,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
             }
 
-            detailTime.Text = "Time: " + StartOf(entry).ToString("dd MMM yyyy, HH:mm") +
-                " - " + EndOf(entry).ToString("HH:mm");
+            detailTime.Text = "Time: " + preferencesService.formatDateTime(StartOf(entry), "dd MMM yyyy,") +
+                " - " + preferencesService.formatTime(EndOf(entry));
             if (EndOf(entry).Date > StartOf(entry).Date)
             {
                 detailTime.Text += " (next day)";
@@ -601,7 +606,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (entry == null) return;
             string title = entry.Programme?.Title ?? "this broadcast";
             if (!Feedback.Confirm(this, "Delete broadcast?",
-                "Remove '" + title + "' at " + StartOf(entry).ToString("HH:mm") + " from the schedule?",
+                "Remove '" + title + "' at " + preferencesService.formatTime(StartOf(entry)) + " from the schedule?",
                 "Delete", true)) return;
             try
             {
@@ -703,10 +708,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
             day.Format = DateTimePickerFormat.Custom;
             day.CustomFormat = "ddd dd MMM yyyy";
             start.Format = DateTimePickerFormat.Custom;
-            start.CustomFormat = "HH:mm";
+            start.CustomFormat = preferencesService.timePattern;
             start.ShowUpDown = true;
             end.Format = DateTimePickerFormat.Custom;
-            end.CustomFormat = "HH:mm";
+            end.CustomFormat = preferencesService.timePattern;
             end.ShowUpDown = true;
             end.Enabled = false;
 

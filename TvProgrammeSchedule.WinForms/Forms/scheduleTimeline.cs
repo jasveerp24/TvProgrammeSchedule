@@ -15,10 +15,11 @@ internal sealed class scheduleTimeline : Panel
     private readonly int lastHour;
     private readonly List<Channel> channels;
     private readonly List<scheduleBroadcastCard> cards = new();
-    private readonly ToolTip hints = new();
+    private readonly ToolTip hints = preferencesService.createToolTip();
     private readonly System.Windows.Forms.Timer clock = new() { Interval = 1000 };
     private readonly bool isEmpty;
     private int markerX = -1;
+    private int currentX = -1;
     private string markerText = string.Empty;
     private int selectedId;
     private bool clockEnabled = true;
@@ -26,7 +27,7 @@ internal sealed class scheduleTimeline : Panel
 
     public event EventHandler? liveTimeChanged;
     internal DateTime displayedDay => day;
-    internal int currentTimePosition => markerX;
+    internal int currentTimePosition => currentX;
 
     public scheduleTimeline(DateTime day, int firstHour, int lastHour, List<Channel> channels,
         List<Schedule> entries, Action<Schedule, Programme, Channel> select)
@@ -62,8 +63,8 @@ internal sealed class scheduleTimeline : Panel
                     Size = new Size(cardWidth, 44)
                 };
                 card.Click += delegate { select(entry, entry.Programme!, channel); };
-                hints.SetToolTip(card, entry.Programme.Title + "\n" + entry.StartsAt.ToString("dd MMM HH:mm") +
-                    " – " + entry.EndsAt.ToString("dd MMM HH:mm"));
+                hints.SetToolTip(card, entry.Programme.Title + "\n" + preferencesService.formatDateTime(entry.StartsAt) +
+                    " – " + preferencesService.formatDateTime(entry.EndsAt));
                 cards.Add(card);
                 Controls.Add(card);
             }
@@ -139,8 +140,10 @@ internal sealed class scheduleTimeline : Panel
         if (today && now.TimeOfDay.TotalHours >= firstHour && now.TimeOfDay.TotalHours < lastHour + 1)
         {
             nextX = channelWidth + (int)(now.TimeOfDay.TotalMinutes * 2 - firstHour * hourWidth);
-            nextText = now.ToString("HH:mm");
+            nextText = preferencesService.formatTime(now);
         }
+        currentX = nextX;
+        if (!preferencesService.account.showCurrentTimeMarker) nextX = -1;
         if (markerX != nextX || markerText != nextText)
         {
             invalidateMarker(markerX);
@@ -151,7 +154,7 @@ internal sealed class scheduleTimeline : Panel
         foreach (scheduleBroadcastCard card in cards)
         {
             bool live = today && card.entry.StartsAt <= now && now < card.entry.EndsAt;
-            card.setLive(live);
+            card.setLive(live && preferencesService.account.highlightLiveBroadcasts);
             int localMarker = -1;
             if (markerX >= card.Left && markerX < card.Right) localMarker = markerX - card.Left;
             card.setMarker(localMarker);
@@ -162,7 +165,7 @@ internal sealed class scheduleTimeline : Panel
     private void invalidateMarker(int x)
     {
         if (x < 0) return;
-        Invalidate(new Rectangle(Math.Max(channelWidth, x - 31), 0, 64, Height));
+        Invalidate(new Rectangle(Math.Max(channelWidth, x - 48), 0, 100, Height));
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -188,7 +191,7 @@ internal sealed class scheduleTimeline : Panel
         {
             int x = channelWidth + (hour - firstHour) * hourWidth;
             graphics.DrawLine(guide, x, headerHeight, x, Height);
-            TextRenderer.DrawText(graphics, (hour % 24).ToString("00") + ":00", Ui.SharedFont("Segoe UI", 9),
+            TextRenderer.DrawText(graphics, preferencesService.formatTime(day.AddHours(hour)), Ui.SharedFont("Segoe UI", 9),
                 new Rectangle(x + 5, 0, hourWidth - 10, 26), textColour, TextFormatFlags.VerticalCenter);
         }
         if (isEmpty) drawEmpty(graphics);
@@ -238,8 +241,10 @@ internal sealed class scheduleTimeline : Panel
         if (SystemInformation.HighContrast) markerColour = SystemColors.Highlight;
         using Pen line = new(markerColour, 2);
         graphics.DrawLine(line, markerX, 38, markerX, Height);
-        int left = Math.Clamp(markerX - 24, channelWidth, Width - 48);
-        Rectangle badge = new(left, 26, 48, 19);
+        int badgeWidth = 48;
+        if (preferencesService.account.timeFormat == "12") badgeWidth = 76;
+        int left = Math.Clamp(markerX - badgeWidth / 2, channelWidth, Width - badgeWidth);
+        Rectangle badge = new(left, 26, badgeWidth, 19);
         using GraphicsPath path = Ui.RoundedPath(badge, 7);
         using SolidBrush brush = new(ColorTranslator.FromHtml("#0E7490"));
         graphics.FillPath(brush, path);

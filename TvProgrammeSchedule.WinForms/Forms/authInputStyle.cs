@@ -140,7 +140,7 @@ internal sealed class authInputStyle : Panel
             if (IsDisposed) return;
             targetAmount = 0;
             if (ContainsFocus) targetAmount = 1;
-            if (!SystemInformation.IsMenuAnimationEnabled || SystemInformation.HighContrast)
+            if (!preferencesService.animationsEnabled)
             {
                 focusTimer.Stop();
                 focusAmount = targetAmount;

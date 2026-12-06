@@ -57,7 +57,7 @@ internal sealed class tmdbTokenEntryForm : Form
         visibilityButton.Image = Ui.SmallIcon("eye", "muted", 20);
         visibilityButton.AccessibleName = "Show token";
         visibilityButton.TabIndex = 1;
-        ToolTip visibilityHint = new ToolTip();
+        ToolTip visibilityHint = preferencesService.createToolTip();
         visibilityHint.SetToolTip(visibilityButton, "Show token");
         visibilityButton.Click += delegate
         {

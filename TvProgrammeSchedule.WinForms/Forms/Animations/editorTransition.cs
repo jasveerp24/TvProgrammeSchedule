@@ -94,7 +94,7 @@ internal sealed class editorHeaderSurface : Control
 
         bool canAnimate = animate && IsHandleCreated && Visible &&
             ClientSize.Width > 0 && ClientSize.Height > 0 &&
-            SystemInformation.IsMenuAnimationEnabled && !SystemInformation.HighContrast;
+            preferencesService.animationsEnabled;
 
         // Keep the old header visible while the form changes its native input values.
         if (canAnimate && targetFrame == null)

@@ -182,7 +182,7 @@ internal sealed class policyAccordionAnimation : Control
 internal sealed class policyAccordionHost : Panel
 {
     private const int rowGap = 12;
-    private const int transitionDuration = 240;
+    private const int transitionDuration = 280;
     private readonly List<policyAccordionAnimation> rows = new();
     private readonly uiMotion motion;
     private bool ready;
@@ -270,7 +270,7 @@ internal sealed class policyAccordionHost : Panel
                 rows[index].setFraction(value);
             }
             arrangeRows();
-        });
+        }, true);
     }
 
     private void arrangeRows()
@@ -296,7 +296,8 @@ internal sealed class policyAccordionHost : Panel
             }
             finally { ResumeLayout(false); }
 
-            if (Height != top) Height = top;
+            int height = Math.Max(0, top - rowGap);
+            if (Height != height) Height = height;
         }
         finally { arranging = false; }
     }

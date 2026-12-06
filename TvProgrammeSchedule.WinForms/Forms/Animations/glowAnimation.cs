@@ -45,7 +45,7 @@ internal sealed class glowAnimation : Control
     {
         if (animationDisposed || animationTimer.Enabled) return;
         stop();
-        if (!Visible || !SystemInformation.IsMenuAnimationEnabled || SystemInformation.HighContrast) return;
+        if (!Visible || !preferencesService.animationsEnabled || (iconOnly && !preferencesService.device.logoGlow)) return;
         animationClock.Restart();
         animationTimer.Start();
     }
@@ -67,7 +67,7 @@ internal sealed class glowAnimation : Control
 
     private void updateGlow(object? sender, EventArgs e)
     {
-        if (!Visible || (repetitions > 0 && animationClock.Elapsed.TotalMilliseconds >= (double)cycleMilliseconds * repetitions))
+        if (!Visible || !preferencesService.animationsEnabled || (iconOnly && !preferencesService.device.logoGlow) || (repetitions > 0 && animationClock.Elapsed.TotalMilliseconds >= (double)cycleMilliseconds * repetitions))
         {
             stop();
             return;

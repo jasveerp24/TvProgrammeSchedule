@@ -19,6 +19,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             showNotice("Action completed", message, false);
         }
 
+        public static void Success(string heading, string message)
+        {
+            showNotice(heading, message, false);
+        }
+
         // Input problems found by an editor dialog before anything is saved
         public static void Warning(string message)
         {
@@ -199,6 +204,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 iconColour = "red";
                 iconBackground = Ui.LightRed;
             }
+            else if (icon == "rotate-ccw")
+            {
+                iconName = "rotate-ccw";
+                iconColour = "blue";
+                iconBackground = Ui.PaleBlue;
+            }
             else
             {
                 iconName = "check";
@@ -226,8 +237,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 symbol.Size = new Size(56, 56);
                 foreach (Control child in symbol.Controls.Cast<Control>().ToArray()) child.Dispose();
-                checkmarkAnimation checkmark = new checkmarkAnimation { Dock = DockStyle.Fill };
+                checkmarkAnimation checkmark = new checkmarkAnimation { Size = new Size(44, 44) };
                 symbol.Controls.Add(checkmark);
+                Ui.centreChild(symbol, checkmark);
                 dialog.Shown += delegate { checkmark.start(); };
             }
             symbol.Location = new Point(22, 22);

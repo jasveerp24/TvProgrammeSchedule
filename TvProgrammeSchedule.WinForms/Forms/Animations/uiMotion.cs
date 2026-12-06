@@ -23,7 +23,7 @@ internal sealed class uiMotion : IDisposable
     {
         if (disposed || owner.IsDisposed) return;
         stop();
-        if (!owner.Visible || !SystemInformation.IsMenuAnimationEnabled || SystemInformation.HighContrast)
+        if (!owner.Visible || !preferencesService.animationsEnabled)
         {
             paintFrame(1);
             return;
@@ -44,7 +44,7 @@ internal sealed class uiMotion : IDisposable
             return;
         }
         float fraction = Math.Min(1f, (float)clock.Elapsed.TotalMilliseconds / duration);
-        if (!owner.Visible) fraction = 1;
+        if (!owner.Visible || !preferencesService.animationsEnabled) fraction = 1;
         float remaining = 1 - fraction;
         if (smoothStep)
         {

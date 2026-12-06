@@ -44,6 +44,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
 
             InitializeComponent();
+            applicationIcon.apply(this);
             BuildLoginScreen();
         }
 
@@ -428,15 +429,17 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
                 // Authentication succeeded before the dashboard can be constructed.
                 // The dashboard is modal: this login form cannot accept another sign-in.
-                using var dashboard = new DashboardForm(authentication, options);
-                Hide();
+                preferencesService.selectAccount(authentication.CurrentUser!.UserId);
                 try
                 {
+                    using var dashboard = new DashboardForm(authentication, options);
+                    Hide();
                     dashboard.ShowDialog();
                 }
                 finally
                 {
                     authentication.Logout();
+                    preferencesService.clearAccount();
                     Show();
                     txtUsername.Clear();
                 }

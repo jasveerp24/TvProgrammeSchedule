@@ -5,34 +5,32 @@ internal sealed class aboutCreditsForm : Form
     private const int creditIconColumnWidth = 94;
     private readonly Panel scroll = new bufferedAboutPanel() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Ui.Background };
     private readonly List<(Label label, int inset)> wrappingLabels = new();
+    private readonly Panel content = new bufferedAboutPanel { BackColor = Ui.Background };
     private TableLayoutPanel? sections;
+    private roundedSurfacePanel? policySection;
+    private TableLayoutPanel? policyHeader;
+    private policyAccordionHost? policyRows;
+    private bool fitting;
+    private bool arranging;
 
     public aboutCreditsForm()
     {
         Dock = DockStyle.Fill;
         BackColor = Ui.Background;
         DoubleBuffered = true;
-        TableLayoutPanel page = new bufferedAboutStack()
-        {
-            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2,
-            Padding = new Padding(32, 10, 32, 20), BackColor = Ui.Background
-        };
-        page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        page.RowStyles.Add(new RowStyle(SizeType.Absolute, 78));
-        page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        page.Controls.Add(buildHeading(), 0, 0);
-        page.Controls.Add(scroll, 0, 1);
-
         sections = createStack(Ui.Background, Padding.Empty);
         sections.Dock = DockStyle.None;
         sections.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-        sections.Padding = new Padding(0, 0, 12, 18);
-        scroll.Controls.Add(sections);
+        scroll.Controls.Add(content);
+        content.Controls.Add(sections);
+        addRow(sections, buildHeading(), 12);
         addRow(sections, buildHero(), 24);
         addRow(sections, buildAbout(), 24);
-        addRow(sections, buildCredits(), 24);
-        addRow(sections, buildPolicies(), 0);
-        Controls.Add(page);
+        addRow(sections, buildCredits(), 0);
+        policySection = buildPolicies();
+        content.Controls.Add(policySection);
+        sections.SizeChanged += delegate { arrangeContent(); };
+        Controls.Add(scroll);
         scroll.SizeChanged += delegate { fitText(); };
         Load += delegate { fitText(); };
         fitText();
@@ -40,15 +38,15 @@ internal sealed class aboutCreditsForm : Form
 
     private static Panel buildHeading()
     {
-        Panel heading = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
-        Panel tile = popupStyle.createIconTile("info", "white", Ui.Blue);
-        tile.Location = new Point(0, 8);
-        Label title = Ui.Label("About / Credits", 18, true);
-        title.Font = Ui.DisplayFont(18);
-        title.Location = new Point(58, 4);
-        Label subtitle = Ui.Label("Learn about ChannelGuru, its technology and data practices.", 9, false);
+        Panel heading = new() { Height = 70, BackColor = Ui.Background, Margin = Padding.Empty };
+        Panel tile = popupStyle.createIconTile("info", "blue", Ui.PaleBlue);
+        tile.Location = new Point(0, 4);
+        Label title = Ui.Label("About / Credits", 20, true);
+        title.Font = Ui.DisplayFont(20);
+        title.Location = new Point(58, 0);
+        Label subtitle = Ui.Label("Learn about ChannelGuru, its technology and data practices.", 10, false);
         subtitle.ForeColor = Ui.Muted;
-        subtitle.Location = new Point(60, 40);
+        subtitle.Location = new Point(60, 37);
         heading.Controls.AddRange(new Control[] { tile, title, subtitle });
         return heading;
     }
@@ -167,38 +165,63 @@ internal sealed class aboutCreditsForm : Form
         addRow(section, row, 8);
     }
 
-    private TableLayoutPanel buildPolicies()
+    private roundedSurfacePanel buildPolicies()
     {
-        TableLayoutPanel section = createSection("Data & privacy policies", "shield-check", "blue");
-        addText(section, "Coursework data-handling notice, not a production privacy policy or guarantee of legal compliance.", 10, false, Ui.Muted, 18);
-        policyAccordionHost policyRows = new();
+        roundedSurfacePanel section = new() { BackColor = Color.White, cornerRadius = 14, cornerBorder = Ui.Border };
+        TableLayoutPanel header = createSection("Data & privacy policies", "shield-check", "blue");
+        ((roundedSurfaceTable)header).cornerRadius = 0;
+        ((roundedSurfaceTable)header).cornerBorder = Color.Empty;
+        header.Padding = Padding.Empty;
+        header.Dock = DockStyle.None;
+        header.Location = new Point(26, 26);
+        header.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+        section.Controls.Add(header);
+        policyHeader = header;
+        addText(header, "Coursework data-handling notice, not a production privacy policy or guarantee of legal compliance.", 10, false, Ui.Muted, 18);
+        policyAccordionHost rows = new();
+        policyRows = rows;
         Button toggleAll = Ui.Button("Expand all", false);
         toggleAll.Height = 34;
         toggleAll.Click += delegate
         {
-            policyRows.setAllExpanded(!policyRows.allExpanded);
+            rows.setAllExpanded(!rows.allExpanded);
         };
-        addRow(section, toggleAll, 14);
-        addPolicy(policyRows, "Data collection and usage", "Account and scheduling records.", "ChannelGuru stores account identifiers, usernames, roles, account status and creation dates, along with password hashes. Programme, series, genre, channel and broadcast records support scheduling. Broadcasts also record the account that created them.", "database", "blue");
-        addPolicy(policyRows, "Account security", "Password protection and login lockout.", "Passwords are verified using salted PBKDF2-SHA256 hashes. Repeated incorrect login attempts trigger a temporary lockout.", "lock-keyhole", "blue");
-        addPolicy(policyRows, "Access control", "Responsibilities and role-based permissions.", "Signed-in users can view schedules; administrators and schedulers have management permissions as defined by their roles. User and channel administration is restricted to administrators.", "shield-check", "blue");
-        addPolicy(policyRows, "Storage and retention", "SQL Server storage and account management.", "Application records are stored in the configured SQL Server database. Administrators can manage accounts using the existing user management tools, subject to database constraints. This coursework version does not define a fixed retention period or automated data erasure policy. Contact the project or database administrator about account data and retention.", "server", "blue");
-        addPolicy(policyRows, "Third-party services", "Catalogue data and responsible token handling.", "Catalogue operations request metadata from TMDB over HTTPS using a bearer access token. The catalogue requests do not include ChannelGuru login passwords. A replacement token entered in Catalogue Manager is configured for the current application process after validation. Do not share API tokens or include them in source control. TMDB handles its own service data under its policies.", "globe", "blue");
-        addPolicy(policyRows, "Acceptable use", "Protect credentials and respect access restrictions.", "Use only your authorised account. Protect your password and API credentials, respect third-party content and attribution requirements, and do not attempt to bypass permissions or interfere with other users' schedules. Report suspected problems to the project team or administrator.", "file-check", "blue");
-        addPolicy(policyRows, "Privacy and data enquiries", "Contact the project team or system administrator.", "Contact the ChannelGuru project team or your system administrator. No new data collection or external service is introduced by this page.", "message-square", "blue");
-        policyRows.expandedChanged += delegate
+        addRow(header, toggleAll, 14);
+        addPolicy(rows, "Data collection and usage", "Account and scheduling records.", "ChannelGuru stores account identifiers, usernames, roles, account status and creation dates, along with password hashes. Programme, series, genre, channel and broadcast records support scheduling. Broadcasts also record the account that created them.", "database", "blue");
+        addPolicy(rows, "Account security", "Password protection and login lockout.", "Passwords are verified using salted PBKDF2-SHA256 hashes. Repeated incorrect login attempts trigger a temporary lockout.", "lock-keyhole", "blue");
+        addPolicy(rows, "Access control", "Responsibilities and role-based permissions.", "Signed-in users can view schedules; administrators and schedulers have management permissions as defined by their roles. User and channel administration is restricted to administrators.", "shield-check", "blue");
+        addPolicy(rows, "Storage and retention", "SQL Server storage and account management.", "Application records are stored in the configured SQL Server database. Administrators can manage accounts using the existing user management tools, subject to database constraints. Visual preferences are stored in a local JSON file for this Windows account, with personal settings scoped to the signed-in account and configured database. The preferences file contains no passwords or API tokens. This coursework version does not define a fixed retention period or automated data erasure policy. Contact the project or database administrator about account data and retention.", "server", "blue");
+        addPolicy(rows, "Third-party services", "Catalogue data and responsible token handling.", "Catalogue operations request metadata from TMDB over HTTPS using a bearer access token. The catalogue requests do not include ChannelGuru login passwords. A replacement token entered in Catalogue Manager is configured for the current application process after validation. Do not share API tokens or include them in source control. TMDB handles its own service data under its policies.", "globe", "blue");
+        addPolicy(rows, "Acceptable use", "Protect credentials and respect access restrictions.", "Use only your authorised account. Protect your password and API credentials, respect third-party content and attribution requirements, and do not attempt to bypass permissions or interfere with other users' schedules. Report suspected problems to the project team or administrator.", "file-check", "blue");
+        policyAccordionAnimation contactRow = addPolicy(rows, "Privacy and data enquiries", "Contact ChannelGuru management or your system administrator.", "Contact the ChannelGuru project team or your system administrator. No new data collection or external service is introduced by this page.\n\nManagement contact: Tommy\nEmail: tommy2550@gmail.com\nTelephone: +230 58286755", "message-square", "blue");
+        ContextMenuStrip contactMenu = new();
+        contactMenu.Items.Add("Copy email address", null, delegate { copyContactDetail("tommy2550@gmail.com"); });
+        contactMenu.Items.Add("Copy telephone number", null, delegate { copyContactDetail("+230 58286755"); });
+        contactRow.ContextMenuStrip = contactMenu;
+        contactRow.Disposed += delegate { contactMenu.Dispose(); };
+        rows.expandedChanged += delegate
         {
             toggleAll.Text = "Expand all";
-            if (policyRows.allExpanded) toggleAll.Text = "Collapse all";
+            if (rows.allExpanded) toggleAll.Text = "Collapse all";
         };
-        addRow(section, policyRows, 0);
+        section.Controls.Add(rows);
+        rows.Location = new Point(26, header.Bottom);
+        rows.SizeChanged += delegate { arrangeContent(); };
+        header.SizeChanged += delegate { arrangeContent(); };
         return section;
     }
 
-    private static void addPolicy(policyAccordionHost host, string title, string summary, string description, string iconName, string iconColour)
+    private static policyAccordionAnimation addPolicy(policyAccordionHost host, string title, string summary, string description, string iconName, string iconColour)
     {
         policyAccordionAnimation row = new(title, summary, description, iconName, iconColour);
         host.addPolicy(row);
+        return row;
+    }
+
+    private static void copyContactDetail(string value)
+    {
+        try { Clipboard.SetText(value); }
+        catch (Exception) { Feedback.Warning("Unable to copy the contact detail. Please try again."); }
     }
 
     private static LinkLabel createCreditLink(string url)
@@ -278,21 +301,69 @@ internal sealed class aboutCreditsForm : Form
 
     private void fitText()
     {
-        if (sections == null) return;
-        int available = Math.Max(100, scroll.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8);
-        int contentWidth = Math.Min(1120, available);
-        sections.MinimumSize = Size.Empty;
-        sections.MaximumSize = new Size(contentWidth, 0);
-        sections.MinimumSize = new Size(contentWidth, 0);
-        sections.Width = contentWidth;
-        sections.Left = Math.Max(0, (available - contentWidth) / 2);
-        int width = Math.Max(100, contentWidth - 78);
-        foreach (var item in wrappingLabels)
+        if (sections == null || policySection == null || policyHeader == null || policyRows == null || fitting) return;
+        fitting = true;
+        try
         {
-            int textWidth = Math.Max(80, width - item.inset);
-            if (item.label.MaximumSize.Width != textWidth) item.label.MaximumSize = new Size(textWidth, 0);
+            // Match the Settings page's centred column and outer padding.
+            int available = Math.Max(0, scroll.ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
+            int pageWidth = Math.Max(520, Math.Min(1120, available - 4));
+            int contentWidth = pageWidth - 56;
+            int width = Math.Max(100, contentWidth - 66);
+            sections.SuspendLayout();
+            policyHeader.SuspendLayout();
+            try
+            {
+                foreach (var item in wrappingLabels)
+                {
+                    int textWidth = Math.Max(80, width - item.inset);
+                    if (item.label.MaximumSize.Width != textWidth) item.label.MaximumSize = new Size(textWidth, 0);
+                }
+                content.Width = contentWidth;
+                sections.MinimumSize = Size.Empty;
+                sections.MaximumSize = new Size(contentWidth, 0);
+                sections.MinimumSize = new Size(contentWidth, 0);
+                sections.Width = contentWidth;
+                int policyWidth = contentWidth;
+                policySection.Width = policyWidth;
+                policyHeader.MinimumSize = Size.Empty;
+                int innerWidth = Math.Max(28, policyWidth - 52);
+                policyHeader.MaximumSize = new Size(innerWidth, 0);
+                policyHeader.MinimumSize = new Size(innerWidth, 0);
+                policyHeader.Width = innerWidth;
+                policyRows.Width = innerWidth;
+            }
+            finally
+            {
+                policyHeader.ResumeLayout(true);
+                sections.ResumeLayout(true);
+            }
+            int left = Math.Max(0, (available - pageWidth) / 2) + 28;
+            content.Location = new Point(left + scroll.AutoScrollPosition.X, 14 + scroll.AutoScrollPosition.Y);
         }
+        finally { fitting = false; }
+        arrangeContent();
     }
+
+    private void arrangeContent()
+    {
+        if (fitting || arranging || sections == null || policySection == null || policyHeader == null || policyRows == null) return;
+        arranging = true;
+        try
+        {
+            // Only the last section changes height during accordion animation.
+            int policyTop = sections.Bottom + 24;
+            if (policySection.Top != policyTop) policySection.Top = policyTop;
+            int rowsTop = policyHeader.Bottom;
+            if (policyRows.Top != rowsTop) policyRows.Top = rowsTop;
+            int policyHeight = policyRows.Bottom + 26;
+            if (policySection.Height != policyHeight) policySection.Height = policyHeight;
+            int contentHeight = policySection.Bottom + 24;
+            if (content.Height != contentHeight) content.Height = contentHeight;
+        }
+        finally { arranging = false; }
+    }
+
 }
 
 internal sealed class bufferedAboutPanel : Panel

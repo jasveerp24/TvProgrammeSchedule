@@ -20,8 +20,8 @@ internal sealed class scheduleBroadcastCard : Button
         this.entry = entry;
         this.rowIndex = rowIndex;
         Text = entry.Programme!.Title;
-        AccessibleName = entry.StartsAt.ToString("HH:mm") + " " + Text;
-        AccessibleDescription = entry.StartsAt.ToString("dd MMM HH:mm") + " to " + entry.EndsAt.ToString("dd MMM HH:mm");
+        AccessibleName = preferencesService.formatTime(entry.StartsAt) + " " + Text;
+        AccessibleDescription = preferencesService.formatDateTime(entry.StartsAt) + " to " + preferencesService.formatDateTime(entry.EndsAt);
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
         BackColor = scheduleTimeline.rowColour(rowIndex);
@@ -169,7 +169,7 @@ internal sealed class scheduleBroadcastCard : Button
         TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
         if (Width > 30)
         {
-            TextRenderer.DrawText(graphics, entry.StartsAt.ToString("HH:mm"), Ui.SharedFont("Segoe UI", 8),
+            TextRenderer.DrawText(graphics, preferencesService.formatTime(entry.StartsAt), Ui.SharedFont("Segoe UI", 8),
                 new Rectangle(7, 5, Width - 14, 15), timeInk, flags);
             TextRenderer.DrawText(graphics, Text, Ui.SharedFont("Segoe UI", 9, FontStyle.Bold),
                 new Rectangle(7, 22, Width - 14, 18), ink, flags);

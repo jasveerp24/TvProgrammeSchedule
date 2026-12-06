@@ -342,7 +342,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 foreach (Schedule item in entries)
                 {
                     string title = item.Programme?.Title ?? "Unknown programme";
-                    associated.Items.Add(DateTime.Today.Add(item.StartTime).ToString("HH:mm") + "  " + title);
+                    associated.Items.Add(preferencesService.formatTime(DateTime.Today.Add(item.StartTime)) + "  " + title);
                 }
                 if (entries.Count == 0) emptyMessage.Text = "No broadcasts scheduled today.";
             }
