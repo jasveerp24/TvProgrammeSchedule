@@ -63,7 +63,7 @@ public class TmdbApiClient
                 return Task.FromResult(rejectedTokenResult());
             }
             // A temporary failure may be retried, but concurrent callers share one task.
-            //if (validationTask == null || (validationTask.IsCompleted && retryValidation))
+            if (validationTask == null || (validationTask.IsCompleted && retryValidation))
             {
                 retryValidation = false;
                 validationTask = checkTokenAsync();
