@@ -79,7 +79,7 @@ namespace TvProgrammeSchedulingSystem.Services
 
             if (user == null)
             {
-                                RecordFailedAttempt(username);
+                RecordFailedAttempt(trimmedUsername);
                 return false;
             }
 
@@ -89,7 +89,7 @@ namespace TvProgrammeSchedulingSystem.Services
 
             if (!passwordMatches)
             {
-                                RecordFailedAttempt(username);
+                RecordFailedAttempt(trimmedUsername);
                 return false;
             }
 
