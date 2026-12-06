@@ -82,7 +82,7 @@ public class tmdbDatasetManifestService
                 {
                     episodeId = episode.id,
                     seasonNumber = episode.seasonNumber,
-                    episodeNumber = 1
+                    episodeNumber = episode.episodeNumber
                 });
             }
 
