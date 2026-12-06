@@ -56,14 +56,20 @@ internal sealed class hoverCardHost : Panel
         motion.start(duration, progress =>
         {
             fraction = initial + (target - initial) * progress;
-            card.Top = lift + 1 - (int)Math.Round(fraction * lift);
+            card.Top = lift + 1 - raisedBy();
             Invalidate();
         });
     }
 
     private void arrange()
     {
-        card.SetBounds(2, lift + 1 - (int)Math.Round(fraction * lift), Math.Max(1, Width - 4), Math.Max(1, Height - lift - 5));
+        card.SetBounds(2, lift + 1 - raisedBy(), Math.Max(1, Width - 4), Math.Max(1, Height - lift - 5));
+    }
+
+    private int raisedBy()
+    {
+        if (!preferencesService.animationsEnabled) return 0;
+        return (int)Math.Round(fraction * lift);
     }
 
     protected override void OnResize(EventArgs e)

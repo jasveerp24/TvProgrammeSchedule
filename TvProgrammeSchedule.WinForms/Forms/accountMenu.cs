@@ -177,7 +177,7 @@ internal sealed class accountMenu : Button
             avatarFill = SystemColors.Window;
         }
         int lift = (int)Math.Round(hover);
-        if (highContrast) lift = 0;
+        if (highContrast || !preferencesService.animationsEnabled) lift = 0;
         if (!highContrast && emphasis > 0)
         {
             using GraphicsPath glow = Ui.RoundedPath(new Rectangle(0, 1, Width - 1, Height - 2), 15);

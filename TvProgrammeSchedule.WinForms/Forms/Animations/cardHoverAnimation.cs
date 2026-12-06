@@ -73,7 +73,9 @@ internal sealed class cardHoverAnimation : Control
         Graphics graphics = e.Graphics;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        int top = 8 - (int)Math.Round(lift * progress);
+        int raise = 0;
+        if (preferencesService.animationsEnabled) raise = (int)Math.Round(lift * progress);
+        int top = 8 - raise;
         Rectangle bounds = new(5, top, Width - 10, Height - 18);
         Color fill = uiMotion.blend(normal, ColorTranslator.FromHtml("#FAFCFF"), progress);
         Color border = uiMotion.blend(Ui.Border, ColorTranslator.FromHtml("#93B8FA"), progress);

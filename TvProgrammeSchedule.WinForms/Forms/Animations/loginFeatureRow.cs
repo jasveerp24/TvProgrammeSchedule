@@ -78,14 +78,16 @@ internal sealed class loginFeatureRow : Panel
         base.OnPaint(e);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        float size = 36 + hoverAmount * 3;
-        RectangleF tile = new(24 - size / 2, 25 - size / 2 - hoverAmount * 2, size, size);
+        float grow = 0;
+        if (preferencesService.animationsEnabled) grow = hoverAmount;
+        float size = 36 + grow * 3;
+        RectangleF tile = new(24 - size / 2, 25 - size / 2 - grow * 2, size, size);
         using GraphicsPath shape = roundedSurfacePainter.path(tile, 8);
         using SolidBrush fill = new(uiMotion.blend(iconResting, Ui.Blue, hoverAmount));
         e.Graphics.FillPath(fill, shape);
         if (icon != null)
         {
-            float iconSize = 23 + hoverAmount * 2.5f;
+            float iconSize = 23 + grow * 2.5f;
             RectangleF bounds = new(tile.X + (tile.Width - iconSize) / 2, tile.Y + (tile.Height - iconSize) / 2, iconSize, iconSize);
             e.Graphics.DrawImage(icon, bounds);
         }

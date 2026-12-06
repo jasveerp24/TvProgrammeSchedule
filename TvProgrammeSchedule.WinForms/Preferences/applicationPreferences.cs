@@ -15,7 +15,7 @@ internal sealed record accountPreferences
     public accountPreferences() { }
     public bool showCurrentTimeMarker { get; init; } = true;
     public bool highlightLiveBroadcasts { get; init; } = true;
-    public bool jumpToCurrentTime { get; init; }
+    public bool jumpToCurrentTime { get; init; } = true;
     public string defaultLandingPage { get; init; } = "welcome";
     public string timeFormat { get; init; } = "24";
     public bool showTooltips { get; init; } = true;
