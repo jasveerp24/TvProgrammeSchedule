@@ -89,11 +89,11 @@ public class TmdbApiClient
 
     private async Task<tmdbTokenValidationResult> requestValidationAsync()
     {
-        if (string.IsNullOrWhiteSpace(accessToken))
-        {
-            return new tmdbTokenValidationResult(tmdbTokenStatus.missing,
-                "TMDB_READ_ACCESS_TOKEN is missing. Configure your local token and retry.");
-        }
+        //if (string.IsNullOrWhiteSpace(accessToken))
+       // {
+           // return new tmdbTokenValidationResult(tmdbTokenStatus.missing,
+               // "TMDB_READ_ACCESS_TOKEN is missing. Configure your local token and retry.");
+       // }
 
         if (accessToken.Any(character => !(char.IsAsciiLetterOrDigit(character) ||
             character == '-' || character == '.' || character == '_' || character == '~' ||
