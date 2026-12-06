@@ -54,6 +54,8 @@ internal sealed class catalogueCardView : Panel
         this.imageService = imageService;
         this.canEdit = canEdit;
         this.recordName = recordName;
+        if (recordName == "programmes") cardsActive = preferencesService.account.programmeCards;
+        else if (recordName == "series") cardsActive = preferencesService.account.seriesCards;
         this.selectRecord = selectRecord;
         this.deleteRecord = deleteRecord;
         BackColor = Ui.Background;
@@ -184,6 +186,17 @@ internal sealed class catalogueCardView : Panel
     {
         if (cardsActive == useCards)
         {
+            return;
+        }
+        // Proposal previews have no persistent preference.
+        accountPreferences next = preferencesService.account;
+        bool persist = true;
+        if (recordName == "programmes") next = next with { programmeCards = useCards };
+        else if (recordName == "series") next = next with { seriesCards = useCards };
+        else persist = false;
+        if (persist && !preferencesService.trySave(preferencesService.device, next, out string message))
+        {
+            Feedback.Warning(message);
             return;
         }
         changingView = true;

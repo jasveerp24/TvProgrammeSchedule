@@ -9,6 +9,9 @@ public sealed partial class catalogueManagerForm
     private readonly ComboBox defaultGenre = Ui.Combo();
 
     private int artworkWorkspaceHeight = 270;
+    private Panel? cacheCard;
+    private Label? cacheUsage;
+    private int cacheUsageVersion;
 
     private Control buildArtworkTab()
     {
@@ -30,7 +33,13 @@ public sealed partial class catalogueManagerForm
         clearCacheButton.Size = new Size(124, 34);
         applyButtonIcon(clearCacheButton, "hard-drive", "blue");
         clearCacheButton.Click += async delegate { await clearCacheAsync(); };
-        rows.Controls.Add(createMaintenanceCard("Local image cache", "Remove downloaded images from this computer without deleting catalogue records.", "hard-drive", clearCacheButton), 0, 1);
+        cacheCard = createMaintenanceCard("Local image cache", "Calculating local cache usage…", "hard-drive", clearCacheButton);
+        cacheUsage = cacheCard.Controls.OfType<Label>().Last();
+        cacheCard.VisibleChanged += async delegate
+        {
+            if (cacheCard.Visible) await refreshCacheUsageAsync();
+        };
+        rows.Controls.Add(cacheCard, 0, 1);
 
         Button browse = Ui.Button("Browse", false);
         browse.Size = new Size(124, 34);
@@ -104,6 +113,26 @@ public sealed partial class catalogueManagerForm
         return card;
     }
 
+    private async Task refreshCacheUsageAsync()
+    {
+        int version = ++cacheUsageVersion;
+        try
+        {
+            var usage = await Task.Run(artworkImageService.getCacheUsage);
+            if (!IsDisposed && cacheUsage != null && !cacheUsage.IsDisposed && version == cacheUsageVersion)
+            {
+                cacheUsage.Text = $"{usage.count} cached images · {usage.bytes / (1024d * 1024d):0.0} MiB / 128 MiB target. Database records are not affected.";
+            }
+        }
+        catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+        {
+            if (!IsDisposed && cacheUsage != null && !cacheUsage.IsDisposed && version == cacheUsageVersion)
+            {
+                cacheUsage.Text = "Cache usage unavailable. Catalogue records are not affected.";
+            }
+        }
+    }
+
     private async Task clearCacheAsync()
     {
         if (isBusy || !TvProgrammeSchedulingSystem.Services.Permissions.CanManageUsers(session)) return;
@@ -113,5 +142,6 @@ public sealed partial class catalogueManagerForm
             int removed = await Task.Run(() => artworkImageService.clearLocalCache(token), token);
             resultBox.Text = $"Removed {removed} cached image files. Images currently in use or downloaded later may remain.";
         });
+        await refreshCacheUsageAsync();
     }
 }

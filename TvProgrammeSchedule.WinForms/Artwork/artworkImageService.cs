@@ -283,6 +283,27 @@ internal sealed class artworkImageService
         }
     }
 
+    internal static (int count, long bytes) getCacheUsage()
+    {
+        int count = 0;
+        long bytes = 0;
+        lock (pruneLock)
+        {
+            if (!Directory.Exists(cacheDirectory)) return (0, 0);
+            foreach (FileInfo file in new DirectoryInfo(cacheDirectory).EnumerateFiles("*.jpg"))
+            {
+                try
+                {
+                    bytes += file.Length;
+                    count++;
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+        return (count, bytes);
+    }
+
     internal static int clearLocalCache(CancellationToken cancellationToken)
     {
         int removed = 0;

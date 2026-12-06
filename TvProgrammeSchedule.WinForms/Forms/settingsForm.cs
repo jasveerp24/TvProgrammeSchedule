@@ -114,10 +114,24 @@ internal sealed class settingsForm : Form
             new[] { "welcome", "schedule", "programmes", "series", "genres", "channels" },
             () => preferencesService.account.defaultLandingPage,
             value => save(preferencesService.device, preferencesService.account with { defaultLandingPage = value }));
+        addChoice(section, "Programme view", "Choose how the Programme catalogue opens.",
+            new[] { "Cards", "Table" }, new[] { "cards", "table" },
+            () => viewPreference(preferencesService.account.programmeCards),
+            value => save(preferencesService.device, preferencesService.account with { programmeCards = value == "cards" }));
+        addChoice(section, "Series view", "Choose how the Series catalogue opens.",
+            new[] { "Cards", "Table" }, new[] { "cards", "table" },
+            () => viewPreference(preferencesService.account.seriesCards),
+            value => save(preferencesService.device, preferencesService.account with { seriesCards = value == "cards" }));
         addToggle(section, "Show tooltips", "Display additional information when hovering over controls.",
             () => preferencesService.account.showTooltips,
             value => save(preferencesService.device, preferencesService.account with { showTooltips = value }));
         return section;
+    }
+
+    private static string viewPreference(bool cards)
+    {
+        if (cards) return "cards";
+        return "table";
     }
 
     private TableLayoutPanel buildRestore()

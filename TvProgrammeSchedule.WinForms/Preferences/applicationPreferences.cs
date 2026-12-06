@@ -19,6 +19,8 @@ internal sealed record accountPreferences
     public string defaultLandingPage { get; init; } = "welcome";
     public string timeFormat { get; init; } = "24";
     public bool showTooltips { get; init; } = true;
+    public bool programmeCards { get; init; } = true;
+    public bool seriesCards { get; init; } = true;
 }
 
 internal sealed record applicationPreferences
