@@ -66,7 +66,7 @@ public class TmdbApiClient
             if (validationTask == null || (validationTask.IsCompleted && retryValidation))
             {
                 retryValidation = false;
-                validationTask = checkTokenAsync();
+                                validationTask = checkTokenAsync().WaitAsync(cancellationToken);
             }
             sharedTask = validationTask;
         }
