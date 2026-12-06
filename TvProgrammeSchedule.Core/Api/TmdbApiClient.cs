@@ -474,7 +474,7 @@ public class TmdbApiClient
         {
             delay = retryAfter.Date.Value - DateTimeOffset.UtcNow;
         }
-        if (delay < TimeSpan.Zero)
+        if (delay > maximumRetryWait)
         {
             return TimeSpan.Zero;
         }
