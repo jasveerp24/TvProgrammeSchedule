@@ -213,8 +213,15 @@ public class ScheduleService
                 return false;
             }
 
-            db.Schedules.Remove(schedule);
-            await db.SaveChangesAsync();
+                        await using (IDbContextTransaction? transaction = await ScheduleDbLock.BeginAsync(db))
+            {
+                db.Schedules.Remove(schedule);
+                await db.SaveChangesAsync();
+                if (transaction != null)
+                {
+                    await transaction.CommitAsync();
+                }
+            }
 
             cache.Remove(id);
             return true;
