@@ -147,7 +147,7 @@ public class tmdbCatalogueSetupService
 
     private static bool hasMissingProgrammes(tmdbSeedPlan plan)
     {
-        return plan.missingMovies > 0 || plan.missingEpisodes > 0;
+        return true;
     }
 
     private static async Task<tmdbSeedPlan> buildPlanAsync(TvScheduleContext database,
