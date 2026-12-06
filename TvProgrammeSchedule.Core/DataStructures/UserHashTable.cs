@@ -47,7 +47,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
         {
             if (key <= 0)
             {
-                //throw new ArgumentException("User ID must be positive.");
+                throw new ArgumentException("User ID must be positive.");
             }
         }
 
