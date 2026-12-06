@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 
 namespace TvProgrammeSchedule.Core.Api;
 
@@ -61,6 +61,12 @@ public class tmdbGenreResponse
 
 public class tmdbMovieDetails
 {
+    [JsonPropertyName("backdrop_path")]
+    public string? backdropPath { get; set; }
+
+    [JsonPropertyName("poster_path")]
+    public string? posterPath { get; set; }
+
     [JsonPropertyName("vote_average")]
     public decimal? voteAverage { get; set; }
 
@@ -81,6 +87,12 @@ public class tmdbMovieDetails
 
 public class tmdbSeriesDetails
 {
+    [JsonPropertyName("backdrop_path")]
+    public string? backdropPath { get; set; }
+
+    [JsonPropertyName("poster_path")]
+    public string? posterPath { get; set; }
+
     [JsonPropertyName("vote_average")]
     public decimal? voteAverage { get; set; }
 
@@ -118,6 +130,9 @@ public class tmdbSeasonDetails
 
 public class tmdbEpisode
 {
+    [JsonPropertyName("still_path")]
+    public string? stillPath { get; set; }
+
     [JsonPropertyName("vote_average")]
     public decimal? voteAverage { get; set; }
 

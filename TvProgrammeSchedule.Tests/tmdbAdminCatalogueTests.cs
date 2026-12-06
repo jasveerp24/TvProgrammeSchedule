@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
@@ -55,6 +55,7 @@ public class tmdbAdminCatalogueTests
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(async () =>
             await service.installPreviewAsync(createManifest(), new tmdbDatasetPreview()));
         await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(async () => await service.refreshRatingsAsync());
+        await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(async () => await service.refreshMissingArtworkAsync());
         Assert.AreEqual(0, handler.requests);
     }
 
@@ -188,6 +189,78 @@ public class tmdbAdminCatalogueTests
         Assert.AreEqual(0, await database.seedHistoryRecords.CountAsync());
     }
 
+    [TestMethod]
+    public async Task missingArtworkRefreshKeepsHistoryAndDoesNotFetchAgainWhenPresent()
+    {
+        using countingHandler handler = new countingHandler();
+        using HttpClient http = createClient(handler);
+        var options = createOptions();
+        tmdbAdminCatalogueService service = new tmdbAdminCatalogueService(createSession(UserRole.Admin), options,
+            new TmdbApiClient(http, "test-token"));
+        await service.installAsync(createManifest());
+        handler.includeArtwork = true;
+        tmdbArtworkRefreshResult result = await service.refreshMissingArtworkAsync();
+        Assert.AreEqual(1, result.moviesUpdated);
+        int requestsAfterRefresh = handler.requests;
+        Assert.AreEqual(0, (await service.refreshMissingArtworkAsync()).moviesUpdated);
+        Assert.AreEqual(requestsAfterRefresh, handler.requests);
+        await using TvScheduleContext database = new TvScheduleContext(options);
+        Assert.AreEqual("/provider-backdrop.jpg", (await database.Programmes.SingleAsync()).imagePath);
+        Assert.AreEqual(1, await database.seedHistoryRecords.CountAsync());
+    }
+
+    [TestMethod]
+    public async Task approvedPreviewSavesArtworkWithoutAnotherRequest()
+    {
+        using countingHandler handler = new countingHandler();
+        handler.includeArtwork = true;
+        using HttpClient http = createClient(handler);
+        var options = createOptions();
+        TmdbApiClient api = new TmdbApiClient(http, "test-token");
+        tmdbDatasetPreview preview = await new tmdbDatasetManifestService(api).buildPreviewAsync(createManifest());
+        int requestCount = handler.requests;
+        tmdbAdminCatalogueService service = new tmdbAdminCatalogueService(createSession(UserRole.Admin), options, api);
+        await service.installPreviewAsync(createManifest(), preview);
+        Assert.AreEqual(requestCount, handler.requests);
+        await using TvScheduleContext database = new TvScheduleContext(options);
+        Assert.AreEqual("/provider-backdrop.jpg", (await database.Programmes.SingleAsync()).imagePath);
+    }
+
+    [TestMethod]
+    public async Task missingArtworkRefreshPreservesManualAndCustomArtwork()
+    {
+        using countingHandler handler = new countingHandler();
+        using HttpClient http = createClient(handler);
+        var options = createOptions();
+        tmdbAdminCatalogueService service = new tmdbAdminCatalogueService(createSession(UserRole.Admin), options,
+            new TmdbApiClient(http, "test-token"));
+        await service.installAsync(createManifest());
+        await using (TvScheduleContext database = new TvScheduleContext(options))
+        {
+            Programme movie = await database.Programmes.SingleAsync();
+            customArtwork artwork = new customArtwork
+            {
+                imageData = new byte[] { 255, 216, 255, 217 }, contentType = "image/jpeg", createdAtUtc = DateTime.UtcNow
+            };
+            database.customArtworkRecords.Add(artwork);
+            await database.SaveChangesAsync();
+            movie.imageSource = "custom";
+            movie.customImageId = artwork.imageId;
+            database.Programmes.Add(new Programme
+            {
+                Title = "Manual", DurationMinutes = 60, GenreId = movie.GenreId
+            });
+            await database.SaveChangesAsync();
+        }
+        handler.includeArtwork = true;
+        int requestsBefore = handler.requests;
+        Assert.AreEqual(0, (await service.refreshMissingArtworkAsync()).moviesUpdated);
+        Assert.AreEqual(requestsBefore, handler.requests);
+        await using TvScheduleContext verification = new TvScheduleContext(options);
+        Assert.AreEqual("custom", (await verification.Programmes.SingleAsync(item => item.ExternalId == 123)).imageSource);
+        Assert.IsNull((await verification.Programmes.SingleAsync(item => item.Title == "Manual")).imagePath);
+    }
+
     private static DbContextOptions<TvScheduleContext> createOptions()
     {
         return new DbContextOptionsBuilder<TvScheduleContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
@@ -229,10 +302,15 @@ public class tmdbAdminCatalogueTests
     {
         public int requests;
         public string ratingJson = "8.1";
+        public bool includeArtwork;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref requests);
             string json = """{"id":123,"title":"Example","overview":"Test","runtime":90,"release_date":"2020-01-01","adult":false,"genres":[{"id":18,"name":"Drama"}],"vote_average":8.1,"vote_count":12}""".Replace("8.1", ratingJson, StringComparison.Ordinal);
+            if (includeArtwork)
+            {
+                json = json.Insert(1, "\"backdrop_path\":\"/provider-backdrop.jpg\",");
+            }
             if (request.RequestUri!.AbsolutePath.EndsWith("/authentication", StringComparison.Ordinal))
             {
                 json = """{"success":true}""";

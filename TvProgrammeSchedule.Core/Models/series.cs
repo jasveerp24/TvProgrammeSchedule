@@ -25,6 +25,7 @@ public class Series
     public string? imagePath { get; set; }
     public int? customImageId { get; set; }
     public int? primaryGenreId { get; set; }
+    public Genre? primaryGenre { get; set; }
 
 
     // Active = today is inside the supplier's start/end dates (not stored, so it can't go stale)

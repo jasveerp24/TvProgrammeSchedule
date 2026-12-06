@@ -86,13 +86,13 @@ public class agentImportEndToEndTests
             else if (parts.Length == 3 && parts[1] == "movie")
             {
                 json = $"{{\"id\":{parts[2]},\"title\":\"E2E Movie {parts[2]}\",\"runtime\":100," +
-                    "\"release_date\":\"2019-06-01\",\"vote_average\":7.1,\"vote_count\":250," +
+                    "\"release_date\":\"2019-06-01\",\"backdrop_path\":\"/e2e-movie.jpg\",\"vote_average\":7.1,\"vote_count\":250," +
                     "\"genres\":[{\"id\":35,\"name\":\"Comedy\"}]}";
             }
             else if (parts.Length == 3 && parts[1] == "tv")
             {
                 json = $"{{\"id\":{parts[2]},\"name\":\"E2E Series {parts[2]}\",\"first_air_date\":\"2019-03-01\"," +
-                    "\"vote_average\":7.4,\"vote_count\":300,\"genres\":[{\"id\":18,\"name\":\"Drama\"}]," +
+                    "\"backdrop_path\":\"/e2e-series.jpg\",\"vote_average\":7.4,\"vote_count\":300,\"genres\":[{\"id\":18,\"name\":\"Drama\"}]," +
                     "\"seasons\":[{\"season_number\":1,\"episode_count\":12}]}";
             }
             else if (parts.Length == 5 && parts[1] == "tv" && parts[3] == "season")
@@ -102,7 +102,7 @@ public class agentImportEndToEndTests
                 for (int number = 1; number <= 12; number++)
                 {
                     episodes.Add($"{{\"id\":{seriesId * 100 + number},\"season_number\":1,\"episode_number\":{number}," +
-                        $"\"name\":\"Episode {number}\",\"runtime\":45,\"air_date\":\"2019-03-{number:00}\"}}");
+                        $"\"name\":\"Episode {number}\",\"runtime\":45,\"still_path\":\"/e2e-episode.jpg\",\"air_date\":\"2019-03-{number:00}\"}}");
                 }
                 json = "{\"season_number\":1,\"episodes\":[" + string.Join(",", episodes) + "]}";
             }
@@ -315,6 +315,15 @@ public class agentImportEndToEndTests
         Assert.AreEqual(10, result.imported.importedMovies);
         HashSet<int> seededIds = manifest.movieIds.ToHashSet();
         Assert.IsFalse(proposal.manifest!.movieIds.Any(id => seededIds.Contains(id)));
+        Assert.AreEqual(0, await countAsync(database => database.Programmes.Where(item =>
+            item.ExternalSource == "tmdb" && item.SeriesId == null &&
+            (item.imageSource != "tmdb" || item.imagePath != "/e2e-movie.jpg")).CountAsync()));
+        Assert.AreEqual(0, await countAsync(database => database.Programmes.Where(item =>
+            item.ExternalSource == "tmdb" && item.SeriesId != null &&
+            (item.imageSource != "tmdb" || item.imagePath != "/e2e-episode.jpg")).CountAsync()));
+        Assert.AreEqual(0, await countAsync(database => database.SeriesList.Where(item =>
+            item.ExternalSource == "tmdb" && (item.primaryGenreId == null ||
+            item.imageSource != "tmdb" || item.imagePath != "/e2e-series.jpg")).CountAsync()));
     }
 
     [TestMethod]

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using TvProgrammeSchedule.Core.Api;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
+using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.Core.Services;
 
@@ -156,6 +157,7 @@ public class tmdbCatalogueImportService
                 movie.title!, movie.overview, movie.runtime!.Value,
                 movie.id, movie.releaseDate!, genre, movie.voteAverage, movie.voteCount);
 
+            tmdbArtworkPaths.assign(programme, tmdbArtworkPaths.select(movie.backdropPath, movie.posterPath));
             database.Programmes.Add(programme);
             existingMovieIds.Add(movie.id);
             result.importedMovies++;
@@ -237,6 +239,16 @@ public class tmdbCatalogueImportService
                 (parentSeries.AudienceRating, parentSeries.VoteCount) =
                     tmdbAudienceRating.normalize(seriesDetails.voteAverage, seriesDetails.voteCount);
 
+                if (genre.GenreId > 0)
+                {
+                    parentSeries.primaryGenreId = genre.GenreId;
+                }
+                else
+                {
+                    parentSeries.primaryGenre = genre;
+                }
+                tmdbArtworkPaths.assign(parentSeries, tmdbArtworkPaths.select(seriesDetails.backdropPath, seriesDetails.posterPath));
+
                 // TMDB premiere dates are not broadcast licence dates.
                 database.SeriesList.Add(parentSeries);
                 seriesByExternalId.Add(seriesDetails.id, parentSeries);
@@ -248,6 +260,8 @@ public class tmdbCatalogueImportService
                 Programme programme = createProgramme(
                     episode.name!, episode.overview, episode.runtime!.Value,
                     episode.id, episode.airDate!, genre, episode.voteAverage, episode.voteCount);
+                tmdbArtworkPaths.assign(programme, tmdbArtworkPaths.select(episode.stillPath,
+                    seriesDetails.backdropPath, seriesDetails.posterPath));
                 programme.SeasonNumber = episode.seasonNumber;
                 programme.EpisodeNumber = episode.episodeNumber;
 

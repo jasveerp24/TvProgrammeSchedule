@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Net.Http;
 using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedule.Core.Api;
@@ -448,7 +448,7 @@ public sealed partial class catalogueManagerForm : Form
         }
         else if (error is tmdbCatalogueSchemaException)
         {
-            return "Catalogue schema is incomplete. Run TvProgrammeSchedulingSystem.sql on a new database and retry.";
+            return "Catalogue schema is incomplete. Apply the required upgrade script to your existing database and retry.";
         }
         else if (error is UnauthorizedAccessException)
         {
@@ -487,6 +487,7 @@ public sealed partial class catalogueManagerForm : Form
         bool idle = operationCancellation == null;
         updateAgentButtons();
         checkButton.Enabled = idle;
+        refreshArtworkButton.Enabled = idle && tokenConfigured && !tokenRejected;
         changeTokenButton.Enabled = idle && tokenConfigured;
         closeButton.Enabled = idle;
         cancelButton.Enabled = !idle;

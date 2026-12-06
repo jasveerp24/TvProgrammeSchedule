@@ -242,6 +242,52 @@ public class tmdbCatalogueImportTests
         Assert.AreEqual(80, cachedEpisode.Series.VoteCount);
     }
 
+    [TestMethod]
+    public async Task artworkUsesBackdropStillAndSafeFallbackWithoutRejectingTitles()
+    {
+        DbContextOptions<TvScheduleContext> options = createTestOptions();
+        tmdbDatasetPreview preview = createSamplePreview();
+        preview.movies[0].backdropPath = "/movie-backdrop.jpg";
+        preview.movies[0].posterPath = "/movie-poster.jpg";
+        preview.movies[1].backdropPath = "https://invalid.example/image.jpg";
+        preview.movies[1].posterPath = "/movie-two.png";
+        preview.series[0].series.backdropPath = "/series.jpg";
+        preview.series[0].episodes[0].stillPath = "/episode.jpg";
+        preview.series[0].episodes[1].stillPath = "/../invalid.jpg";
+
+        tmdbImportResult result = await new tmdbCatalogueImportService(options)
+            .importAsync(preview, minimumDate, maximumDate);
+        Assert.AreEqual(2, result.importedMovies);
+        Assert.AreEqual(2, result.importedEpisodes);
+        await using TvScheduleContext database = new TvScheduleContext(options);
+        Series parent = await database.SeriesList.SingleAsync();
+        Assert.AreEqual("/series.jpg", parent.imagePath);
+        Assert.AreEqual("tmdb", parent.imageSource);
+        Assert.AreEqual((await database.Genres.SingleAsync(item => item.Name == "Drama")).GenreId, parent.primaryGenreId.GetValueOrDefault());
+        List<Programme> programmes = await database.Programmes.ToListAsync();
+        Assert.AreEqual("/movie-backdrop.jpg", programmes.Single(item => item.ExternalId == 400 && item.SeriesId == null).imagePath);
+        Assert.AreEqual("/movie-two.png", programmes.Single(item => item.ExternalId == 401).imagePath);
+        Assert.AreEqual("/episode.jpg", programmes.Single(item => item.ExternalId == 400 && item.SeriesId != null).imagePath);
+        Assert.AreEqual("/series.jpg", programmes.Single(item => item.ExternalId == 602).imagePath);
+        Assert.IsTrue(programmes.All(item => item.imageSource == "tmdb" && item.customImageId == null));
+    }
+
+    [TestMethod]
+    public async Task absentAndInvalidArtworkDoesNotPreventImport()
+    {
+        DbContextOptions<TvScheduleContext> options = createTestOptions();
+        tmdbDatasetPreview preview = createSamplePreview();
+        preview.movies[0].backdropPath = "/../invalid.jpg";
+        preview.series[0].series.posterPath = "bad";
+        tmdbImportResult result = await new tmdbCatalogueImportService(options)
+            .importAsync(preview, minimumDate, maximumDate);
+        Assert.AreEqual(2, result.importedMovies);
+        Assert.AreEqual(2, result.importedEpisodes);
+        await using TvScheduleContext database = new TvScheduleContext(options);
+        Assert.IsTrue((await database.Programmes.ToListAsync()).All(item => item.imageSource == null && item.imagePath == null));
+        Assert.IsNull((await database.SeriesList.SingleAsync()).imagePath);
+    }
+
     private static tmdbDatasetPreview createSamplePreview()
     {
         tmdbGenre action = new tmdbGenre { id = 28, name = "Action" };

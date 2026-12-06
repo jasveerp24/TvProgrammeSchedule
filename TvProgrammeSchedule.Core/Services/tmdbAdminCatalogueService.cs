@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedule.Core.Api;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
@@ -152,6 +152,16 @@ public sealed class tmdbAdminCatalogueService
         requireAdmin();
         tmdbRatingRefreshService ratings = new tmdbRatingRefreshService(options, apiClient);
         return await ratings.refreshAsync(message => progress?.Report(message), cancellationToken);
+    }
+
+    public async Task<tmdbArtworkRefreshResult> refreshMissingArtworkAsync(
+        IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+    {
+        requireAdmin();
+        await verifySchemaAsync(cancellationToken);
+        requireAdmin();
+        tmdbArtworkRefreshService artwork = new tmdbArtworkRefreshService(options, apiClient);
+        return await artwork.refreshAsync(requireAdmin, progress, cancellationToken);
     }
 
     private async Task verifySchemaAsync(CancellationToken cancellationToken)
