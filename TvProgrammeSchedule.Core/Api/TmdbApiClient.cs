@@ -95,7 +95,13 @@ public class TmdbApiClient
                 "TMDB_READ_ACCESS_TOKEN is missing. Configure your local token and retry.");
         }
 
-        
+        if (accessToken.Any(character => !(char.IsAsciiLetterOrDigit(character) ||
+            character == '-' || character == '.' || character == '_' || character == '~' ||
+            character == '+' || character == '/' || character == '=')))
+        {
+            return new tmdbTokenValidationResult(tmdbTokenStatus.invalid,
+                "The configured TMDB access token has an invalid format.");
+        }
 
         try
         {
