@@ -198,8 +198,7 @@ public class TmdbApiClient
         string endpoint = "discover/tv" +
             $"?first_air_date.gte={minimumDate:yyyy-MM-dd}" +
             $"&first_air_date.lte={maximumDate:yyyy-MM-dd}" +
-            // "&include_adult=false&include_null_first_air_dates=false" +
-            "&include_adult=false" +
+            "&include_adult=false&include_null_first_air_dates=false" +
             "&language=en-US&sort_by=popularity.desc" +
             buildFilterQuery(genreId, filters) + $"&page={page}";
 
