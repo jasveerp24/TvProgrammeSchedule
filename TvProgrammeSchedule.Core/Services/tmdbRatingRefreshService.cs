@@ -60,6 +60,15 @@ public class tmdbRatingRefreshService
             collectRating(programmeRatings, movie.ProgrammeId, details.voteAverage, details.voteCount, result);
         }
         progress?.Invoke("Movie ratings retrieved.");
+        await using (TvScheduleContext early = new TvScheduleContext(databaseOptions))
+{
+    foreach (var (movie, details) in movieResults)
+    {
+        Programme? saved = await early.Programmes.FindAsync(movie.ProgrammeId);
+        saved!.AudienceRating = details.voteAverage;
+    }
+    await early.SaveChangesAsync(cancellationToken);
+}
 
         var seriesResults = await tmdbRequestBatch.fetchAsync(series,
             async parent => (parent, details: await apiClient.getSeriesDetailsAsync(parent.ExternalId!.Value, cancellationToken)),
