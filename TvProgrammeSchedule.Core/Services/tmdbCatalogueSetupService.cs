@@ -188,8 +188,7 @@ public class tmdbCatalogueSetupService
             datasetVersion = manifest.datasetVersion,
             minimumDate = manifest.minimumDate,
             maximumDate = manifest.maximumDate,
-            // movieIds = manifest.movieIds.Where(id => !movieIds.Contains(id)).ToList()
-movieIds = manifest.movieIds.ToList()
+            movieIds = manifest.movieIds.Where(id => !movieIds.Contains(id)).ToList()
         };
         int missingSeriesCount = 0;
         foreach (tmdbManifestSeries selected in manifest.series)
