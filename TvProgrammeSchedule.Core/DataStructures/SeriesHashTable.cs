@@ -23,6 +23,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             table = new IntHashTable<Series>(capacity, Copy);
         }
 
+        // Adds a new series, keyed by its ID
         public void Insert(Series series)
         {
             Validate(series);
@@ -44,6 +45,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             }
         }
 
+        // Returns false if the ID is not in the table
         public bool Update(Series changes)
         {
             Validate(changes);
@@ -65,6 +67,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             table.ValidateInvariants();
         }
 
+        // Keeps invalid records out of the table
         private static void Validate(Series? series)
         {
             if (series == null)
@@ -90,6 +93,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             }
         }
 
+        // Copies keep callers from changing stored records by accident
         private static Series Copy(Series source)
         {
             var copy = new Series
