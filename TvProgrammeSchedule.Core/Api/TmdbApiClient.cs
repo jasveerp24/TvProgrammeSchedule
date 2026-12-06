@@ -82,8 +82,7 @@ public class TmdbApiClient
         {
             lastValidationResult = result;
             retryValidation = result.status == tmdbTokenStatus.unavailable ||
-                result.status == tmdbTokenStatus.rateLimited ||
-                result.status == tmdbTokenStatus.invalid;
+                result.status == tmdbTokenStatus.rateLimited;
         }
         return result;
     }
@@ -406,7 +405,7 @@ public class TmdbApiClient
                     if (response.StatusCode == HttpStatusCode.Unauthorized)
                     {
                         response.Dispose();
-                        //rejectToken();
+                        rejectToken();
                         throw new tmdbTokenValidationException(rejectedTokenResult());
                     }
                     if (tokenRejected)
