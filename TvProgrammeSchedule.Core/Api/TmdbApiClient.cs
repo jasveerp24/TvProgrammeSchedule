@@ -81,8 +81,9 @@ public class TmdbApiClient
         lock (validationGate)
         {
             lastValidationResult = result;
-            retryValidation = result.status == tmdbTokenStatus.unavailable ||
-                result.status == tmdbTokenStatus.rateLimited;
+            // retryValidation = result.status == tmdbTokenStatus.unavailable ||
+            //     result.status == tmdbTokenStatus.rateLimited;
+            retryValidation = result.status == tmdbTokenStatus.rateLimited;
         }
         return result;
     }
