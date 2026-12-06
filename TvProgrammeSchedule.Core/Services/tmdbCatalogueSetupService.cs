@@ -61,7 +61,7 @@ public class tmdbCatalogueSetupService
         {
             progress?.Report("Retrieving missing catalogue records from TMDB.");
             preview = await retrieveMissingAsync(initialPlan.missingManifest, cancellationToken);
-            //validatePreviewIdentities(preview, initialPlan.missingManifest);
+            validatePreviewIdentities(preview, initialPlan.missingManifest);
         }
 
         DateOnly minimumDate = DateOnly.ParseExact(manifest.minimumDate, "yyyy-MM-dd", CultureInfo.InvariantCulture);
