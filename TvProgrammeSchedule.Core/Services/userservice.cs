@@ -334,7 +334,8 @@ public class UserService
                     originalUsers[i].UserId);
 
                 // Skip a user deleted, or a password changed, while hashing ran
-               if (!string.Equals(
+                if (current == null ||
+                    !string.Equals(
                         current.Password,
                         originalUsers[i].Password,
                         StringComparison.Ordinal))
