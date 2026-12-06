@@ -158,10 +158,7 @@ public class tmdbCatalogueSetupService
             .SingleOrDefaultAsync(record => record.datasetVersion == version, cancellationToken);
         if (history != null)
         {
-            if (!string.Equals(history.manifestHash, calculateHash(manifest), StringComparison.Ordinal))
-            {
-                throw new InvalidOperationException("This dataset version is already recorded with different IDs or dates. Use a new version.");
-            }
+            
             return new tmdbSeedPlan { alreadyInstalled = true };
         }
 
