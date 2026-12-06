@@ -26,7 +26,7 @@ internal static class popupStyle
             Margin = Padding.Empty,
             BackColor = Ui.Navy
         };
-        PictureBox logo = new PictureBox
+        PictureBox logo = new roundedSurfacePictureBox
         {
             Image = Ui.SmallIcon("tv", "white", 23),
             Location = new Point(20, 16),
@@ -73,7 +73,7 @@ internal static class popupStyle
 
     public static Panel createIconTile(string iconName, string iconColour, Color background)
     {
-        Panel tile = new Panel
+        Panel tile = new roundedSurfacePanel
         {
             Size = new Size(48, 48),
             BackColor = background
@@ -82,10 +82,11 @@ internal static class popupStyle
         PictureBox icon = new PictureBox
         {
             Image = Ui.SmallIcon(iconName, iconColour, 25),
-            Dock = DockStyle.Fill,
-            SizeMode = PictureBoxSizeMode.CenterImage
+            Size = new Size(25, 25),
+            SizeMode = PictureBoxSizeMode.Zoom
         };
         tile.Controls.Add(icon);
+        Ui.centreChild(tile, icon);
         return tile;
     }
 }

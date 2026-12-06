@@ -18,6 +18,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public static readonly Color Border = ColorTranslator.FromHtml("#E2E8F0");
         public static readonly Color PaleBlue = ColorTranslator.FromHtml("#DBEAFE");
         public static readonly Color Red = ColorTranslator.FromHtml("#DC2626");
+        public static readonly Color currentTimeRed = ColorTranslator.FromHtml("#EF4444");
         public static readonly Color Green = ColorTranslator.FromHtml("#15803D");
         public static readonly Color LightGreen = ColorTranslator.FromHtml("#DCFCE7");
         public static readonly Color LightRed = ColorTranslator.FromHtml("#FEE2E2");
@@ -82,6 +83,17 @@ namespace TvProgrammeSchedule.WinForms.Forms
             };
         }
 
+        internal static Label roundedLabel(string text, int size, bool bold)
+        {
+            FontStyle style = FontStyle.Regular;
+            if (bold) style = FontStyle.Bold;
+            return new roundedSurfaceLabel
+            {
+                Text = text, AutoSize = true, Font = SharedFont("Segoe UI", size, style),
+                ForeColor = Ink, BackColor = Color.Transparent, UseMnemonic = false
+            };
+        }
+
         // Windows 11 ships Segoe UI Variable Display, a tighter headline cut; older Windows falls back to Segoe UI.
         private static readonly string displayFamily =
             Array.Exists(FontFamily.Families, f => f.Name == "Segoe UI Variable Display") ? "Segoe UI Variable Display" : "Segoe UI";
@@ -89,6 +101,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public static Font DisplayFont(float size)
         {
             return SharedFont(displayFamily, size, FontStyle.Bold);
+        }
+
+        internal static (Color fill, Color ink) roleColours(string role)
+        {
+            if (role == "Admin" || role == "Administrator")
+                return (ColorTranslator.FromHtml("#EDE9FE"), ColorTranslator.FromHtml("#6D28D9"));
+            else if (role == "Scheduler") return (PaleBlue, HoverBlue);
+            else return (Background, LabelInk);
         }
 
         public static Panel Card()
@@ -119,8 +139,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 if (card.BackColor == normal || card.Width < 10 || card.Height < 10 || SystemInformation.HighContrast) return;
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                int radius = 8;
+                if (card is roundedSurface surface) radius = surface.cornerRadius;
                 using (Pen edge = new Pen(Color.FromArgb(150, 147, 197, 253), 1.5f))
-                using (GraphicsPath path = RoundedPath(new Rectangle(1, 1, card.Width - 3, card.Height - 3), 8))
+                using (GraphicsPath path = roundedSurfacePainter.outline(card, radius))
                 {
                     e.Graphics.DrawPath(edge, path);
                 }
@@ -153,9 +175,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Leave += delegate { card.Invalidate(); };
             card.Paint += (sender, e) =>
             {
-                if (card.Focused && card.Width > 6 && card.Height > 6)
+                if (card.Focused && card.Width > 8 && card.Height > 8)
                 {
-                    ControlPaint.DrawFocusRectangle(e.Graphics, new Rectangle(3, 3, card.Width - 6, card.Height - 6), Color.White, card.BackColor);
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    using Pen focus = new Pen(Color.FromArgb(191, 219, 254), 1.5f);
+                    using GraphicsPath outline = RoundedPath(new Rectangle(3, 3, card.Width - 7, card.Height - 7), 6);
+                    e.Graphics.DrawPath(focus, outline);
                 }
             };
             foreach (Control child in card.Controls)
@@ -218,7 +243,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             button.ImageAlign = ContentAlignment.MiddleCenter;
             button.AccessibleName = description;
             button.AccessibleDescription = description;
-            ToolTip hint = new ToolTip();
+            ToolTip hint = preferencesService.createToolTip();
             hint.SetToolTip(button, description);
             button.Disposed += delegate { hint.Dispose(); };
             return button;
@@ -277,18 +302,75 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         public static void RoundCorners(Control control, int radius)
         {
-            void Update(object?sender, EventArgs args)
+            if (control is roundedSurface surface)
             {
-                if (control.Width < 2 || control.Height < 2) return;
-                using (GraphicsPath path = RoundedPath(new Rectangle(0, 0, control.Width, control.Height), radius))
-                {
-                    Region? old = control.Region;
-                    control.Region = new Region(path);
-                    old?.Dispose();
-                }
+                surface.cornerRadius = radius;
+                control.Invalidate();
+                return;
             }
-            control.SizeChanged += Update;
-            Update(control, EventArgs.Empty);
+
+            // Compatibility for controls that do not own their background painting.
+            Control? observedParent = null;
+            EventHandler refresh = (sender, args) => control.Invalidate();
+            void observeParent(object? sender, EventArgs args)
+            {
+                if (observedParent != null) observedParent.BackColorChanged -= refresh;
+                observedParent = control.Parent;
+                if (observedParent != null) observedParent.BackColorChanged += refresh;
+                control.Invalidate();
+            }
+            control.ParentChanged += observeParent;
+            control.SizeChanged += refresh;
+            control.Disposed += delegate
+            {
+                if (observedParent != null) observedParent.BackColorChanged -= refresh;
+            };
+            control.Paint += (sender, args) => paintSmoothCorners(control, args.Graphics, radius);
+            observeParent(control, EventArgs.Empty);
+        }
+
+        private static void paintSmoothCorners(Control control, Graphics graphics, int radius)
+        {
+            if (control.Width < 2 || control.Height < 2) return;
+            Color surround = control.Parent?.BackColor ?? Background;
+            Control? ancestor = control.Parent;
+            while (surround.A < 255 && ancestor?.Parent != null)
+            {
+                ancestor = ancestor.Parent;
+                surround = ancestor.BackColor;
+            }
+            if (surround.A < 255) surround = Background;
+            GraphicsState state = graphics.Save();
+            try
+            {
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using GraphicsPath mask = new GraphicsPath(FillMode.Alternate);
+                Rectangle exterior = control.ClientRectangle;
+                exterior.Inflate(3, 3);
+                mask.AddRectangle(exterior);
+                using GraphicsPath inside = roundedSurfacePainter.outline(control, radius);
+                mask.AddPath(inside, false);
+                using SolidBrush brush = new SolidBrush(surround);
+                graphics.FillPath(brush, mask);
+            }
+            finally
+            {
+                graphics.Restore(state);
+            }
+        }
+
+        internal static void centreChild(Control parent, Control child)
+        {
+            child.Dock = DockStyle.None;
+            child.Anchor = AnchorStyles.None;
+            void arrange()
+            {
+                child.Location = new Point((parent.ClientSize.Width - child.Width) / 2,
+                    (parent.ClientSize.Height - child.Height) / 2);
+            }
+            parent.Resize += delegate { arrange(); };
+            child.SizeChanged += delegate { arrange(); };
+            arrange();
         }
 
         public static GraphicsPath RoundedPath(Rectangle area, int radius)
@@ -322,7 +404,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         public static Panel SearchBox(TextBox input, int width)
         {
-            Panel panel = new Panel { Size = new Size(width, 34), BackColor = Color.White };
+            Panel panel = new roundedSurfacePanel { Size = new Size(width, 34), BackColor = Color.White };
             RoundCorners(panel, 7);
             PictureBox image = new PictureBox
             {
@@ -388,7 +470,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Color edge = uiMotion.blend(InputBorder, Blue, searchFocusAmount);
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 using (Pen pen = new Pen(edge))
-                using (GraphicsPath path = RoundedPath(new Rectangle(0, 0, panel.Width - 1, panel.Height - 1), 7))
+                using (GraphicsPath path = roundedSurfacePainter.outline(panel, 7))
                     e.Graphics.DrawPath(pen, path);
             };
             input.Enter += delegate { updateSearchFocus(); };
@@ -424,6 +506,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 BorderStyle = BorderStyle.None,
                 AutoGenerateColumns = false,
                 ReadOnly = true,
+                ShowCellToolTips = preferencesService.account.showTooltips,
                 AllowUserToAddRows = false,
                 AllowUserToDeleteRows = false,
                 AllowUserToResizeRows = false,
@@ -533,7 +616,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         internal static void paintGridCellBackground(DataGridViewCellPaintingEventArgs e)
         {
-            if (e.Graphics == null) return;
+            if (e.Graphics == null || e.CellStyle == null) return;
             Color background = e.CellStyle.BackColor;
             if (e.RowIndex >= 0 && (e.State & DataGridViewElementStates.Selected) != 0)
                 background = e.CellStyle.SelectionBackColor;
@@ -588,8 +671,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 text = category;
                 fill = Background;
                 foreground = LabelInk;
-                if (category == "Admin" || category == "Administrator") { fill = PaleBlue; foreground = HoverBlue; }
-                else if (category == "Scheduler") { fill = ColorTranslator.FromHtml("#EDE9FE"); foreground = ColorTranslator.FromHtml("#6D28D9"); }
+                if (column.Name == "Role")
+                {
+                    (fill, foreground) = roleColours(category);
+                }
                 maxWidth = Math.Max(40, TextRenderer.MeasureText(text, pillFont).Width + 20);
             }
             else return;
@@ -674,7 +759,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             int textLeft = 0;
             if (icon != "")
             {
-                PictureBox tile = new PictureBox { Image = SmallIcon(icon, "blue", 22), SizeMode = PictureBoxSizeMode.CenterImage,
+                PictureBox tile = new roundedSurfacePictureBox { Image = SmallIcon(icon, "blue", 22), SizeMode = PictureBoxSizeMode.CenterImage,
                     BackColor = PaleBlue, Size = new Size(46, 46), Location = new Point(0, 8) };
                 RoundCorners(tile, 12);
                 heading.Controls.Add(tile);
@@ -821,7 +906,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             const int barHeight = 54;
             card.BackColor = Surface;
-            PictureBox tile = new PictureBox { Image = SmallIcon(icon, "white", 18), SizeMode = PictureBoxSizeMode.CenterImage,
+            PictureBox tile = new roundedSurfacePictureBox { Image = SmallIcon(icon, "white", 18), SizeMode = PictureBoxSizeMode.CenterImage,
                 BackColor = Blue, Size = new Size(32, 32), Location = new Point(14, 11) };
             RoundCorners(tile, 8);
             card.Controls.Add(tile);
@@ -832,14 +917,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
             title.AutoEllipsis = true;
             // The navy bar is its own control so it moves with the editor when it scrolls;
             // painted on the card itself it stayed put and left stripes behind
-            Panel bar = new Panel { BackColor = card.BackColor, Location = new Point(0, 0), Size = new Size(card.Width, barHeight),
+            Panel bar = new Panel { BackColor = Background, Location = new Point(0, 0), Size = new Size(card.Width, barHeight),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             bar.Paint += (sender, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using (SolidBrush navy = new SolidBrush(Navy))
-                using (GraphicsPath shape = RoundedPath(new Rectangle(0, 0, bar.Width - 1, barHeight * 2), 10))
-                    e.Graphics.FillPath(navy, shape);
+                using SolidBrush navy = new SolidBrush(Navy);
+                using GraphicsPath shape = roundedSurfacePainter.headerOutline(bar.Width, bar.Height, bar.DeviceDpi);
+                using Pen edge = new Pen(Border);
+                e.Graphics.FillPath(navy, shape);
+                e.Graphics.DrawPath(edge, shape);
             };
             card.Controls.Add(bar);
             bar.SendToBack();
@@ -903,7 +990,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
     // Rounded input frame: white field, slate border, darker on hover, blue border with a pale-blue ring on focus.
     // The real input control lives inside unchanged, so form code keeps reading and writing it directly.
-    internal sealed class interactiveCard : Panel
+    internal sealed class interactiveCard : roundedSurfacePanel
     {
         public interactiveCard()
         {
@@ -936,7 +1023,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         protected override void OnCellPainting(DataGridViewCellPaintingEventArgs e)
         {
-            if (e.Graphics == null || e.ColumnIndex < 0)
+            DataGridViewCellStyle? cellStyle = e.CellStyle;
+            if (e.Graphics == null || cellStyle == null || e.ColumnIndex < 0)
             {
                 base.OnCellPainting(e);
                 return;
@@ -951,19 +1039,19 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 base.OnCellPainting(e);
                 if (e.Handled) return;
                 Ui.paintGridCellBackground(e);
-                Padding padding = e.CellStyle.Padding;
+                Padding padding = cellStyle.Padding;
                 Rectangle textArea = new Rectangle(e.CellBounds.Left + padding.Left,
                     e.CellBounds.Top + padding.Top,
                     Math.Max(0, e.CellBounds.Width - padding.Horizontal),
                     Math.Max(0, e.CellBounds.Height - padding.Vertical));
-                Color foreground = e.CellStyle.ForeColor;
+                Color foreground = cellStyle.ForeColor;
                 if (e.RowIndex >= 0 && (e.State & DataGridViewElementStates.Selected) != 0)
-                    foreground = e.CellStyle.SelectionForeColor;
+                    foreground = cellStyle.SelectionForeColor;
                 string text = Convert.ToString(e.FormattedValue) ?? "";
                 if (e.RowIndex < 0) text = Columns[e.ColumnIndex].HeaderText;
                 if (textArea.Width > 0 && textArea.Height > 0)
                 {
-                    TextRenderer.DrawText(graphics, text, e.CellStyle.Font ?? Font, textArea, foreground,
+                    TextRenderer.DrawText(graphics, text, cellStyle.Font ?? Font, textArea, foreground,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                         TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
                 }
@@ -1209,12 +1297,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
         }
     }
 
-    // Button painted with anti-aliased rounded corners. Region clipping (RoundCorners) gives jagged edges and
+    // Button painted with anti-aliased rounded corners. Region clipping gives jagged edges and
     // cuts off the flat border, so this draws the shape itself. Colours still come from BackColor and
     // FlatAppearance, so pages that recolour a button (e.g. the red Log Out) keep working.
     internal class RoundedButton : Button
     {
-        private bool hovered;
         private bool pressed;
         private float hoverAmount;
         private readonly uiMotion hoverMotion;
@@ -1234,7 +1321,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             hoverMotion = new uiMotion(this);
             rotationTimer.Tick += delegate
             {
-                if (!Visible)
+                if (!Visible || !preferencesService.animationsEnabled)
                 {
                     stopRotation();
                     return;
@@ -1269,7 +1356,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         public void startRotation()
         {
-            if (!Visible || !SystemInformation.IsMenuAnimationEnabled || SystemInformation.HighContrast) return;
+            if (!Visible || !preferencesService.animationsEnabled) return;
             rotationEnd = double.PositiveInfinity;
             rotationElapsed = 0;
             rotationAngle = 0;
@@ -1299,8 +1386,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             rotationCompletion = null;
         }
 
-        protected override void OnMouseEnter(EventArgs e) { hovered = true; animateHover(1); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { hovered = false; pressed = false; animateHover(0); base.OnMouseLeave(e); }
+        protected override void OnMouseEnter(EventArgs e) { animateHover(1); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { pressed = false; animateHover(0); base.OnMouseLeave(e); }
         protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) pressed = true; Invalidate(); base.OnMouseDown(e); }
         protected override void OnMouseUp(MouseEventArgs e) { pressed = false; Invalidate(); base.OnMouseUp(e); }
 
@@ -1328,7 +1415,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             else if (!FlatAppearance.MouseOverBackColor.IsEmpty) fill = uiMotion.blend(BackColor, FlatAppearance.MouseOverBackColor, hoverAmount);
 
             bool primary = BackColor == Ui.Blue;
-            bool motionEnabled = SystemInformation.IsMenuAnimationEnabled && !SystemInformation.HighContrast;
+            bool motionEnabled = preferencesService.animationsEnabled;
             float lift = 0;
             if (Enabled && Text.Length > 0 && motionEnabled)
             {
@@ -1412,7 +1499,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (Image != null)
             {
                 int imageX = textFirst ? x + textSize.Width + spacing : x;
-                if (textFirst && Enabled && SystemInformation.IsMenuAnimationEnabled && !SystemInformation.HighContrast) imageX += (int)Math.Round(hoverAmount * 5);
+                if (textFirst && Enabled && preferencesService.animationsEnabled) imageX += (int)Math.Round(hoverAmount * 5);
                 g.DrawImage(Image, imageX, (Height - Image.Height) / 2 - (int)Math.Round(lift), Image.Width, Image.Height);
             }
             TextRenderer.DrawText(g, label, Font, new Point(textX, (Height - textSize.Height) / 2 - (int)Math.Round(lift)), textColour,
@@ -1433,16 +1520,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
     }
 
     // Native WinForms card, no UI library or NuGet package.
-    internal class RoundedCard : Panel
+    internal class RoundedCard : roundedSurfacePanel
     {
         public RoundedCard()
         {
-            DoubleBuffered = true;
-            ResizeRedraw = true;
-            Ui.RoundCorners(this, 10);
+            cornerRadius = 10;
+            cornerBorder = Ui.Border;
         }
 
-        // Windows scrolls by copying pixels, which would move the border drawn below; redraw it instead
+        // Scrolling copies existing pixels, so repaint the surface at its original bounds.
         protected override void OnScroll(ScrollEventArgs se)
         {
             base.OnScroll(se);
@@ -1459,14 +1545,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             Invalidate();
             return base.ScrollToControl(activeControl);
-        }
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            base.OnPaint(e);
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (Pen border = new Pen(Ui.Border))
-            using (GraphicsPath path = Ui.RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), 10))
-                e.Graphics.DrawPath(border, path);
         }
     }
 }

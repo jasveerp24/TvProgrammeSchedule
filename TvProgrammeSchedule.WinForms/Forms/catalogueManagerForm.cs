@@ -150,7 +150,7 @@ public sealed partial class catalogueManagerForm : Form
         tokenRow.Controls.Add(formatStatusLabel(tokenLabel), 1, 0);
         // Step 15: the token buttons sit inside the token card, freeing room for the tabs.
         applyButtonIcon(checkButton, "shield-check", "blue");
-        applyButtonIcon(changeTokenButton, "lock", "muted");
+        applyButtonIcon(changeTokenButton, "key-round", "muted");
         checkButton.Dock = DockStyle.Fill;
         changeTokenButton.Dock = DockStyle.Fill;
         checkButton.Margin = new Padding(3, 1, 3, 1);

@@ -30,7 +30,7 @@ internal sealed class tmdbTokenEntryForm : Form
         instructions.ForeColor = Ui.Muted;
         instructions.Location = new Point(81, 47);
 
-        Panel tokenField = new Panel
+        Panel tokenField = new roundedSurfacePanel
         {
             Location = new Point(20, 82), Size = new Size(550, 42), BackColor = Color.White
         };
@@ -38,7 +38,7 @@ internal sealed class tmdbTokenEntryForm : Form
         PictureBox lockIcon = new PictureBox
         {
             Location = new Point(12, 12), Size = new Size(18, 18),
-            Image = Ui.SmallIcon("lock", "muted", 18), SizeMode = PictureBoxSizeMode.CenterImage
+            Image = Ui.SmallIcon("key-round", "muted", 18), SizeMode = PictureBoxSizeMode.CenterImage
         };
         tokenInput.Location = new Point(40, 11);
         tokenInput.Width = 455;
@@ -57,7 +57,7 @@ internal sealed class tmdbTokenEntryForm : Form
         visibilityButton.Image = Ui.SmallIcon("eye", "muted", 20);
         visibilityButton.AccessibleName = "Show token";
         visibilityButton.TabIndex = 1;
-        ToolTip visibilityHint = new ToolTip();
+        ToolTip visibilityHint = preferencesService.createToolTip();
         visibilityHint.SetToolTip(visibilityButton, "Show token");
         visibilityButton.Click += delegate
         {
@@ -83,7 +83,7 @@ internal sealed class tmdbTokenEntryForm : Form
                 borderColour = Ui.Blue;
             }
             using (Pen border = new Pen(borderColour))
-            using (System.Drawing.Drawing2D.GraphicsPath path = Ui.RoundedPath(new Rectangle(0, 0, tokenField.Width - 1, tokenField.Height - 1), 8))
+            using (System.Drawing.Drawing2D.GraphicsPath path = roundedSurfacePainter.outline(tokenField, 8))
             {
                 args.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 args.Graphics.DrawPath(border, path);

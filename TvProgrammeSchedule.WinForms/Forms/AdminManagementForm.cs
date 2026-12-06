@@ -123,7 +123,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel listCard = Ui.Card();
             listCard.Dock = DockStyle.Fill;
             listCard.Margin = new Padding(0);
-            listCard.Padding = new Padding(1);
+            listCard.Padding = new Padding(5);
             listCard.Controls.Add(grid);
             Ui.setEmptyText(grid, "No users match your search or filters.");
             Ui.AddTextColumn(grid, "Username", "Username", 34);
@@ -166,7 +166,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             // Icon sits on a tinted tile matching the stat's meaning (neutral / active / disabled).
             string tint = index == 1 ? "green" : index == 2 ? "red" : "blue";
             Color tile = index == 1 ? Ui.LightGreen : index == 2 ? Ui.LightRed : Ui.PaleBlue;
-            PictureBox image = new PictureBox { Image = Ui.SmallIcon(icon, tint, 20), SizeMode = PictureBoxSizeMode.CenterImage,
+            PictureBox image = new roundedSurfacePictureBox { Image = Ui.SmallIcon(icon, tint, 20), SizeMode = PictureBoxSizeMode.CenterImage,
                 BackColor = tile, Size = new Size(36, 36), Anchor = AnchorStyles.Top | AnchorStyles.Right };
             Ui.RoundCorners(image, 9);
             card.Controls.Add(image);
@@ -178,7 +178,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             label.Location = new Point(16, 16);
             label.ForeColor = Ui.Muted;
             card.Controls.Add(label);
-            stats.Controls.Add(card, index, 0);
+            Ui.animateCardHover(card, Color.White, ColorTranslator.FromHtml("#F8FBFF"));
+            stats.Controls.Add(new hoverCardHost(card, 4, 320, Ui.Background), index, 0);
         }
 
         private static string GetUserStatus(UserRecord account)

@@ -1,0 +1,313 @@
+using System.Drawing.Drawing2D;
+
+namespace TvProgrammeSchedule.WinForms.Forms;
+
+internal sealed class settingsForm : Form
+{
+    private readonly Action preferencesChanged;
+    private readonly List<Action> refreshControls = new();
+    private readonly Label saveStatus = Ui.Label("Changes are saved automatically on this computer.", 9, false);
+    private bool updating;
+
+    public settingsForm(Action preferencesChanged)
+    {
+        this.preferencesChanged = preferencesChanged;
+        BackColor = Ui.Background;
+        DoubleBuffered = true;
+        Panel scroll = new() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Ui.Background };
+        TableLayoutPanel content = createStack(Ui.Background, new Padding(28, 14, 28, 24));
+        content.Dock = DockStyle.None;
+        scroll.Controls.Add(content);
+        Controls.Add(scroll);
+        scroll.Resize += delegate { fitContent(scroll, content); };
+        addRow(content, buildHeading(), 12);
+        addRow(content, buildAppearance(), 18);
+        addRow(content, buildSchedule(), 18);
+        addRow(content, buildWorkspace(), 18);
+        addRow(content, buildRestore(), 0);
+        fitContent(scroll, content);
+        syncControls();
+        if (preferencesService.loadNotice != null)
+        {
+            saveStatus.Text = preferencesService.loadNotice;
+            saveStatus.ForeColor = Ui.Red;
+        }
+    }
+
+    private static void fitContent(Panel scroll, TableLayoutPanel content)
+    {
+        int width = Math.Max(520, Math.Min(1120, scroll.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4));
+        if (content.MinimumSize.Width != width)
+        {
+            content.MinimumSize = Size.Empty;
+            content.MaximumSize = new Size(width, 0);
+            content.MinimumSize = new Size(width, 0);
+            content.Width = width;
+        }
+        int left = Math.Max(0, (scroll.ClientSize.Width - width - SystemInformation.VerticalScrollBarWidth) / 2);
+        if (content.Left != left) content.Left = left;
+    }
+
+    private Panel buildHeading()
+    {
+        Panel heading = new() { Height = 92, BackColor = Ui.Background };
+        Panel tile = popupStyle.createIconTile("settings", "blue", Ui.PaleBlue);
+        tile.Location = new Point(0, 4);
+        Label title = Ui.Label("Settings", 20, true);
+        title.Font = Ui.DisplayFont(20);
+        title.Location = new Point(58, 0);
+        Label description = Ui.Label("Personalise your ChannelGuru workspace.", 10, false);
+        description.ForeColor = Ui.Muted;
+        description.Location = new Point(60, 37);
+        saveStatus.ForeColor = Ui.Muted;
+        saveStatus.AutoSize = false;
+        saveStatus.Height = 34;
+        saveStatus.Location = new Point(60, 57);
+        saveStatus.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        heading.Controls.AddRange(new Control[] { tile, title, description, saveStatus });
+        saveStatus.Width = Math.Max(80, heading.Width - 65);
+        heading.Resize += delegate { saveStatus.Width = Math.Max(80, heading.Width - 65); };
+        return heading;
+    }
+
+    private TableLayoutPanel buildAppearance()
+    {
+        TableLayoutPanel section = createSection("Appearance & animations", "shapes", "Device preferences · apply to everyone using this Windows account.");
+        addToggle(section, "Enable interface animations", "Use animated transitions, hover effects and decorative motion.",
+            () => preferencesService.device.enableAnimations,
+            value => save(preferencesService.device with { enableAnimations = value }, preferencesService.account));
+        addToggle(section, "Animated login background", "Display moving broadcast signal waves when signing in.",
+            () => preferencesService.device.animatedLoginBackground,
+            value => save(preferencesService.device with { animatedLoginBackground = value }, preferencesService.account),
+            () => preferencesService.device.enableAnimations);
+        addToggle(section, "Logo glow", "Animate the TV symbol on Login and About / Credits.",
+            () => preferencesService.device.logoGlow,
+            value => save(preferencesService.device with { logoGlow = value }, preferencesService.account),
+            () => preferencesService.device.enableAnimations);
+        return section;
+    }
+
+    private TableLayoutPanel buildSchedule()
+    {
+        TableLayoutPanel section = createSection("Schedule preferences", "calendar-clock", "Personal preferences · for your signed-in account on this computer.");
+        addToggle(section, "Show current-time marker", "Display the red time bar in the schedule and Home timeline.",
+            () => preferencesService.account.showCurrentTimeMarker,
+            value => save(preferencesService.device, preferencesService.account with { showCurrentTimeMarker = value }));
+        addToggle(section, "Highlight live broadcasts", "Use stronger colours on the schedule for currently airing programmes.",
+            () => preferencesService.account.highlightLiveBroadcasts,
+            value => save(preferencesService.device, preferencesService.account with { highlightLiveBroadcasts = value }));
+        addToggle(section, "Jump to current time automatically", "Open today's schedule at the current hour.",
+            () => preferencesService.account.jumpToCurrentTime,
+            value => save(preferencesService.device, preferencesService.account with { jumpToCurrentTime = value }));
+        addChoice(section, "Time format", "Choose the clock and broadcast time display.",
+            new[] { "24-hour (18:30)", "12-hour (6:30 PM)" }, new[] { "24", "12" },
+            () => preferencesService.account.timeFormat,
+            value => save(preferencesService.device, preferencesService.account with { timeFormat = value }));
+        return section;
+    }
+
+    private TableLayoutPanel buildWorkspace()
+    {
+        TableLayoutPanel section = createSection("Workspace preferences", "monitor", "Personal preferences · saved for your account.");
+        addChoice(section, "Default landing page", "Choose the page displayed after signing in.",
+            new[] { "Home", "TV Schedule", "Programmes", "Series", "Genres", "Channels" },
+            new[] { "welcome", "schedule", "programmes", "series", "genres", "channels" },
+            () => preferencesService.account.defaultLandingPage,
+            value => save(preferencesService.device, preferencesService.account with { defaultLandingPage = value }));
+        addToggle(section, "Show tooltips", "Display additional information when hovering over controls.",
+            () => preferencesService.account.showTooltips,
+            value => save(preferencesService.device, preferencesService.account with { showTooltips = value }));
+        return section;
+    }
+
+    private TableLayoutPanel buildRestore()
+    {
+        TableLayoutPanel section = createSection("Restore preferences", "rotate-ccw", "Reset this device's visual preferences and your account's personal settings. Other accounts’ personal settings and database records are not affected.");
+        Button reset = Ui.IconButton("Restore defaults", "rotate-ccw", false, "muted");
+        reset.Size = new Size(175, 38);
+        reset.Anchor = AnchorStyles.Right;
+        reset.Click += delegate
+        {
+            if (Feedback.Confirm(this, "Restore default preferences?",
+                "This resets animations for this Windows account and personal preferences for your signed-in ChannelGuru account. Other accounts’ personal settings and database records are not affected.",
+                "Restore", false, "rotate-ccw"))
+            {
+                if (save(new devicePreferences(), new accountPreferences()))
+                {
+                    Feedback.Success("Preferences restored", "Default preferences have been restored successfully on this computer.");
+                }
+            }
+        };
+        addRow(section, reset, 0);
+        return section;
+    }
+
+    private static TableLayoutPanel createStack(Color background, Padding padding)
+    {
+        TableLayoutPanel stack = new roundedSurfaceTable
+        {
+            ColumnCount = 1, RowCount = 0, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            GrowStyle = TableLayoutPanelGrowStyle.AddRows, BackColor = background, Padding = padding, Margin = Padding.Empty
+        };
+        stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        return stack;
+    }
+
+    private static void addRow(TableLayoutPanel stack, Control control, int bottom)
+    {
+        int row = stack.RowCount++;
+        stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        control.Margin = new Padding(0, 0, 0, bottom);
+        if (control is not Button) control.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+        stack.Controls.Add(control, 0, row);
+    }
+
+    private static TableLayoutPanel createSection(string title, string icon, string summary)
+    {
+        TableLayoutPanel section = createStack(Color.White, new Padding(22));
+        Ui.RoundCorners(section, 14);
+        if (section is roundedSurfaceTable surface) surface.cornerBorder = Ui.Border;
+        Panel header = new() { Height = 68, BackColor = Color.White };
+        PictureBox tile = new roundedSurfacePictureBox
+        {
+            BackColor = Ui.PaleBlue, Image = Ui.SmallIcon(icon, "blue", 23) ?? Ui.SmallIcon(icon, "muted", 23),
+            SizeMode = PictureBoxSizeMode.CenterImage, Size = new Size(42, 42), Location = Point.Empty
+        };
+        Ui.RoundCorners(tile, 9);
+        Label heading = Ui.Label(title, 14, true);
+        heading.Location = new Point(54, 0);
+        Label description = Ui.Label(summary, 9, false);
+        description.ForeColor = Ui.Muted;
+        description.AutoSize = false;
+        description.Height = 38;
+        description.Location = new Point(54, 27);
+        header.Controls.AddRange(new Control[] { tile, heading, description });
+        description.Width = Math.Max(60, header.Width - 55);
+        header.Resize += delegate { description.Width = Math.Max(60, header.Width - 55); };
+        addRow(section, header, 3);
+        return section;
+    }
+
+    private static Panel preferenceRow(TableLayoutPanel section, string title, string description, Control editor)
+    {
+        Panel separator = new() { Height = 1, BackColor = Ui.Border };
+        addRow(section, separator, 0);
+        Panel row = new() { Height = 72, BackColor = Color.White };
+        Label heading = Ui.Label(title, 10, true);
+        heading.Location = new Point(0, 12);
+        Label detail = Ui.Label(description, 9, false);
+        detail.ForeColor = Ui.Muted;
+        detail.AutoSize = false;
+        detail.Height = 34;
+        detail.Location = new Point(0, 34);
+        editor.AccessibleName = title;
+        editor.AccessibleDescription = description;
+        row.Controls.AddRange(new Control[] { heading, detail, editor });
+        void arrange()
+        {
+            editor.Location = new Point(Math.Max(0, row.Width - editor.Width - 2), (row.Height - editor.Height) / 2);
+            detail.Width = Math.Max(60, editor.Left - 12);
+        }
+        row.Resize += delegate { arrange(); };
+        addRow(section, row, 0);
+        arrange();
+        return row;
+    }
+
+    private void addToggle(TableLayoutPanel section, string title, string description, Func<bool> read, Action<bool> write, Func<bool>? enabled = null)
+    {
+        preferenceToggle toggle = new();
+        preferenceRow(section, title, description, toggle);
+        refreshControls.Add(() => { toggle.Checked = read(); toggle.Enabled = enabled == null || enabled(); });
+        toggle.CheckedChanged += delegate { if (!updating) write(toggle.Checked); };
+    }
+
+    private void addChoice(TableLayoutPanel section, string title, string description, string[] labels, string[] values, Func<string> read, Action<string> write)
+    {
+        ComboBox choice = new()
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat,
+            Font = Ui.SharedFont("Segoe UI", 10), Width = 158, BackColor = Ui.Surface, ForeColor = Ui.Ink
+        };
+        choice.Items.AddRange(labels);
+        preferenceRow(section, title, description, choice);
+        refreshControls.Add(() => { choice.SelectedIndex = Math.Max(0, Array.IndexOf(values, read())); });
+        choice.SelectedIndexChanged += delegate { if (!updating && choice.SelectedIndex >= 0) write(values[choice.SelectedIndex]); };
+    }
+
+    private void syncControls()
+    {
+        updating = true;
+        try { foreach (Action refresh in refreshControls) refresh(); }
+        finally { updating = false; }
+    }
+
+    private bool save(devicePreferences device, accountPreferences account)
+    {
+        bool saved = preferencesService.trySave(device, account, out string message);
+        if (saved)
+        {
+            saveStatus.Text = "Preferences saved on this computer.";
+            saveStatus.ForeColor = Ui.Green;
+            preferencesChanged();
+        }
+        else
+        {
+            saveStatus.Text = message;
+            saveStatus.ForeColor = Ui.Red;
+            Feedback.Warning(message);
+        }
+        syncControls();
+        return saved;
+    }
+}
+
+internal sealed class preferenceToggle : CheckBox
+{
+    private readonly uiMotion motion;
+    private float amount;
+
+    public preferenceToggle()
+    {
+        AutoSize = false;
+        Size = new Size(46, 28);
+        Text = string.Empty;
+        Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+            ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        motion = new uiMotion(this);
+        CheckedChanged += delegate
+        {
+            float start = amount;
+            float target = 0;
+            if (Checked) target = 1;
+            motion.start(180, progress => { amount = start + (target - start) * progress; Invalidate(); });
+        };
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics graphics = e.Graphics;
+        graphics.Clear(Parent?.BackColor ?? Color.White);
+        if (Width < 28 || Height < 22) return;
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        Color track = uiMotion.blend(Ui.InputBorder, Ui.Blue, amount);
+        if (!Enabled) track = uiMotion.blend(track, Color.White, .5f);
+        if (SystemInformation.HighContrast)
+        {
+            track = SystemColors.ControlDark;
+            if (Checked) track = SystemColors.Highlight;
+        }
+        using GraphicsPath path = Ui.RoundedPath(new Rectangle(2, 3, Width - 5, Height - 7), 12);
+        using SolidBrush brush = new(track);
+        graphics.FillPath(brush, path);
+        using SolidBrush thumb = new(Color.White);
+        graphics.FillEllipse(thumb, 5 + amount * (Width - 27), 6, 15, 15);
+        if (Focused && ShowFocusCues)
+        {
+            using Pen focus = new(Ui.Blue, 1.3f);
+            using GraphicsPath outline = Ui.RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), 13);
+            graphics.DrawPath(focus, outline);
+        }
+    }
+}

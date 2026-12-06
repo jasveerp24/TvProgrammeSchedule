@@ -60,7 +60,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
             Panel filter = BuildFilterBar();
             Panel left = Ui.Card();
-            left.Padding = new Padding(0);
+            left.Padding = new Padding(5);
             left.Controls.Add(grid);
             Ui.setEmptyText(grid, "No programmes available for these filters.");
             Panel right = BuildEditor();
@@ -154,7 +154,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 Button save = Ui.IconButton("Save", "check", true, "white");
                 save.Click += Save;
-                Button clear = Ui.Button("Clear", false);
+                Button clear = Ui.IconButton("Clear", "rotate-ccw", false, "muted");
                 clear.Click += delegate { StartAdding(); };
                 footerTop = Ui.ButtonRow(card, y + 6, save, clear);
             }

@@ -19,10 +19,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             showNotice("Action completed", message, false);
         }
 
+        public static void Success(string heading, string message)
+        {
+            showNotice(heading, message, false);
+        }
+
         // Input problems found by an editor dialog before anything is saved
         public static void Warning(string message)
         {
-            showNotice("Action not completed", message, true);
+            showNotice("Action not completed", message, true, true);
         }
 
         public static void Error(Exception error)
@@ -97,9 +102,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
-        private static void showNotice(string heading, string message, bool danger)
+        private static void showNotice(string heading, string message, bool danger, bool warning = false)
         {
-            using (Form dialog = createDialog(heading, message, danger, null, out FlowLayoutPanel footer))
+            using (Form dialog = createDialog(heading, message, danger, null, out FlowLayoutPanel footer, warning))
             {
                 Button okButton = Ui.Button("OK", true);
                 okButton.DialogResult = DialogResult.OK;
@@ -163,7 +168,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         }
 
         private static Form createDialog(string heading, string message, bool danger, string? icon,
-            out FlowLayoutPanel footer)
+            out FlowLayoutPanel footer, bool warning = false)
         {
             const int dialogWidth = 480;
             const int textWidth = 350;
@@ -187,11 +192,23 @@ namespace TvProgrammeSchedule.WinForms.Forms
             string iconName;
             string iconColour;
             Color iconBackground;
-            if (danger)
+            if (warning)
             {
-                iconName = "info";
+                iconName = "triangle-alert";
+                iconColour = "amber";
+                iconBackground = ColorTranslator.FromHtml("#FEF3C7");
+            }
+            else if (danger)
+            {
+                iconName = "x";
                 iconColour = "red";
                 iconBackground = Ui.LightRed;
+            }
+            else if (icon == "rotate-ccw")
+            {
+                iconName = "rotate-ccw";
+                iconColour = "blue";
+                iconBackground = Ui.PaleBlue;
             }
             else
             {
@@ -220,8 +237,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 symbol.Size = new Size(56, 56);
                 foreach (Control child in symbol.Controls.Cast<Control>().ToArray()) child.Dispose();
-                checkmarkAnimation checkmark = new checkmarkAnimation { Dock = DockStyle.Fill };
+                checkmarkAnimation checkmark = new checkmarkAnimation { Size = new Size(44, 44) };
                 symbol.Controls.Add(checkmark);
+                Ui.centreChild(symbol, checkmark);
                 dialog.Shown += delegate { checkmark.start(); };
             }
             symbol.Location = new Point(22, 22);
