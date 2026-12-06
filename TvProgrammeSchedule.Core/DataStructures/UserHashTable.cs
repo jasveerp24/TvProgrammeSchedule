@@ -80,7 +80,10 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
         public void Put(int key, UserRecord value)
         {
-            
+            if (value == null)
+            {
+                throw new ArgumentNullException(nameof(value));
+            }
 
             if (value.UserId != key)
             {
