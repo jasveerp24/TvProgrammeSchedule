@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using TvProgrammeSchedule.WinForms.Artwork;
 using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
@@ -30,7 +31,7 @@ internal sealed class scheduleTimeline : Panel
     internal int currentTimePosition => currentX;
 
     public scheduleTimeline(DateTime day, int firstHour, int lastHour, List<Channel> channels,
-        List<Schedule> entries, Action<Schedule, Programme, Channel> select)
+        List<Schedule> entries, Action<Schedule, Programme, Channel> select, artworkImageService imageService)
     {
         this.day = day.Date;
         this.firstHour = firstHour;
@@ -57,7 +58,7 @@ internal sealed class scheduleTimeline : Panel
                 int left = channelWidth + (int)((startMinutes - firstHour * 60) * 2);
                 int durationWidth = Math.Max(1, (int)((endMinutes - startMinutes) * 2));
                 int cardWidth = Math.Max(1, durationWidth - Math.Min(4, durationWidth / 3));
-                scheduleBroadcastCard card = new scheduleBroadcastCard(entry, index)
+                scheduleBroadcastCard card = new scheduleBroadcastCard(entry, index, imageService)
                 {
                     Location = new Point(left, headerHeight + index * rowHeight + 7),
                     Size = new Size(cardWidth, 44)
@@ -72,6 +73,15 @@ internal sealed class scheduleTimeline : Panel
         ResumeLayout(false);
         clock.Tick += delegate { updateClock(DateTime.Now); };
         updateClock(DateTime.Now);
+    }
+
+    internal void loadVisibleArtwork(Rectangle visible)
+    {
+        foreach (scheduleBroadcastCard card in cards)
+        {
+            if (visible.IntersectsWith(card.Bounds)) card.loadArtwork();
+            else card.releaseArtwork();
+        }
     }
 
     internal static Color rowColour(int index)

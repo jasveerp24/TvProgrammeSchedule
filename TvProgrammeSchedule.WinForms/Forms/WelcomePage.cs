@@ -1,4 +1,5 @@
 using System;
+using TvProgrammeSchedule.WinForms.Artwork;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -25,6 +26,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly ToolTip hints = preferencesService.createToolTip();
         // One service for the page, instead of a new one on every 30-second check
         private readonly ScheduleService scheduleService;
+        private readonly artworkImageService imageService;
         private bool loadingOnAir;
         private bool hasLiveBroadcast;
         private bool scheduleAvailable;
@@ -43,6 +45,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             Permissions.Require(Permissions.CanView(authentication));
             scheduleService = new ScheduleService(options);
+            imageService = new artworkImageService(new customArtworkService(options, authentication));
             Disposed += delegate { hints.Dispose(); };
             var user = authentication.CurrentUser!;
             BackColor = Ui.Background;
@@ -362,7 +365,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     for (int index = 0; index < selected.Count; index++)
                     {
                         nowTiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / selected.Count));
-                        broadcastTile tile = new broadcastTile(selected[index], index < live.Count);
+                        broadcastTile tile = new broadcastTile(selected[index], index < live.Count, imageService);
                         if (index == selected.Count - 1) tile.Margin = Padding.Empty;
                         displayedTiles.Add(tile);
                         nowTiles.Controls.Add(new hoverCardHost(tile, 3, 280, Ui.Navy), index, 0);
@@ -442,7 +445,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private sealed class broadcastTile : roundedSurfacePanel
         {
             private readonly Schedule schedule;
-            private readonly PictureBox channelIcon;
+            private readonly broadcastArtworkSurface channelIcon;
             private readonly Label channel;
             private readonly Label programme;
             private readonly Label genre;
@@ -453,7 +456,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             public int scheduleId => schedule.ScheduleId;
             public bool isLive { get; }
 
-            public broadcastTile(Schedule schedule, bool live)
+            public broadcastTile(Schedule schedule, bool live, artworkImageService imageService)
             {
                 this.schedule = schedule;
                 isLive = live;
@@ -461,15 +464,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Margin = new Padding(0, 0, 8, 0);
                 BackColor = NavyRaised;
                 Ui.RoundCorners(this, 10);
-                channelIcon = new roundedSurfacePictureBox
+                channelIcon = new broadcastArtworkSurface(imageService, "clapperboard", "blue")
                 {
-                    Image = Ui.SmallIcon("radio-tower", "white", 24),
-                    SizeMode = PictureBoxSizeMode.CenterImage,
-                    BackColor = Color.FromArgb(40, 67, 102),
-                    Size = new Size(36, 36),
+                    BackColor = Color.Transparent,
+                    Size = new Size(88, 54),
                     Location = new Point(12, 34)
                 };
-                Ui.RoundCorners(channelIcon, 8);
+                channelIcon.setProgramme(schedule.Programme);
                 channel = createLabel((schedule.Channel?.ChannelNum.ToString() ?? "") + "  " + (schedule.Channel?.Name ?? "Channel"), 8, true, NavyText);
                 programme = createLabel(schedule.Programme?.Title ?? "Untitled programme", 12, true, Color.White);
                 genre = createLabel(schedule.Programme?.Genre?.Name ?? "Genre not specified", 8, false, NavyText);
@@ -508,26 +509,35 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 int width = Math.Max(0, ClientSize.Width - 24);
                 badge.Location = new Point(Math.Max(12, ClientSize.Width - badge.Width - 12), 7);
                 channel.SetBounds(12, 8, Math.Max(0, badge.Left - 17), 18);
-                bool wide = width >= 440;
-                channelIcon.Visible = wide;
+                bool wide = width >= 510;
+                bool showArtwork = width >= 275;
+                if (preferencesService.account.timeFormat == "12" && width < 350) showArtwork = false;
+                channelIcon.Visible = showArtwork;
+                int textLeft = 12;
+                if (showArtwork)
+                {
+                    channelIcon.SetBounds(12, 31, 88, 56);
+                    textLeft = 110;
+                }
+                int textWidth = Math.Max(0, ClientSize.Width - textLeft - 12);
                 if (wide)
                 {
-                    int detailsWidth = Math.Max(0, width - 212);
-                    programme.SetBounds(58, 28, detailsWidth, 24);
-                    genre.SetBounds(58, 52, detailsWidth, 18);
-                    slot.SetBounds(58, 73, detailsWidth, 19);
+                    int detailsWidth = Math.Max(0, textWidth - 174);
+                    programme.SetBounds(textLeft, 28, detailsWidth, 24);
+                    genre.SetBounds(textLeft, 52, detailsWidth, 18);
+                    slot.SetBounds(textLeft, 73, detailsWidth, 19);
                     remaining.Font = Ui.SharedFont("Segoe UI", 15, FontStyle.Bold);
                     remaining.SetBounds(ClientSize.Width - 174, 39, 162, 34);
                 }
                 else
                 {
-                    programme.SetBounds(12, 28, width, 24);
-                    genre.SetBounds(12, 52, width, 18);
-                    int slotWidth = Math.Max(0, width * 44 / 100);
-                    if (preferencesService.account.timeFormat == "12") slotWidth = Math.Max(0, width * 60 / 100);
-                    slot.SetBounds(12, 73, slotWidth, 19);
+                    programme.SetBounds(textLeft, 28, textWidth, 24);
+                    genre.SetBounds(textLeft, 52, textWidth, 18);
+                    int slotWidth = Math.Max(0, textWidth * 44 / 100);
+                    if (preferencesService.account.timeFormat == "12") slotWidth = Math.Max(0, textWidth * 60 / 100);
+                    slot.SetBounds(textLeft, 73, slotWidth, 19);
                     remaining.Font = Ui.SharedFont("Segoe UI", 8, FontStyle.Bold);
-                    remaining.SetBounds(12 + slotWidth, 71, Math.Max(0, width - slotWidth), 22);
+                    remaining.SetBounds(textLeft + slotWidth, 71, Math.Max(0, textWidth - slotWidth), 22);
                 }
                 meter.SetBounds(12, 97, width, 5);
             }

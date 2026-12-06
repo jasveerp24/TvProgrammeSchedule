@@ -1,4 +1,5 @@
 using System;
+using TvProgrammeSchedule.WinForms.Artwork;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -42,13 +43,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label detailGenre = Ui.Label("", 9, false);
         private readonly Label detailRating = Ui.Label("", 9, false);
         private readonly Label detailDescription = Ui.Label("", 9, false);
-        private readonly Panel art = new roundedSurfacePanel();
+        private readonly broadcastArtworkSurface art;
+        private readonly artworkImageService imageService;
 
         public ScheduleForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
             InitializeComponent();
             Permissions.Require(Permissions.CanView(currentUser));
             session = currentUser;
+            imageService = new artworkImageService(new customArtworkService(options, session));
+            art = new broadcastArtworkSurface(imageService, "clapperboard", "blue") { BackColor = Color.White };
             channelService = new ChannelService(options);
             scheduleService = new ScheduleService(options);
             programmeService = new ProgrammeService(options);
@@ -61,6 +65,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             timeline.Dock = DockStyle.Fill;
             timeline.AutoScroll = true;
             timeline.BackColor = Color.White;
+            timeline.Scroll += delegate { loadVisibleArtwork(); };
+            timeline.Resize += delegate { loadVisibleArtwork(); };
+            timeline.MouseWheel += delegate
+            {
+                if (timeline.IsHandleCreated && !timeline.IsDisposed) timeline.BeginInvoke(new Action(loadVisibleArtwork));
+            };
             Panel timelineArea = new() { Dock = DockStyle.Fill, BackColor = Color.White };
             channelColumn = new scheduleChannelColumn(timeline);
             timelineArea.Controls.Add(timeline);
@@ -160,6 +170,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 if (timelineView == null || timelineView.currentTimePosition < 0) return;
                 int target = Math.Max(0, timelineView.currentTimePosition - timeline.ClientSize.Width / 2);
                 timeline.AutoScrollPosition = new Point(target, -timeline.AutoScrollPosition.Y);
+                loadVisibleArtwork();
                 channelColumn.Invalidate();
             };
             footer.Controls.Add(legend, 0, 0);
@@ -207,18 +218,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
             Label heading = Ui.Label("Broadcast details", 11, true);
             addDetailRow(content, heading, 10);
-            art.Height = 90;
+            art.Height = 146;
             art.Dock = DockStyle.Top;
-            art.BackColor = Ui.PaleBlue;
-            Ui.RoundCorners(art, 8);
-            PictureBox artworkIcon = new PictureBox
+            art.SizeChanged += delegate
             {
-                Size = new Size(36, 36), Image = Ui.SmallIcon("clapperboard", "blue", 36),
-                SizeMode = PictureBoxSizeMode.CenterImage, TabStop = false,
-                AccessibleName = "Programme artwork placeholder"
+                int height = Math.Clamp(art.Width * 9 / 16, 90, 200);
+                if (art.Height != height) art.Height = height;
             };
-            art.Controls.Add(artworkIcon);
-            Ui.centreChild(art, artworkIcon);
             addDetailRow(content, art, 12);
             detailTitle.Font = Ui.DisplayFont(16);
             addDetailRow(content, detailTitle, 4);
@@ -408,7 +414,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 int previousSelection = selectedEntry?.ScheduleId ?? 0;
                 Point previousScroll = timeline.AutoScrollPosition;
                 bool keepScroll = timelineView != null && timelineView.displayedDay == day;
-                scheduleTimeline canvas = new scheduleTimeline(day, firstHour, lastHour, channels, entries, ShowDetails);
+                scheduleTimeline canvas = new scheduleTimeline(day, firstHour, lastHour, channels, entries, ShowDetails, imageService);
                 canvas.liveTimeChanged += delegate
                 {
                     updateDetailStatus();
@@ -441,6 +447,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
                 else timeline.AutoScrollPosition = Point.Empty;
                 channelColumn.Invalidate();
+                loadVisibleArtwork();
 
                 Schedule? first = entries.FirstOrDefault(item => item.ScheduleId == previousSelection);
                 if (first == null) first = entries.FirstOrDefault();
@@ -466,9 +473,17 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        private void loadVisibleArtwork()
+        {
+            if (IsDisposed || Disposing || timeline.IsDisposed || timelineView == null || timelineView.IsDisposed || !timelineView.IsHandleCreated) return;
+            Rectangle visible = timelineView.RectangleToClient(timeline.RectangleToScreen(timeline.ClientRectangle));
+            timelineView.loadVisibleArtwork(visible);
+        }
+
         private void ShowDetails(Schedule entry, Programme programme, Channel channel)
         {
             selectedEntry = entry;
+            art.setProgramme(programme);
             timelineView?.selectEntry(entry.ScheduleId);
             updateDetailStatus();
             changeTimes.Visible = canManage;
@@ -505,6 +520,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private void ShowEmptyDetails()
         {
             selectedEntry = null;
+            art.setProgramme(null);
             timelineView?.selectEntry(0);
             updateDetailStatus();
             detailDuration.Text = "";

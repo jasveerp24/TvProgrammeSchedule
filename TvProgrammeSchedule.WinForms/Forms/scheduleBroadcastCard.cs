@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using TvProgrammeSchedule.WinForms.Artwork;
 using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
@@ -14,10 +15,12 @@ internal sealed class scheduleBroadcastCard : Button
     private bool hovered;
     private bool pressed;
     private int marker = -1;
+    private readonly broadcastArtwork artwork;
 
-    public scheduleBroadcastCard(Schedule entry, int rowIndex)
+    public scheduleBroadcastCard(Schedule entry, int rowIndex, artworkImageService imageService)
     {
         this.entry = entry;
+        artwork = new broadcastArtwork(this, imageService);
         this.rowIndex = rowIndex;
         Text = entry.Programme!.Title;
         AccessibleName = preferencesService.formatTime(entry.StartsAt) + " " + Text;
@@ -31,6 +34,16 @@ internal sealed class scheduleBroadcastCard : Button
         ResizeRedraw = true;
         fill = targetColour();
         motion = new uiMotion(this);
+    }
+
+    internal void loadArtwork()
+    {
+        if (Width >= 160 && Height >= 42) artwork.load(entry.Programme, new Size(56, Height - 10));
+    }
+
+    internal void releaseArtwork()
+    {
+        artwork.clear();
     }
 
     internal void setLive(bool value)
@@ -167,12 +180,17 @@ internal sealed class scheduleBroadcastCard : Button
             graphics.DrawPath(outline, path);
         }
         TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+        int textLeft = 7;
+        if (Width >= 160 && Height >= 42 && artwork.draw(graphics, new Rectangle(5, 5, 56, Height - 10), 5, fill))
+        {
+            textLeft = 68;
+        }
         if (Width > 30)
         {
             TextRenderer.DrawText(graphics, preferencesService.formatTime(entry.StartsAt), Ui.SharedFont("Segoe UI", 8),
-                new Rectangle(7, 5, Width - 14, 15), timeInk, flags);
+                new Rectangle(textLeft, 5, Width - textLeft - 7, 15), timeInk, flags);
             TextRenderer.DrawText(graphics, Text, Ui.SharedFont("Segoe UI", 9, FontStyle.Bold),
-                new Rectangle(7, 22, Width - 14, 18), ink, flags);
+                new Rectangle(textLeft, 22, Width - textLeft - 7, 18), ink, flags);
         }
         if (marker >= 0)
         {
