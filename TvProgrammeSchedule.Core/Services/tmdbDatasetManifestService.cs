@@ -196,7 +196,8 @@ public class tmdbDatasetManifestService
             {
                 season = await apiClient.getSeasonDetailsAsync(
                     selectedSeries.seriesId, manifestEpisode.seasonNumber, cancellationToken);
-                seasonsByNumber.Add(manifestEpisode.seasonNumber, season);
+               seasonsByNumber.Add(manifestEpisode.seasonNumber, season);
+await apiClient.getSeasonDetailsAsync(selectedSeries.seriesId, manifestEpisode.seasonNumber, cancellationToken);
             }
 
             tmdbEpisode? episode = null;
