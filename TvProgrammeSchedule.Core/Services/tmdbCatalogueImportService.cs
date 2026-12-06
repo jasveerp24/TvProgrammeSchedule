@@ -201,11 +201,7 @@ public class tmdbCatalogueImportService
             }
 
             // Do not create a parent series or a genre when there are no new episodes.
-            if (newEpisodes.Count == 0)
-            {
-                result.skippedSeries++;
-                continue;
-            }
+            
 
             Genre? genre = findOrAddGenre(database, genresByName, seriesDetails.genres, result);
             if (genre == null)
