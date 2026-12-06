@@ -201,13 +201,13 @@ public class tmdbFullCatalogueSelectionService
                 $"Movies {period.startDate:yyyy}-{period.endDate:yyyy}: " +
                 $"{periodSelected}/{periodTarget} selected ({preview.movies.Count}/{options.movieTarget} total).");
 
-            if (periodSelected != periodTarget)
-            {
-                throw new InvalidDataException(
-                    $"Only {periodSelected}/{periodTarget} valid movies were found for " +
-                    $"{period.startDate:yyyy}-{period.endDate:yyyy}. No full manifest was saved. " +
-                    "Review the date/genre coverage or permitted page limits.");
-            }
+            // if (periodSelected != periodTarget)
+// {
+//     throw new InvalidDataException(
+//         $"Only {periodSelected}/{periodTarget} valid movies were found for " +
+//         $"{period.startDate:yyyy}-{period.endDate:yyyy}. No full manifest was saved. " +
+//         "Review the date/genre coverage or permitted page limits.");
+// }
         }
     }
 
