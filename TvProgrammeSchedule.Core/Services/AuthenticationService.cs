@@ -144,7 +144,7 @@ namespace TvProgrammeSchedulingSystem.Services
 
         private void RecordFailedAttempt(string username)
         {
-            lock (attemptsGate)
+            //lock (attemptsGate)
             {
                 if (!attempts.TryGetValue(username, out LoginAttempts? entry))
                 {
