@@ -1,0 +1,128 @@
+﻿<html xmlns:tp="http://schemas.datacontract.org/2004/07/Microsoft.VisualStudio.TestPlatform.Extensions.HtmlLogger.ObjectModel" xmlns:a="http://schemas.microsoft.com/2003/10/Serialization/Arrays" xmlns:msxsl="urn:schemas-microsoft-com:xslt">
+  <body>
+    <h1>Test run details</h1>
+    <div class="summary">
+      <div class="block"><span>Total tests</span><div class="total-tests">1</div><br></div>
+      <div class="block"><span>Passed  : </span><span class="passedTests">0</span><br><span>Failed  : </span><span class="failedTests">1</span><br><span>Skipped : </span><span class="skippedTests">0</span><br></div>
+      <div class="block"><span>Pass percentage</span><div class="pass-percentage">0 %</div><br></div>
+      <div class="block"><span>Run duration</span><div class="test-run-time">1s 600ms</div><br></div><br></div>
+    <h2>Failed Results</h2><details open=""><summary>C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\bin\Debug\net10.0\TvProgrammeSchedule.Tests.dll</summary><div class="inner-row" Id="-804674132-failedResult">
+        <div class="leaf-division">
+          <div><span class="fail">✘</span><span> emptyPasswordsAreSkipped​</span><div class="duration"><span>732ms</span><br></div>
+          </div>
+          <div class="error-info">
+    Error: <span class="error-message"><pre>Test method TvProgrammeSchedule.Tests.passwordUpgradeEdgeTests.emptyPasswordsAreSkipped threw exception:
+System.AggregateException: One or more errors occurred. (Password cannot be empty. (Parameter 'password')) (Password cannot be empty. (Parameter 'password')) ---&gt; System.ArgumentException: Password cannot be empty. (Parameter 'password')</pre></span><br>
+    Stack trace: <span class="error-stack-trace"><pre>   at TvProgrammeSchedulingSystem.Security.PasswordHasher.HashPassword(String password) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Security\PasswordHasher.cs:line 22
+   at TvProgrammeSchedulingSystem.Services.UserService.&lt;&gt;c__DisplayClass11_1.&lt;UpgradeLegacyPasswordsAsync&gt;b__1(Int32 i) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 312
+   at System.Threading.Tasks.Parallel.&lt;&gt;c__DisplayClass19_0`2.&lt;ForWorker&gt;b__1(RangeWorker&amp; currentWorker, Int64 timeout, Boolean&amp; replicationDelegateYieldedBeforeCompletion)
+--- End of stack trace from previous location ---
+   at System.Threading.Tasks.Parallel.&lt;&gt;c__DisplayClass19_0`2.&lt;ForWorker&gt;b__1(RangeWorker&amp; currentWorker, Int64 timeout, Boolean&amp; replicationDelegateYieldedBeforeCompletion)
+   at System.Threading.Tasks.TaskReplicator.Replica.Execute()
+--- End of inner exception stack trace ---
+   at System.Threading.Tasks.TaskReplicator.Run[TState](ReplicatableUserAction`1 action, ParallelOptions options, Boolean stopOnFirstFailure)
+   at System.Threading.Tasks.Parallel.ForWorker[TLocal,TInt](TInt fromInclusive, TInt toExclusive, ParallelOptions parallelOptions, Action`1 body, Action`2 bodyWithState, Func`4 bodyWithLocal, Func`1 localInit, Action`1 localFinally)
+--- End of stack trace from previous location ---
+   at System.Threading.Tasks.Parallel.ForWorker[TLocal,TInt](TInt fromInclusive, TInt toExclusive, ParallelOptions parallelOptions, Action`1 body, Action`2 bodyWithState, Func`4 bodyWithLocal, Func`1 localInit, Action`1 localFinally)
+   at System.Threading.Tasks.Parallel.For(Int32 fromInclusive, Int32 toExclusive, ParallelOptions parallelOptions, Action`1 body)
+   at TvProgrammeSchedulingSystem.Services.UserService.&lt;&gt;c__DisplayClass11_0.&lt;UpgradeLegacyPasswordsAsync&gt;b__0() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 305
+   at System.Threading.Tasks.Task`1.InnerInvoke()
+   at System.Threading.ExecutionContext.RunFromThreadPoolDispatchLoop(Thread threadPoolThread, ExecutionContext executionContext, ContextCallback callback, Object state)
+--- End of stack trace from previous location ---
+   at System.Threading.ExecutionContext.RunFromThreadPoolDispatchLoop(Thread threadPoolThread, ExecutionContext executionContext, ContextCallback callback, Object state)
+   at System.Threading.Tasks.Task.ExecuteWithThreadLocal(Task&amp; currentTaskSlot, Thread threadPoolThread)
+--- End of stack trace from previous location ---
+   at TvProgrammeSchedulingSystem.Services.UserService.UpgradeLegacyPasswordsAsync() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 293
+   at TvProgrammeSchedulingSystem.Services.UserService.UpgradeLegacyPasswordsAsync() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 319
+   at TvProgrammeSchedule.Tests.passwordUpgradeEdgeTests.emptyPasswordsAreSkipped() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\PasswordUpgradeEdgeTests.cs:line 134
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource, TestInvocationState invocationState)
+</pre></span><br></div>
+        </div>
+      </div></details><h2>All Results</h2><details><summary>C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\bin\Debug\net10.0\TvProgrammeSchedule.Tests.dll</summary><div class="inner-row" Id="-804674132">
+        <div class="leaf-division">
+          <div><span class="fail">✘</span><span> emptyPasswordsAreSkipped​</span><div class="duration"><span>732ms</span><br></div>
+          </div>
+          <div class="error-info">
+    Error: <span class="error-message"><pre>Test method TvProgrammeSchedule.Tests.passwordUpgradeEdgeTests.emptyPasswordsAreSkipped threw exception:
+System.AggregateException: One or more errors occurred. (Password cannot be empty. (Parameter 'password')) (Password cannot be empty. (Parameter 'password')) ---&gt; System.ArgumentException: Password cannot be empty. (Parameter 'password')</pre></span><br>
+    Stack trace: <span class="error-stack-trace"><pre>   at TvProgrammeSchedulingSystem.Security.PasswordHasher.HashPassword(String password) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Security\PasswordHasher.cs:line 22
+   at TvProgrammeSchedulingSystem.Services.UserService.&lt;&gt;c__DisplayClass11_1.&lt;UpgradeLegacyPasswordsAsync&gt;b__1(Int32 i) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 312
+   at System.Threading.Tasks.Parallel.&lt;&gt;c__DisplayClass19_0`2.&lt;ForWorker&gt;b__1(RangeWorker&amp; currentWorker, Int64 timeout, Boolean&amp; replicationDelegateYieldedBeforeCompletion)
+--- End of stack trace from previous location ---
+   at System.Threading.Tasks.Parallel.&lt;&gt;c__DisplayClass19_0`2.&lt;ForWorker&gt;b__1(RangeWorker&amp; currentWorker, Int64 timeout, Boolean&amp; replicationDelegateYieldedBeforeCompletion)
+   at System.Threading.Tasks.TaskReplicator.Replica.Execute()
+--- End of inner exception stack trace ---
+   at System.Threading.Tasks.TaskReplicator.Run[TState](ReplicatableUserAction`1 action, ParallelOptions options, Boolean stopOnFirstFailure)
+   at System.Threading.Tasks.Parallel.ForWorker[TLocal,TInt](TInt fromInclusive, TInt toExclusive, ParallelOptions parallelOptions, Action`1 body, Action`2 bodyWithState, Func`4 bodyWithLocal, Func`1 localInit, Action`1 localFinally)
+--- End of stack trace from previous location ---
+   at System.Threading.Tasks.Parallel.ForWorker[TLocal,TInt](TInt fromInclusive, TInt toExclusive, ParallelOptions parallelOptions, Action`1 body, Action`2 bodyWithState, Func`4 bodyWithLocal, Func`1 localInit, Action`1 localFinally)
+   at System.Threading.Tasks.Parallel.For(Int32 fromInclusive, Int32 toExclusive, ParallelOptions parallelOptions, Action`1 body)
+   at TvProgrammeSchedulingSystem.Services.UserService.&lt;&gt;c__DisplayClass11_0.&lt;UpgradeLegacyPasswordsAsync&gt;b__0() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 305
+   at System.Threading.Tasks.Task`1.InnerInvoke()
+   at System.Threading.ExecutionContext.RunFromThreadPoolDispatchLoop(Thread threadPoolThread, ExecutionContext executionContext, ContextCallback callback, Object state)
+--- End of stack trace from previous location ---
+   at System.Threading.ExecutionContext.RunFromThreadPoolDispatchLoop(Thread threadPoolThread, ExecutionContext executionContext, ContextCallback callback, Object state)
+   at System.Threading.Tasks.Task.ExecuteWithThreadLocal(Task&amp; currentTaskSlot, Thread threadPoolThread)
+--- End of stack trace from previous location ---
+   at TvProgrammeSchedulingSystem.Services.UserService.UpgradeLegacyPasswordsAsync() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 293
+   at TvProgrammeSchedulingSystem.Services.UserService.UpgradeLegacyPasswordsAsync() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\userservice.cs:line 319
+   at TvProgrammeSchedule.Tests.passwordUpgradeEdgeTests.emptyPasswordsAreSkipped() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\PasswordUpgradeEdgeTests.cs:line 134
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource, TestInvocationState invocationState)
+</pre></span><br></div>
+        </div>
+      </div></details><div>
+      <h2>Informational messages</h2><span>Test Parallelization enabled for C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\bin\Debug\net10.0\TvProgrammeSchedule.Tests.dll (Workers: 12, Scope: MethodLevel)</span><br></div>
+  </body>
+  <style>
+        body { font-family: Calibri, Verdana, Arial, sans-serif; background-color: White; color: Black; }
+        h2 {
+        margin-top: 15px;
+        margin-bottom:10px;
+        }
+        pre {
+        white-space: pre-wrap;
+        }
+        .summary {font-family:monospace;
+        display: -webkit-flex; /* Safari */
+        -webkit-flex-wrap: wrap; /* Safari 6.1+ */
+        display: flex;
+        flex-wrap: wrap;
+        }
+        .row {
+        border: 2px solid #ffffff;
+        width:100%;
+        cursor:pointer;
+        background-color:#d7e9fa;
+        }
+        .list-row {
+        border: 2px solid #ffffff;
+        width:100%;
+        cursor:pointer;
+        background-color:#ffffff;
+        }
+        .inner-row{
+        border: 2px solid #ffffff;
+        padding-left:1%;
+        margin-left:1%;
+        background-color:#ffffff;
+        }
+        .block{
+        width : 150px;
+        }
+        .leaf-division{
+        border: 2px solid #ffffff;
+        background-color:#e6eff7;
+        }
+        .pass { color: #0c0; }
+        .fail { color: #c00; }
+        .error-message { color : brown; }
+        .error-stack-trace { color: brown; }
+        .duration {float:right;padding-right:1%;}
+        .total-tests { font-size : 30px}
+        .test-run-time { font-size : 30px}
+        .pass-percentage { font-size : 30px}
+        .error-info{
+        margin-left:16px;
+        }
+      </style>
+</html>
