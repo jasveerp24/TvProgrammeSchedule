@@ -276,7 +276,8 @@ public class tmdbDatasetPreviewService
         };
         DateOnly[] ends =
         {
-            new DateOnly(2018, 12, 31), new DateOnly(2022, 12, 31), new DateOnly(2026, 12, 31)
+            // shortcut: the last band grows each year; split it if it gets too wide.
+            new DateOnly(2018, 12, 31), new DateOnly(2022, 12, 31), tmdbDateLimits.lastDate
         };
 
         for (int index = 0; index < starts.Length; index++)
@@ -376,11 +377,12 @@ public class tmdbDatasetPreviewService
             throw new ArgumentNullException(nameof(options));
         }
 
-        if (options.minimumDate < new DateOnly(2015, 1, 1) ||
-            options.maximumDate > new DateOnly(2026, 12, 31) ||
+        if (options.minimumDate < tmdbDateLimits.firstDate ||
+            options.maximumDate > tmdbDateLimits.lastDate ||
             options.minimumDate > options.maximumDate)
         {
-            throw new ArgumentException("The preview date range must be between 2015 and 2026.");
+            throw new ArgumentException(
+                $"The preview date range must be between 2015 and {tmdbDateLimits.lastDate.Year}.");
         }
 
         if (options.maximumMovies < 1 || options.maximumMovies > 200 ||

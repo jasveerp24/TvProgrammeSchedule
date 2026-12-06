@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using TvProgrammeSchedule.WinForms.Forms;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Services;
+using TvProgrammeSchedulingSystem.Security;
 
 namespace TvProgrammeSchedule.WinForms;
 
@@ -11,6 +12,7 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
+        envFile.load(AppContext.BaseDirectory);
         ApplicationConfiguration.Initialize();
 
         IConfigurationRoot configuration = new ConfigurationBuilder()

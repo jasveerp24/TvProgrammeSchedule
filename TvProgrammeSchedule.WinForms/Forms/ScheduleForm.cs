@@ -196,7 +196,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private Panel BuildDetails()
         {
             Panel card = Ui.Card();
-            card.AutoScroll = true;
             card.Padding = new Padding(14);
             TableLayoutPanel content = new TableLayoutPanel
             {
@@ -258,7 +257,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
             card.SizeChanged += delegate { fitLabels(); };
             fitLabels();
-            return card;
+            return Ui.ScrollingCard(card);
         }
 
         private static void addDetailMetric(TableLayoutPanel content, Label label, string iconName, string colour, int bottomMargin)

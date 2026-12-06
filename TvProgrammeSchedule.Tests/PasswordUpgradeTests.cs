@@ -169,6 +169,7 @@ namespace TvProgrammeSchedule.Tests
         }
 
         [TestMethod]
+        [DoNotParallelize] // other tests running at the same time would skew the times
         [Timeout(120000)]
         [Description("32 passwords are hashed at the same time, at least twice as fast on 4 or more cores")]
         public async Task upgradeHashesPasswordsInParallel()
@@ -229,7 +230,7 @@ namespace TvProgrammeSchedule.Tests
         public async Task passwordChangedDuringUpgradeIsNotOverwritten()
         {
             DbContextOptions<TvScheduleContext> options = makeTestDatabase();
-            await addPlainTextUsers(options, 8);
+            await addPlainTextUsers(options, 40);
             UserService service = new UserService(options);
 
             string newHash = PasswordHasher.HashPassword("ChangedPass#9");
@@ -237,7 +238,7 @@ namespace TvProgrammeSchedule.Tests
             // start the upgrade but do not wait for it yet
             Task<int> upgrading = service.UpgradeLegacyPasswordsAsync();
 
-            // the users are read straight away, then hashing 8 passwords takes much longer than this
+            
             await Task.Delay(50);
 
             if (upgrading.IsCompleted)
@@ -261,7 +262,7 @@ namespace TvProgrammeSchedule.Tests
 
             // user 1 should keep the new password, the other 7 are upgraded
             Assert.AreEqual(newHash, await getPasswordFromDatabase(options, 1), "the new password was overwritten");
-            Assert.AreEqual(7, upgraded);
+            Assert.AreEqual(39, upgraded);
         }
     }
 }

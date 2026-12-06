@@ -140,6 +140,11 @@ public class ProgrammeService
                     await CheckParentsExistAsync(db, changes);
                     await CheckEpisodeIsFreeAsync(db, changes, id);
 
+                    if (changes.SeriesId != null && changes.SeriesId != programme.SeriesId)
+                    {
+                        await CheckBroadcastsFitSeriesAsync(db, id, changes.SeriesId.Value);
+                    }
+
                     bool durationChanged = programme.DurationMinutes != changes.DurationMinutes;
                     ApplyChanges(programme, changes);
 
@@ -355,6 +360,23 @@ public class ProgrammeService
             {
                 throw new ArgumentException("Series not found.");
             }
+        }
+    }
+
+    // A programme already in the schedule can only join a series whose start/end dates cover its broadcasts
+    private static async Task CheckBroadcastsFitSeriesAsync(TvScheduleContext db, int programmeId, int seriesId)
+    {
+        Series series = await db.SeriesList.AsNoTracking().SingleAsync(s => s.SeriesId == seriesId);
+
+        List<DateTime> broadcastDates = await db.Schedules
+            .Where(s => s.ProgrammeId == programmeId)
+            .Select(s => s.BroadcastDate)
+            .ToListAsync();
+
+        if (broadcastDates.Any(date => !series.CoversDate(date)))
+        {
+            throw new ArgumentException(
+                "This programme is scheduled outside the series' start/end dates. Move or remove those broadcasts first.");
         }
     }
 

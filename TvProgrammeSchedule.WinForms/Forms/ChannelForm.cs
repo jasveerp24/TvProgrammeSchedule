@@ -114,7 +114,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             Panel card = Ui.Card();
             card.Width = 260;
-            card.AutoScroll = true;
             card.Controls.Add(editorTitle);
             editorMotion = Ui.createEditorPanel(card, editorTitle, "radio-tower");
             number.Minimum = 1;
@@ -168,7 +167,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Controls.Add(emptyIcon);
             emptyIcon.BringToFront();
             emptyMessage.BringToFront();
-            return card;
+            return Ui.ScrollingCard(card);
         }
 
         private async Task<bool> LoadChannelsAsync(bool refresh = false)

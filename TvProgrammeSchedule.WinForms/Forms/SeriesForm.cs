@@ -58,8 +58,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Ui.setEmptyText(grid, "No series found.");
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Series", "Shows made up of seasons and episodes",
-                // Series and episodes are read fresh from SQL on every load, so Refresh just reloads
-                BuildFilterBar(), Ui.TwoColumnContent(left, right), "list-video", LoadSeriesAsync));
+                BuildFilterBar(), Ui.TwoColumnContent(left, right), "list-video", () => LoadSeriesAsync(true)));
 
             Ui.AddTextColumn(grid, "Name", "Series", 40);
             Ui.AddTextColumn(grid, "Start", "Start", 19);
@@ -107,7 +106,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             Panel card = Ui.Card();
             card.Width = 260;
-            card.AutoScroll = true;
             card.Controls.Add(editorTitle);
             editorMotion = Ui.createEditorPanel(card, editorTitle, "list-video");
             description.Multiline = true;
@@ -178,14 +176,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
             footer.Location = new Point(14, footerTop);
             footer.MaximumSize = new Size(230, 0);
             card.Controls.Add(footer);
-            return card;
+            return Ui.ScrollingCard(card);
         }
 
-        private async Task LoadSeriesAsync()
+        // refresh = true rebuilds the series and programme hash tables from SQL, picking up changes made elsewhere
+        private async Task LoadSeriesAsync(bool refresh = false)
         {
             using IDisposable loading = Ui.beginGridLoad(grid);
             try
             {
+                if (refresh) await Task.WhenAll(seriesService.RefreshAsync(), programmeService.RefreshAsync());
                 allSeries = await seriesService.GetAllAsync();
                 // Episodes are programmes that belong to a series; films have no series
                 allEpisodes = (await programmeService.GetAllAsync()).Where(p => p.SeriesId != null).ToList();

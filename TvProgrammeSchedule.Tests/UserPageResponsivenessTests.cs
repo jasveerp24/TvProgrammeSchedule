@@ -123,6 +123,7 @@ namespace TvProgrammeSchedule.Tests
         }
 
         [TestMethod]
+        [DoNotParallelize] // other tests running at the same time would skew the times
         [Timeout(30000)]
         [Description("Reading a user and the sign-in lookup do not wait for a save")]
         public async Task otherReadsDoNotWaitDuringUserCreation()
@@ -193,6 +194,7 @@ namespace TvProgrammeSchedule.Tests
         }
 
         [TestMethod]
+        [DoNotParallelize] // other tests running at the same time would skew the times
         [Timeout(30000)]
         [Description("Other changes do not wait while a new password is being hashed")]
         public async Task otherChangesDoNotWaitForPasswordHashing()
@@ -200,9 +202,13 @@ namespace TvProgrammeSchedule.Tests
             pausingSave pause = new pausingSave();
             DbContextOptions<TvScheduleContext> options = makeTestDatabase(pause);
             await addTwoUsers(options);
-            UserService service = new UserService(options);
+                        UserService service = new UserService(options);
             await service.GetAllAsync();
 
+            // practice run, so the timed changes below are not slowed down by the first-time warm up
+            await service.UpdateAsync(1, 2, "viewer", UserRole.Viewer);
+            await service.SetActiveAsync(1, 2, true);
+            
             // how long one password takes to hash on this computer
             Stopwatch hashTimer = Stopwatch.StartNew();
             PasswordHasher.HashPassword(testPassword);

@@ -73,6 +73,7 @@ namespace TvProgrammeSchedule.Tests
         }
 
         [TestMethod]
+        [DoNotParallelize] // other tests running at the same time would skew the times
         [Timeout(60000)]
         [Description("Other user changes do not wait while a password change is being hashed")]
         public async Task otherChangesDoNotWaitForPasswordChange()

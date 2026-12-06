@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedule.Core.Api;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
@@ -44,6 +44,22 @@ public sealed class tmdbAdminCatalogueService
         cancellationToken.ThrowIfCancellationRequested();
         await verifySchemaAsync(cancellationToken);
         tmdbSeedPlan plan = await setupService.getPlanAsync(manifest, cancellationToken);
+        tmdbCatalogueStatus history = await getHistoryAsync(cancellationToken);
+        return new tmdbCatalogueStatus
+        {
+            plan = plan,
+            installedVersions = history.installedVersions,
+            databaseName = history.databaseName,
+            serverName = history.serverName
+        };
+    }
+
+    // Step 14: past imports and the database name, without needing a manifest.
+    public async Task<tmdbCatalogueStatus> getHistoryAsync(CancellationToken cancellationToken = default)
+    {
+        requireAdmin();
+        cancellationToken.ThrowIfCancellationRequested();
+        await verifySchemaAsync(cancellationToken);
         await using TvScheduleContext database = new TvScheduleContext(options);
         List<seedHistory> installed = await database.seedHistoryRecords.AsNoTracking()
             .OrderByDescending(record => record.completedAtUtc).ToListAsync(cancellationToken);
@@ -57,7 +73,6 @@ public sealed class tmdbAdminCatalogueService
         }
         return new tmdbCatalogueStatus
         {
-            plan = plan,
             installedVersions = installed,
             databaseName = name,
             serverName = server
@@ -85,6 +100,47 @@ public sealed class tmdbAdminCatalogueService
             requireAdmin();
             return preview;
         }, progress, cancellationToken);
+    }
+
+    // Step 13 (fix A4): installs titles the selection already downloaded, so nothing
+    // is fetched from TMDB again. Same checks and transaction as installAsync.
+    public async Task<tmdbSeedResult> installPreviewAsync(tmdbDatasetManifest manifest,
+        tmdbDatasetPreview preview, IProgress<string>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(preview);
+        requireAdmin();
+        cancellationToken.ThrowIfCancellationRequested();
+        await verifySchemaAsync(cancellationToken);
+        requireAdmin();
+        return await setupService.installAsync(manifest, (missing, token) =>
+        {
+            requireAdmin();
+            return Task.FromResult(keepMissing(preview, missing));
+        }, progress, cancellationToken);
+    }
+
+    // Leaves out titles that reached the database after the preview was made.
+    private static tmdbDatasetPreview keepMissing(tmdbDatasetPreview preview, tmdbDatasetManifest missing)
+    {
+        HashSet<int> movieIds = missing.movieIds.ToHashSet();
+        tmdbDatasetPreview kept = new tmdbDatasetPreview();
+        kept.movies = preview.movies.Where(movie => movieIds.Contains(movie.id)).ToList();
+        foreach (tmdbManifestSeries wanted in missing.series)
+        {
+            tmdbSeriesPreview? source = preview.series.Find(item => item.series.id == wanted.seriesId);
+            if (source == null)
+            {
+                continue;   // the identity check in installAsync then rejects the preview
+            }
+            HashSet<int> episodeIds = wanted.episodes.Select(episode => episode.episodeId).ToHashSet();
+            kept.series.Add(new tmdbSeriesPreview
+            {
+                series = source.series,
+                episodes = source.episodes.Where(episode => episodeIds.Contains(episode.id)).ToList()
+            });
+        }
+        return kept;
     }
 
     public async Task<tmdbRatingRefreshResult> refreshRatingsAsync(IProgress<string>? progress = null,

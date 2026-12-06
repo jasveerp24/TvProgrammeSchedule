@@ -1,15 +1,15 @@
-using System.Globalization;
-using System.IO;
+﻿using System.IO;
 using System.Net.Http;
 using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedule.Core.Api;
 using TvProgrammeSchedule.Core.Services;
 using TvProgrammeSchedulingSystem.Data;
+using TvProgrammeSchedulingSystem.Models;
 using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
-public sealed class catalogueManagerForm : Form
+public sealed partial class catalogueManagerForm : Form
 {
     private const string tokenVariable = "TMDB_READ_ACCESS_TOKEN";
     private readonly AuthenticationService session;
@@ -18,25 +18,21 @@ public sealed class catalogueManagerForm : Form
     private tmdbAdminCatalogueService service;
     private bool tokenConfigured;
     private bool tokenRejected;
-    private readonly ComboBox versionList = Ui.Combo();
     private readonly Label databaseLabel = Ui.Label("Database: checking...", 9, false);
-    private readonly Label installedLabel = Ui.Label("Installed versions: checking...", 9, false);
+    private readonly Label installedLabel = Ui.Label("Imports so far: checking...", 9, false);
     private readonly Label tokenLabel = Ui.Label("TMDB token: not checked", 9, false);
-    private readonly Label manifestLabel = Ui.Label("Select an approved dataset.", 10, true);
-    private readonly Label missingLabel = Ui.Label("", 10, false);
+    // Step 14: two tabs. Step 15 fills AI Agent; step 16 fills Import History.
+    private readonly TabControl tabs = new TabControl { Dock = DockStyle.Fill, SizeMode = TabSizeMode.Fixed, ItemSize = new Size(150, 34) };
+    private readonly TabPage agentTab = new TabPage("AI Agent") { BackColor = Color.White, Padding = new Padding(12) };
+    private readonly TabPage historyTab = new TabPage("Import History") { BackColor = Color.White, Padding = new Padding(12) };
     private readonly Label progressLabel = Ui.Label("Ready", 10, true);
     private readonly TextBox resultBox = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, BackColor = Color.White };
     private readonly ProgressBar progressBar = new ProgressBar { Dock = DockStyle.Fill, Style = ProgressBarStyle.Blocks, MarqueeAnimationSpeed = 25 };
     private readonly Button checkButton = Ui.Button("Validate token", false);
-    private readonly Button statusButton = Ui.Button("Check status", false);
-    private readonly Button importButton = Ui.Button("Import dataset", true);
     private readonly Button changeTokenButton = Ui.Button("Change token", false);
     private readonly Button cancelButton = Ui.Button("Cancel operation", false);
     private readonly Button closeButton = Ui.Button("Close", false);
     private CancellationTokenSource? operationCancellation;
-    private tmdbDatasetManifest? selectedManifest;
-    private tmdbCatalogueStatus? selectedStatus;
-    private bool loadingVersions;
 
     public bool catalogueChanged { get; private set; }
 
@@ -58,9 +54,8 @@ public sealed class catalogueManagerForm : Form
             tokenLabel.Text = "TMDB token: configured, not checked";
         }
         Text = "ChannelGuru - Catalogue Manager";
-        StartPosition = FormStartPosition.CenterParent;
-        Size = new Size(840, 650);
-        MinimumSize = new Size(730, 560);
+        // Step 15: centred on the screen, large, with space on every side.
+        StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
         MinimizeBox = false;
         MaximizeBox = false;
@@ -68,17 +63,13 @@ public sealed class catalogueManagerForm : Form
         Font = Ui.SharedFont("Segoe UI", 10);
         DoubleBuffered = true;
         buildLayout();
-        Shown += async delegate { await loadVersionsAsync(); };
-        versionList.SelectedIndexChanged += async delegate
+        Load += delegate { fitToScreen(); };
+        Shown += async delegate
         {
-            if (!loadingVersions)
-            {
-                await checkStatusAsync();
-            }
+            await loadHistoryAsync();
+            await loadGenresAsync();
         };
-        statusButton.Click += async delegate { await checkStatusAsync(); };
         checkButton.Click += async delegate { await validateTokenAsync(); };
-        importButton.Click += async delegate { await importAsync(); };
         changeTokenButton.Click += async delegate { await configureTokenAsync(); };
         cancelButton.Click += delegate { requestCancellation(); };
         closeButton.Click += delegate { Close(); };
@@ -88,6 +79,10 @@ public sealed class catalogueManagerForm : Form
             {
                 args.Cancel = true;
                 requestCancellation();
+            }
+            else
+            {
+                closeRun("closed without a decision");
             }
         };
         updateButtons();
@@ -99,18 +94,17 @@ public sealed class catalogueManagerForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 8,
+            RowCount = 7,
             Padding = new Padding(18, 12, 18, 12),
             Margin = Padding.Empty
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 96));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
 
         Panel headingArea = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
@@ -119,25 +113,33 @@ public sealed class catalogueManagerForm : Form
         Label heading = Ui.Label("Catalogue Manager", 18, true);
         heading.Font = Ui.DisplayFont(18);
         heading.Location = new Point(60, 1);
-        Label subtitle = Ui.Label("Manage approved datasets and import programme metadata.", 10, false);
+        Label subtitle = Ui.Label("Import programmes from TMDB with the AI agent and review past imports.", 10, false);
         subtitle.ForeColor = Ui.Muted;
         subtitle.Location = new Point(62, 33);
         headingArea.Controls.AddRange(new Control[] { headingIcon, heading, subtitle });
+        // Keep the subtitle below the heading at any display scaling.
+        headingArea.Layout += delegate { subtitle.Top = heading.Bottom - 2; };
         layout.Controls.Add(headingArea, 0, 0);
 
-        TableLayoutPanel databaseRows = createSection(2);
-        databaseRows.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        databaseRows.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        // Step 15: database and import count share one line to leave room for the tabs.
+        TableLayoutPanel databaseRows = createSection(1);
+        databaseRows.ColumnCount = 2;
+        databaseRows.ColumnStyles.Clear();
+        databaseRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
+        databaseRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
+        databaseRows.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         databaseRows.Controls.Add(formatStatusLabel(databaseLabel), 0, 0);
-        databaseRows.Controls.Add(formatStatusLabel(installedLabel), 0, 1);
+        databaseRows.Controls.Add(formatStatusLabel(installedLabel), 1, 0);
         layout.Controls.Add(createSectionCard(databaseRows), 0, 1);
 
         TableLayoutPanel tokenRow = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 2, RowCount = 1
+            Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 4, RowCount = 1
         };
         tokenRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 32));
         tokenRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        tokenRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
+        tokenRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
         tokenRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         PictureBox tokenIcon = new PictureBox
         {
@@ -146,46 +148,31 @@ public sealed class catalogueManagerForm : Form
         };
         tokenRow.Controls.Add(tokenIcon, 0, 0);
         tokenRow.Controls.Add(formatStatusLabel(tokenLabel), 1, 0);
-        layout.Controls.Add(createSectionCard(tokenRow), 0, 2);
-
-        TableLayoutPanel datasetRows = createSection(3);
-        datasetRows.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-        datasetRows.RowStyles.Add(new RowStyle(SizeType.Absolute, 23));
-        datasetRows.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        FlowLayoutPanel versions = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty
-        };
-        Label datasetTitle = Ui.Label("Available dataset", 10, true);
-        datasetTitle.Margin = new Padding(0, 4, 12, 0);
-        versionList.Width = 225;
-        versionList.Margin = new Padding(0, 0, 0, 0);
-        versions.Controls.Add(datasetTitle);
-        versions.Controls.Add(versionList);
-        datasetRows.Controls.Add(versions, 0, 0);
-        datasetRows.Controls.Add(formatStatusLabel(manifestLabel), 0, 1);
-        datasetRows.Controls.Add(formatStatusLabel(missingLabel), 0, 2);
-        layout.Controls.Add(createSectionCard(datasetRows), 0, 3);
-
-        applyButtonIcon(statusButton, "database", "blue");
+        // Step 15: the token buttons sit inside the token card, freeing room for the tabs.
         applyButtonIcon(checkButton, "shield-check", "blue");
         applyButtonIcon(changeTokenButton, "key-round", "muted");
-        applyButtonIcon(importButton, "download", "white");
-        TableLayoutPanel actions = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Margin = Padding.Empty
-        };
-        actions.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        Button[] buttons = { statusButton, checkButton, changeTokenButton, importButton };
-        for (int index = 0; index < buttons.Length; index++)
-        {
-            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
-            buttons[index].Dock = DockStyle.Fill;
-            buttons[index].Margin = new Padding(3, 3, 3, 5);
-            actions.Controls.Add(buttons[index], index, 0);
-        }
-        layout.Controls.Add(actions, 0, 4);
-        layout.Controls.Add(formatStatusLabel(progressLabel), 0, 5);
+        checkButton.Dock = DockStyle.Fill;
+        changeTokenButton.Dock = DockStyle.Fill;
+        checkButton.Margin = new Padding(3, 1, 3, 1);
+        changeTokenButton.Margin = new Padding(3, 1, 0, 1);
+        tokenRow.Controls.Add(checkButton, 2, 0);
+        tokenRow.Controls.Add(changeTokenButton, 3, 0);
+        layout.Controls.Add(createSectionCard(tokenRow), 0, 2);
+
+        tabs.Font = Ui.SharedFont("Segoe UI", 10, FontStyle.Bold);
+        agentTab.Padding = new Padding(10);
+        historyTab.Padding = new Padding(10);
+        agentTab.BackColor = Ui.Background;
+        historyTab.BackColor = Ui.Background;
+        Control agentContent = buildAgentTab();
+        agentContent.Font = Ui.SharedFont("Segoe UI", 10);
+        agentTab.Controls.Add(agentContent);
+        historyTab.Controls.Add(buildHistoryTab());
+        tabs.TabPages.Add(agentTab);
+        tabs.TabPages.Add(historyTab);
+        tabs.Margin = new Padding(0, 0, 0, 6);
+        layout.Controls.Add(tabs, 0, 3);
+        layout.Controls.Add(formatStatusLabel(progressLabel), 0, 4);
 
         TableLayoutPanel operationRows = createSection(2);
         operationRows.RowStyles.Add(new RowStyle(SizeType.Absolute, 16));
@@ -197,7 +184,7 @@ public sealed class catalogueManagerForm : Form
         resultBox.Margin = new Padding(0, 8, 0, 0);
         operationRows.Controls.Add(progressBar, 0, 0);
         operationRows.Controls.Add(resultBox, 0, 1);
-        layout.Controls.Add(createSectionCard(operationRows), 0, 6);
+        layout.Controls.Add(createSectionCard(operationRows), 0, 5);
 
         FlowLayoutPanel footer = new FlowLayoutPanel
         {
@@ -210,9 +197,9 @@ public sealed class catalogueManagerForm : Form
         cancelButton.Margin = new Padding(6, 0, 0, 0);
         footer.Controls.Add(closeButton);
         footer.Controls.Add(cancelButton);
-        layout.Controls.Add(footer, 0, 7);
+        layout.Controls.Add(footer, 0, 6);
         Controls.Add(layout);
-        resultBox.Text = "Approved manifests are packaged with the application. No API requests are made until you validate a token or import missing records. Token entry is session-only.";
+        resultBox.Text = "TMDB is contacted only to load genres, validate the token or run an import. Token entry is session-only.";
     }
 
     private static TableLayoutPanel createSection(int rowCount)
@@ -252,101 +239,38 @@ public sealed class catalogueManagerForm : Form
         button.ImageAlign = ContentAlignment.MiddleLeft;
     }
 
-    private async Task loadVersionsAsync()
+    // Step 15: as large as the screen allows, with a margin on every side, centred.
+    private void fitToScreen()
     {
-        loadingVersions = true;
-        try
-        {
-            string directory = Path.Combine(AppContext.BaseDirectory, "catalogueManifests");
-            List<(int number, string name)> versions = new();
-            if (Directory.Exists(directory))
-            {
-                foreach (string file in Directory.EnumerateFiles(directory, "channelguru-v*.json"))
-                {
-                    string name = Path.GetFileNameWithoutExtension(file);
-                    if (int.TryParse(name.AsSpan("channelguru-v".Length), NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number > 0)
-                    {
-                        versions.Add((number, name));
-                    }
-                }
-            }
-            foreach (var version in versions.OrderByDescending(item => item.number))
-            {
-                versionList.Items.Add(version.name);
-            }
-            if (versionList.Items.Count > 0)
-            {
-                versionList.SelectedIndex = 0;
-            }
-            else
-            {
-                resultBox.Text = "No approved channelguru-vN.json manifests were found. Check the catalogueManifests folder and rebuild WinForms.";
-            }
-        }
-        catch (IOException)
-        {
-            resultBox.Text = "The packaged catalogue manifests could not be read.";
-        }
-        catch (UnauthorizedAccessException)
-        {
-            resultBox.Text = "The packaged catalogue manifests could not be read.";
-        }
-        finally
-        {
-            loadingVersions = false;
-        }
-        if (versionList.SelectedItem != null)
-        {
-            await checkStatusAsync();
-        }
-        else
-        {
-            updateButtons();
-        }
+        Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
+        float scale = DeviceDpi / 96f;   // sizes below are at 100% display scaling
+        int width = Math.Min((int)(1320 * scale), area.Width - (int)(120 * scale));
+        int height = Math.Min((int)(940 * scale), area.Height - (int)(80 * scale));
+        Size = new Size(width, height);
+        Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
     }
 
-    private async Task checkStatusAsync()
+    private async Task loadHistoryAsync()
     {
-        if (operationCancellation != null || versionList.SelectedItem is not string version)
+        await runOperationAsync("Checking the database...", async (token, progress) =>
         {
-            return;
-        }
-        selectedManifest = null;
-        selectedStatus = null;
-        manifestLabel.Text = version + ": checking...";
-        missingLabel.Text = "";
-        await runOperationAsync("Checking selected dataset and database...", async (token, progress) =>
-        {
-            string path = Path.Combine(AppContext.BaseDirectory, "catalogueManifests", version + ".json");
-            tmdbDatasetManifest manifest = await tmdbDatasetManifestService.loadManifestAsync(path, token);
-            if (!string.Equals(version, manifest.datasetVersion, StringComparison.Ordinal))
-            {
-                throw new InvalidDataException("The manifest filename does not match its dataset version.");
-            }
-            tmdbCatalogueStatus status = await service.getStatusAsync(manifest, token);
-            showStatus(manifest, status);
-            resultBox.Text = "Status checked locally. No TMDB requests or SQL writes were made.";
+            showHistory(await service.getHistoryAsync(token));
         });
     }
 
-    private void showStatus(tmdbDatasetManifest manifest, tmdbCatalogueStatus status)
+    private void showHistory(tmdbCatalogueStatus history)
     {
-        selectedManifest = manifest;
-        selectedStatus = status;
-        databaseLabel.Text = $"Database: {status.databaseName}  |  Server: {status.serverName}";
-        installedLabel.Text = "Installed versions: " + string.Join(", ", status.installedVersions.Select(item => item.datasetVersion));
-        if (status.installedVersions.Count == 0)
+        databaseLabel.Text = $"Database: {history.databaseName}  |  Server: {history.serverName}";
+        fillHistoryGrid(history);
+        if (history.installedVersions.Count == 0)
         {
-            installedLabel.Text = "Installed versions: none";
-        }
-        manifestLabel.Text = $"{manifest.datasetVersion}: {manifest.movieIds.Count} movies, {manifest.series.Count} series, {manifest.series.Sum(item => item.episodes.Count)} episodes";
-        if (status.plan.alreadyInstalled)
-        {
-            missingLabel.Text = "This version is already installed. No import required.";
+            installedLabel.Text = "Imports so far: none";
         }
         else
         {
-            missingLabel.Text = $"Missing: {status.plan.missingMovies} movies, {status.plan.missingSeries} series, {status.plan.missingEpisodes} episodes";
+            seedHistory latest = history.installedVersions[0];
+            installedLabel.Text = $"Imports so far: {history.installedVersions.Count} " +
+                $"(latest {latest.datasetVersion} on {latest.completedAtUtc.ToLocalTime():d MMM yyyy})";
         }
     }
 
@@ -454,58 +378,6 @@ public sealed class catalogueManagerForm : Form
         }
     }
 
-    private async Task importAsync()
-    {
-        if (selectedManifest == null || selectedStatus == null || selectedStatus.plan.alreadyInstalled)
-        {
-            return;
-        }
-        bool requiresRetrieval = selectedStatus.plan.missingMovies > 0 ||
-            selectedStatus.plan.missingSeries > 0 || selectedStatus.plan.missingEpisodes > 0;
-        if (requiresRetrieval && (!tokenConfigured || tokenRejected))
-        {
-            if (!await configureTokenAsync())
-            {
-                return;
-            }
-        }
-
-        tmdbDatasetManifest manifest = selectedManifest;
-        string confirmation = $"Install {manifest.datasetVersion} into {selectedStatus.databaseName}?\n\n{missingLabel.Text}\n\nExisting programmes and schedules will not be overwritten.";
-        if (!Feedback.Confirm(this, "Confirm import", confirmation, "Import", false))
-        {
-            return;
-        }
-        selectedStatus = null;
-        // Reload on exit even after an interrupted write, because a commit may already have completed.
-        catalogueChanged = true;
-        await runOperationAsync("Preparing catalogue import...", async (token, progress) =>
-        {
-            tmdbSeedResult result = await service.installAsync(manifest, progress, token);
-            if (result.alreadyInstalled)
-            {
-                resultBox.Text = "This version is already installed. No new records were added.";
-            }
-            else
-            {
-                resultBox.Text = $"Import completed.\r\nAdded {result.imported.importedMovies} movies, {result.imported.importedSeries} series, {result.imported.importedEpisodes} episodes and {result.imported.createdGenres} genres.";
-            }
-            await reloadAfterWriteAsync(manifest, token);
-        });
-    }
-
-    private async Task reloadAfterWriteAsync(tmdbDatasetManifest manifest, CancellationToken token)
-    {
-        try
-        {
-            showStatus(manifest, await service.getStatusAsync(manifest, token));
-        }
-        catch (Exception)
-        {
-            resultBox.AppendText("\r\nThe operation completed, but status could not be reloaded. Select Check status to verify the database.");
-        }
-    }
-
     private async Task runOperationAsync(string message, Func<CancellationToken, IProgress<string>, Task> operation)
     {
         if (operationCancellation != null)
@@ -537,12 +409,12 @@ public sealed class catalogueManagerForm : Form
             if (cancellation.IsCancellationRequested)
             {
                 progressLabel.Text = "Operation cancelled";
-                resultBox.Text = "The operation was cancelled. Check status before retrying; a database commit that already completed is not undone.";
+                resultBox.Text = "The operation was cancelled. Check the Import History tab before retrying; a database commit that already completed is not undone.";
             }
             else
             {
                 progressLabel.Text = "Request timed out";
-                resultBox.Text = "The request timed out. Check your internet connection or database and check status before retrying.";
+                resultBox.Text = "The request timed out. Check your internet connection or database, and the Import History tab, before retrying.";
             }
             progressBar.Style = ProgressBarStyle.Blocks;
             progressBar.Value = 0;
@@ -592,11 +464,11 @@ public sealed class catalogueManagerForm : Form
         }
         else if (error is InvalidDataException || error is System.Text.Json.JsonException || error is IOException || error is ArgumentException)
         {
-            return "The approved manifest or provider metadata could not be validated. Check the dataset file and retry.";
+            return "The TMDB data could not be validated. Retry, or check the import criteria.";
         }
         else
         {
-            return "Catalogue operation failed. Check the database, dataset version and existing record identities. Check status before retrying.";
+            return "Catalogue operation failed. Check the database and the Import History tab before retrying.";
         }
     }
 
@@ -613,10 +485,8 @@ public sealed class catalogueManagerForm : Form
     private void updateButtons()
     {
         bool idle = operationCancellation == null;
-        versionList.Enabled = idle;
+        updateAgentButtons();
         checkButton.Enabled = idle;
-        statusButton.Enabled = idle && versionList.SelectedItem != null;
-        importButton.Enabled = idle && selectedStatus != null && !selectedStatus.plan.alreadyInstalled;
         changeTokenButton.Enabled = idle && tokenConfigured;
         closeButton.Enabled = idle;
         cancelButton.Enabled = !idle;

@@ -85,7 +85,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             Panel card = Ui.Card();
             card.Width = 260;
-            card.AutoScroll = true;
             card.Controls.Add(editorTitle);
             editorMotion = Ui.createEditorPanel(card, editorTitle, "tags");
             description.Multiline = true;
@@ -110,7 +109,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             footer.Location = new Point(14, footerTop);
             footer.MaximumSize = new Size(230, 0);
             card.Controls.Add(footer);
-            return card;
+            return Ui.ScrollingCard(card);
         }
 
         // refresh = true rebuilds the genre hash table from SQL, picking up changes made elsewhere

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using TvProgrammeSchedule.Core.Api;
 
@@ -236,10 +236,11 @@ public class tmdbDatasetManifestService
 
         if (!tryParseDate(manifest.minimumDate, out DateOnly minimumDate) ||
             !tryParseDate(manifest.maximumDate, out DateOnly maximumDate) ||
-            minimumDate < new DateOnly(2015, 1, 1) ||
-            maximumDate > new DateOnly(2026, 12, 31) || minimumDate > maximumDate)
+            minimumDate < tmdbDateLimits.firstDate ||
+            maximumDate > tmdbDateLimits.lastDate || minimumDate > maximumDate)
         {
-            throw new InvalidDataException("Dataset dates must be valid, ordered and within 2015-2026.");
+            throw new InvalidDataException(
+                $"Dataset dates must be valid, ordered and within 2015-{tmdbDateLimits.lastDate.Year}.");
         }
 
         if (manifest.movieIds == null || manifest.series == null ||

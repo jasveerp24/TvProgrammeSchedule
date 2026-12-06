@@ -842,6 +842,36 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return panel;
         }
 
+        // The scroll bar sits beside the rounded card, not inside it, so the card's corners and
+        // navy bar stay whole when an editor has to scroll. The card fills the column, or grows to fit.
+        public static Panel ScrollingCard(Panel card)
+        {
+            card.AutoScroll = false;
+            card.Dock = DockStyle.Top;
+            Panel scroller = new Panel { AutoScroll = true, BackColor = Background };
+            scroller.Controls.Add(card);
+            void fit(object? sender, EventArgs args)
+            {
+                int bottom = 0;
+                foreach (Control child in card.Controls)
+                {
+                    if (child.Bottom > bottom)
+                    {
+                        bottom = child.Bottom;
+                    }
+                }
+                card.Height = Math.Max(bottom + card.Padding.Bottom, scroller.ClientSize.Height);
+            }
+            foreach (Control child in card.Controls)
+            {
+                child.SizeChanged += fit;
+                child.LocationChanged += fit;
+            }
+            scroller.Resize += fit;
+            fit(null, EventArgs.Empty);
+            return scroller;
+        }
+
         public static Label FieldLabel(Control parent, string text, int y)
         {
             Label l = Label(text, 9, false);

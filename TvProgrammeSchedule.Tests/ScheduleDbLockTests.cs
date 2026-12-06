@@ -28,10 +28,23 @@ namespace TvProgrammeSchedule.Tests
         private const string BusyMessage =
             "Another user is changing the schedule. Please try again.";
 
-        private static readonly string ConnectionString =
-            "Server=(localdb)\\MSSQLLocalDB;Database=ChannelGuru_ScheduleLockTests_" +
-            Guid.NewGuid().ToString("N") +
-            ";Integrated Security=True;TrustServerCertificate=True;";
+        private static readonly string ConnectionString = TestConnectionString();
+
+        // LocalDB by default; TVSCHEDULE_TEST_SQLSERVER (as in the end-to-end tests) points at another server.
+        // Either way the tests make their own new database there and delete it at the end.
+        private static string TestConnectionString()
+        {
+            string? server = Environment.GetEnvironmentVariable("TVSCHEDULE_TEST_SQLSERVER");
+
+            if (string.IsNullOrWhiteSpace(server))
+            {
+                server = "Server=(localdb)\\MSSQLLocalDB;Integrated Security=True;TrustServerCertificate=True;";
+            }
+
+            SqlConnectionStringBuilder builder = new SqlConnectionStringBuilder(server);
+            builder.InitialCatalog = "ChannelGuru_ScheduleLockTests_" + Guid.NewGuid().ToString("N");
+            return builder.ConnectionString + ";";
+        }
 
         private static readonly DateTime Day = new DateTime(2027, 1, 15);
 
@@ -39,6 +52,8 @@ namespace TvProgrammeSchedule.Tests
         private static int channelId;
         private static int programmeId;
         private static int userId;
+        private static int seriesId;
+        private static int episodeId;
 
         private static DbContextOptions<TvScheduleContext> CreateOptions()
         {
@@ -79,6 +94,16 @@ namespace TvProgrammeSchedule.Tests
                 db.Channels.Add(channel);
                 db.Users.Add(user);
                 await db.SaveChangesAsync();
+
+                // A series with one episode, for the series date tests
+                Series series = new Series { SeriesName = "Lock Test Series", StartDate = Day, EndDate = Day.AddDays(30) };
+                db.SeriesList.Add(series);
+                await db.SaveChangesAsync();
+                Programme episode = new Programme { Title = "Lock Test Episode", GenreId = genre.GenreId, SeriesId = series.SeriesId, DurationMinutes = 60 };
+                db.Programmes.Add(episode);
+                await db.SaveChangesAsync();
+                seriesId = series.SeriesId;
+                episodeId = episode.ProgrammeId;
 
                 channelId = channel.ChannelId;
                 programmeId = programme.ProgrammeId;
@@ -302,6 +327,81 @@ namespace TvProgrammeSchedule.Tests
             Assert.IsFalse(await service.UpdateTimesAsync(999999, new TimeSpan(10, 0, 0)));
             Assert.IsTrue(await service.DeleteAsync(saved.ScheduleId));
             Assert.IsFalse(await service.DeleteAsync(saved.ScheduleId));
+        }
+
+        // Puts the series back to Day .. Day + 30 before a series test
+        private static async Task ResetSeriesDatesAsync()
+        {
+            await using TvScheduleContext db = new TvScheduleContext(CreateOptions());
+            Series series = (await db.SeriesList.FindAsync(seriesId))!;
+            series.StartDate = Day;
+            series.EndDate = Day.AddDays(30);
+            await db.SaveChangesAsync();
+        }
+
+        private static Series SeriesStartingOn(DateTime start)
+        {
+            return new Series { SeriesName = "Lock Test Series", StartDate = start, EndDate = Day.AddDays(30) };
+        }
+
+        // Test 8: One user books an episode on Day while another moves the series start to the next day.
+        // Each is fine alone but not both, so exactly one may be saved, and no broadcast may end up
+        // outside the series dates. Repeated so the two land in both orders.
+        [TestMethod]
+        public async Task SeriesDateChangeAndEpisodeBookingAtTheSameMomentSaveOnlyOne()
+        {
+            for (int round = 0; round < 5; round++)
+            {
+                await EmptyTheSchedule();
+                await ResetSeriesDatesAsync();
+
+                ScheduleService booker = new ScheduleService(CreateOptions());
+                SeriesService editor = new SeriesService(CreateOptions());
+                Schedule booking = NewBroadcast(new TimeSpan(20, 0, 0));
+                booking.ProgrammeId = episodeId;
+
+                string?[] results = await RunTogetherAsync(new List<Func<Task>>
+                {
+                    () => booker.AddAsync(booking),
+                    () => editor.UpdateAsync(seriesId, SeriesStartingOn(Day.AddDays(1)))
+                });
+
+                Assert.AreEqual(1, results.Count(message => message == null), "Round " + round + ": " + string.Join(" | ", results));
+
+                await using TvScheduleContext db = new TvScheduleContext(CreateOptions());
+                Series stored = await db.SeriesList.AsNoTracking().SingleAsync(s => s.SeriesId == seriesId);
+                List<DateTime> booked = await db.Schedules.Where(s => s.ProgrammeId == episodeId).Select(s => s.BroadcastDate).ToListAsync();
+                Assert.IsTrue(booked.All(stored.CoversDate), "A broadcast ended up outside the series dates.");
+
+                // The editor's cache matches SQL whichever one won
+                Assert.AreEqual(stored.StartDate, (await editor.GetByIdAsync(seriesId))!.StartDate);
+            }
+        }
+
+        // Test 9: A series date change waits for the schedule lock, then gives up with a friendly message
+        // and changes nothing in SQL or the cache.
+        [TestMethod]
+        public async Task SeriesDateChangeGivesUpWhenTheLockIsBusy()
+        {
+            await ResetSeriesDatesAsync();
+            SeriesService service = new SeriesService(CreateOptions());
+            Assert.AreEqual(Day, (await service.GetByIdAsync(seriesId))!.StartDate);
+
+            await using (SqlConnection otherUser = await HoldLockAsync())
+            {
+                ArgumentException error = await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => service.UpdateAsync(seriesId, SeriesStartingOn(Day.AddDays(2))));
+                Assert.AreEqual(BusyMessage, error.Message);
+            }
+
+            await using TvScheduleContext db = new TvScheduleContext(CreateOptions());
+            Assert.AreEqual(Day, (await db.SeriesList.AsNoTracking().SingleAsync(s => s.SeriesId == seriesId)).StartDate);
+            Assert.AreEqual(Day, (await service.GetByIdAsync(seriesId))!.StartDate);
+
+            // Once the lock is free the same change works and the cache follows SQL
+            Assert.IsTrue(await service.UpdateAsync(seriesId, SeriesStartingOn(Day.AddDays(2))));
+            Assert.AreEqual(Day.AddDays(2), (await service.GetByIdAsync(seriesId))!.StartDate);
+            await ResetSeriesDatesAsync();
         }
 
         // Acts like another user in the middle of a schedule change: takes the lock and keeps it
