@@ -902,6 +902,33 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return new editorTransition(card, header.bar, title, header.tile);
         }
 
+        internal static editorTransition createPinnedEditorPanel(Panel card, Panel body, Label title, string icon)
+        {
+            card.Padding = Padding.Empty;
+            card.Controls.Add(title);
+            var header = buildEditorPanel(card, title, icon);
+            editorTransition transition = new editorTransition(card, header.bar, title, header.tile);
+
+            Panel bodyScroller = ScrollingCard(body);
+            bodyScroller.BackColor = Surface;
+            card.Controls.Add(bodyScroller);
+            header.bar.BringToFront();
+
+            // Only the fields scroll; keep the header and rounded outer card stationary.
+            void arrangeBody()
+            {
+                int bottomInset = Math.Max(10, (int)Math.Ceiling(10 * card.DeviceDpi / 96f));
+                int top = header.bar.Bottom;
+                bodyScroller.SetBounds(1, top, Math.Max(0, card.ClientSize.Width - 2),
+                    Math.Max(0, card.ClientSize.Height - top - bottomInset));
+            }
+
+            card.Resize += delegate { arrangeBody(); };
+            header.bar.SizeChanged += delegate { arrangeBody(); };
+            arrangeBody();
+            return transition;
+        }
+
         private static (Panel bar, PictureBox tile) buildEditorPanel(Panel card, Label title, string icon)
         {
             const int barHeight = 54;

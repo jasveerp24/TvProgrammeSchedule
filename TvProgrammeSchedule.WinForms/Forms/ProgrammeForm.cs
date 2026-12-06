@@ -23,6 +23,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly SeriesService seriesService;
         private readonly bool canEdit;
         private readonly artworkEditor artwork;
+        private readonly catalogueCardView cardView;
         private bool saving;
         private readonly DataGridView grid = Ui.Grid();
         private readonly TextBox search = Ui.TextBox("Search programmes");
@@ -40,6 +41,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label editorTitle = Ui.Label("Programme details", 11, true);
         private readonly Label footer = Ui.Label("", 8, false);
         private List<Programme> allProgrammes = new List<Programme>();
+        private List<Programme> filteredProgrammes = new List<Programme>();
         private int editingId;
         private editorTransition editorMotion = null!;
         private bool editorInitialized;
@@ -58,14 +60,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             genreService = new GenreService(options);
             seriesService = new SeriesService(options);
             canEdit = Permissions.CanManageProgrammes(session);
-            artwork = new artworkEditor(new artworkImageService(new customArtworkService(options, session)), canEdit);
+            artworkImageService imageService = new artworkImageService(new customArtworkService(options, session));
+            artwork = new artworkEditor(imageService, canEdit);
+            cardView = new catalogueCardView(grid, imageService, canEdit, "programmes", selectCard, deleteCard);
+            cardView.tableShown += restoreTableSelection;
             BackColor = Ui.Background;
             Dock = DockStyle.Fill;
 
             Panel filter = BuildFilterBar();
-            Panel left = Ui.Card();
-            left.Padding = new Padding(5);
-            left.Controls.Add(grid);
+            Panel left = cardView;
             Ui.setEmptyText(grid, "No programmes available for these filters.");
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Programmes", "Browse and manage the programme catalogue",
@@ -82,7 +85,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Ui.AddActionColumn(grid, "Edit", "Edit");
                 Ui.AddActionColumn(grid, "Delete", "Delete");
             }
-            grid.CurrentCellChanged += delegate { if (!refreshing) ShowSelected(); };
+            grid.CurrentCellChanged += delegate
+            {
+                if (!refreshing && cardView.isTableView)
+                {
+                    ShowSelected();
+                }
+            };
             grid.CellContentClick += GridAction;
             search.TextChanged += delegate { RefreshGrid(); };
             genreFilter.SelectedIndexChanged += delegate { RefreshGrid(); };
@@ -120,11 +129,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private Panel BuildEditor()
         {
-            Panel card = Ui.Card();
-            card.Width = 260;
-            card.Controls.Add(editorTitle);
-            editorMotion = Ui.createEditorPanel(card, editorTitle, "clapperboard");
-            // Paired rows keep the whole editor inside a 1280x720 (150%) page area without a scrollbar.
+            Panel body = new Panel
+            {
+                BackColor = Ui.Surface,
+                Padding = new Padding(14),
+                Width = 260
+            };
             description.Multiline = true;
             description.ScrollBars = ScrollBars.Vertical;
             description.Height = 36;
@@ -132,17 +142,17 @@ namespace TvProgrammeSchedule.WinForms.Forms
             season.Maximum = 999;
             episode.Minimum = 0;
             episode.Maximum = 9999;
-            int y = 66;
-            y = Ui.FieldRow(card, y, ("Title", title));
-            y = Ui.FieldRow(card, y, ("Description", description));
-            y = Ui.FieldRow(card, y, ("Genre", genre), ("Series", series));
-            y = Ui.FieldRow(card, y, ("Season (0 = none)", season), ("Episode (0 = none)", episode));
+            int y = 12;
+            y = Ui.FieldRow(body, y, ("Title", title));
+            y = Ui.FieldRow(body, y, ("Description", description));
+            y = Ui.FieldRow(body, y, ("Genre", genre), ("Series", series));
+            y = Ui.FieldRow(body, y, ("Season (0 = none)", season), ("Episode (0 = none)", episode));
             // Broadcast dates are set on the Schedule screen, not on the programme
-            y = Ui.FieldRow(card, y, ("TMDB audience rating", rating));
+            y = Ui.FieldRow(body, y, ("TMDB audience rating", rating));
             // A broadcast ends this long after its start time
             durationHours.Maximum = 23;
             durationMinutes.Maximum = 59;
-            y = Ui.FieldRow(card, y, ("Duration (hours)", durationHours), ("Minutes", durationMinutes));
+            y = Ui.FieldRow(body, y, ("Duration (hours)", durationHours), ("Minutes", durationMinutes));
             durationHours.Enabled = canEdit;
             durationMinutes.Enabled = canEdit;
 
@@ -154,33 +164,43 @@ namespace TvProgrammeSchedule.WinForms.Forms
             episode.Enabled = canEdit;
             rating.ReadOnly = true;
 
-            y = artwork.addTo(card, y);
-            int footerTop = y + 6;
+            artwork.addTo(body, y);
+            Panel lower = artwork.createFooter(body);
+            int footerTop = 0;
             if (canEdit)
             {
                 Button save = Ui.IconButton("Save", "check", true, "white");
                 save.Click += Save;
                 Button clear = Ui.IconButton("Clear", "rotate-ccw", false, "muted");
                 clear.Click += delegate { StartAdding(); };
-                footerTop = Ui.ButtonRow(card, y + 6, save, clear);
+                footerTop = Ui.ButtonRow(lower, 0, save, clear);
             }
             footer.ForeColor = Ui.Muted;
             footer.Location = new Point(14, footerTop);
             footer.MaximumSize = new Size(230, 0);
-            card.Controls.Add(footer);
-            return Ui.ScrollingCard(card);
+            lower.Controls.Add(footer);
+            lower.Height = footerTop + 32;
+            Panel editorCard = Ui.Card();
+            editorCard.Width = 260;
+            editorMotion = Ui.createPinnedEditorPanel(editorCard, body, editorTitle, "clapperboard");
+            return editorCard;
         }
 
         // refresh = true rebuilds the genre, series and programme hash tables from SQL, picking up changes made elsewhere
         private async Task LoadAllAsync(bool refresh = false)
         {
             using IDisposable loading = Ui.beginGridLoad(grid);
+            cardView.setLoading(true);
             try
             {
                 if (refresh) await Task.WhenAll(genreService.RefreshAsync(), seriesService.RefreshAsync(), programmeService.RefreshAsync());
                 List<Genre> genres = await genreService.GetAllAsync();
                 List<Series> seriesList = await seriesService.GetAllAsync();
                 allProgrammes = await programmeService.GetAllAsync();
+                if (IsDisposed)
+                {
+                    return;
+                }
 
                 int? selectedGenreId = (genre.SelectedItem as ListChoice)?.Id;
                 int? selectedSeriesId = (series.SelectedItem as ListChoice)?.Id;
@@ -210,19 +230,26 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
                 if (selectAfterLoad != 0)
                 {
-                    foreach (DataGridViewRow row in grid.Rows)
-                    {
-                        if (row.Tag is Programme p && p.ProgrammeId == selectAfterLoad)
-                        {
-                            grid.CurrentCell = row.Cells[0];
-                            ShowSelected();
-                            break;
-                        }
-                    }
+                    int targetId = selectAfterLoad;
                     selectAfterLoad = 0;
+                    selectCard(targetId);
+                    cardView.setSelected(editingId, true);
                 }
             }
-            catch (Exception error) { Feedback.Error(error); }
+            catch (Exception error)
+            {
+                if (!IsDisposed)
+                {
+                    Feedback.Error(error);
+                }
+            }
+            finally
+            {
+                if (!IsDisposed)
+                {
+                    cardView.setLoading(false);
+                }
+            }
         }
 
         private void RefreshGrid(bool reloadEditor = false)
@@ -245,25 +272,29 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
 
             if (refreshing) return;
-            refreshing = true;
-            try
+            filteredProgrammes = list;
+            if (cardView.isTableView)
             {
-                grid.Rows.Clear();
-                foreach (Programme p in list)
-                {
-                    int row = grid.Rows.Add(p.Title, GenreName(p), p.Series?.SeriesName ?? "",
-                        EpisodeText(p), audienceRatingDisplay.gridValue(p.AudienceRating), Ui.DurationText(p.DurationMinutes));
-                    grid.Rows[row].Tag = p;
-                }
-                editorTransition.restoreSelection<Programme>(grid, editingId, canEdit, record => record.ProgrammeId);
+                restoreTableSelection();
             }
-            finally { refreshing = false; }
+            cardView.setRecords(list.Select(createCardEntry).ToList(), editingId, !reloadEditor);
             if (list.Count == 0) footer.Text = "No programmes available for these filters.";
             else footer.Text = list.Count + " programme(s) displayed";
             if (!canEdit)
             {
-                if (grid.CurrentRow == null) ClearEditor();
-                else ShowSelected();
+                Programme? selectedRecord = list.FirstOrDefault(item => item.ProgrammeId == editingId);
+                if (selectedRecord == null)
+                {
+                    selectedRecord = list.FirstOrDefault();
+                }
+                if (selectedRecord == null)
+                {
+                    ClearEditor();
+                }
+                else
+                {
+                    showRecord(selectedRecord);
+                }
                 return;
             }
             if (editingId != 0)
@@ -277,6 +308,83 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 ClearEditor();
             }
             if (reloadEditor) editorInitialized = true;
+        }
+
+        private static catalogueCardEntry createCardEntry(Programme programme)
+        {
+            string genreName = GenreName(programme);
+            if (string.IsNullOrWhiteSpace(genreName))
+            {
+                genreName = "No genre";
+            }
+            string metadata = genreName;
+            if (programme.Series != null)
+            {
+                metadata += " · " + programme.Series.SeriesName;
+            }
+            string episodeNumber = EpisodeText(programme);
+            string extra = Ui.DurationText(programme.DurationMinutes);
+            if (!string.IsNullOrWhiteSpace(episodeNumber))
+            {
+                extra = episodeNumber + " · " + extra;
+            }
+            string summary = catalogueCardLayout.descriptionText(programme.Description);
+            return new catalogueCardEntry(programme.ProgrammeId, programme.Title, metadata, summary,
+                audienceRatingDisplay.format(programme.AudienceRating), extra,
+                programme.imageSource, programme.imagePath, programme.customImageId, GenreName(programme));
+        }
+
+        private void selectCard(int id)
+        {
+            if (saving || refreshing)
+            {
+                return;
+            }
+            Programme? record = allProgrammes.FirstOrDefault(item => item.ProgrammeId == id);
+            if (record == null)
+            {
+                return;
+            }
+            if (editingId != id)
+            {
+                showRecord(record);
+            }
+            if (cardView.isTableView)
+            {
+                restoreTableSelection();
+            }
+        }
+
+        private void restoreTableSelection()
+        {
+            bool wasRefreshing = refreshing;
+            refreshing = true;
+            grid.SuspendLayout();
+            try
+            {
+                grid.Rows.Clear();
+                foreach (Programme programme in filteredProgrammes)
+                {
+                    int row = grid.Rows.Add(programme.Title, GenreName(programme), programme.Series?.SeriesName ?? "",
+                        EpisodeText(programme), audienceRatingDisplay.gridValue(programme.AudienceRating), Ui.DurationText(programme.DurationMinutes));
+                    grid.Rows[row].Tag = programme;
+                }
+                editorTransition.restoreSelection<Programme>(grid, editingId, canEdit, record => record.ProgrammeId);
+            }
+            finally
+            {
+                grid.ResumeLayout();
+                refreshing = wasRefreshing;
+            }
+        }
+
+        private async void deleteCard(int id)
+        {
+            Programme? record = allProgrammes.FirstOrDefault(item => item.ProgrammeId == id);
+            if (record != null)
+            {
+                await deleteRecordAsync(record);
+            }
         }
 
         private static string GenreName(Programme p)
@@ -308,6 +416,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private void showRecord(Programme p)
         {
             editingId = p.ProgrammeId;
+            cardView.setSelected(editingId);
             if (canEdit) editorMotion.setMode("Edit", "Edit programme");
             else editorMotion.setMode("Details", "Programme details");
             title.Text = p.Title;
@@ -353,6 +462,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
             finally { refreshing = wasRefreshing; }
             editingId = 0;
+            cardView.setSelected(0);
             if (canEdit) editorMotion.setMode("Add", "Add programme");
             else editorMotion.setMode("Details", "Programme details");
             title.Text = "";
@@ -434,28 +544,71 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private async void GridAction(object? sender, DataGridViewCellEventArgs e)
         {
-            if (e.RowIndex < 0 || e.ColumnIndex < 0 || !canEdit) return;
-            if (grid.Rows[e.RowIndex].Tag is not Programme p) return;
-            if (grid.Columns[e.ColumnIndex].Name == "Edit")
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || !canEdit || saving)
+            {
+                return;
+            }
+            if (grid.Rows[e.RowIndex].Tag is not Programme p)
+            {
+                return;
+            }
+            string column = grid.Columns[e.ColumnIndex].Name;
+            if (column == "Edit")
             {
                 grid.CurrentCell = grid.Rows[e.RowIndex].Cells[0];
                 ShowSelected();
             }
-            else if (grid.Columns[e.ColumnIndex].Name == "Delete")
+            else if (column == "Delete")
             {
-                if (!Feedback.Confirm(this, "Delete programme?", "Delete the programme '" + p.Title + "'?",
-                    "Delete", true)) return;
-                try
+                await deleteRecordAsync(p);
+            }
+        }
+
+        private async Task deleteRecordAsync(Programme record)
+        {
+            if (!canEdit || saving)
+            {
+                return;
+            }
+            if (!Feedback.Confirm(this, "Delete programme?", "Delete the programme '" + record.Title + "'?",
+                "Delete", true))
+            {
+                return;
+            }
+            saving = true;
+            Enabled = false;
+            try
+            {
+                Permissions.Require(Permissions.CanManageProgrammes(session));
+                if (!await programmeService.DeleteAsync(record.ProgrammeId))
                 {
-                    Permissions.Require(Permissions.CanManageProgrammes(session));
-                    if (!await programmeService.DeleteAsync(p.ProgrammeId))
-                    {
-                        throw new ArgumentException("This programme no longer exists.");
-                    }
-                    await LoadAllAsync();
-                    Feedback.Success("Programme deleted.");
+                    throw new ArgumentException("This programme no longer exists.");
                 }
-                catch (Exception error) { Feedback.Error(error); }
+                if (!IsDisposed)
+                {
+                    await LoadAllAsync();
+                    if (!IsDisposed)
+                    {
+                        Enabled = true;
+                        Feedback.Success("Programme deleted.");
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                if (!IsDisposed)
+                {
+                    Enabled = true;
+                    Feedback.Error(error);
+                }
+            }
+            finally
+            {
+                saving = false;
+                if (!IsDisposed)
+                {
+                    Enabled = true;
+                }
             }
         }
     }

@@ -74,11 +74,23 @@ internal sealed class artworkEditor : Panel
 
     private void arrange()
     {
-        preview.Width = Math.Max(1, ClientSize.Width);
-        status.Width = Math.Max(1, ClientSize.Width - 4);
-        int width = Math.Max(1, (ClientSize.Width - 8) / 2);
-        chooseImage.SetBounds(0, 176, width, 34);
-        useDefault.SetBounds(width + 8, 176, width, 34);
+        int previewWidth = Math.Max(1, ClientSize.Width);
+        int previewHeight = Math.Max(56, (int)Math.Round(previewWidth * 9.0 / 16.0));
+        preview.SetBounds(0, 19, previewWidth, previewHeight);
+        status.SetBounds(2, preview.Bottom + 5, Math.Max(1, previewWidth - 4), 20);
+        int width = Math.Max(1, (previewWidth - 8) / 2);
+        int buttonTop = status.Bottom + 4;
+        chooseImage.SetBounds(0, buttonTop, width, 34);
+        useDefault.SetBounds(width + 8, buttonTop, width, 34);
+        int requiredHeight = status.Bottom + 5;
+        if (canEdit)
+        {
+            requiredHeight = chooseImage.Bottom + 8;
+        }
+        if (Height != requiredHeight)
+        {
+            Height = requiredHeight;
+        }
     }
 
     internal int addTo(Panel card, int y)
@@ -87,6 +99,22 @@ internal sealed class artworkEditor : Panel
         Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         card.Controls.Add(this);
         return y + Height + 6;
+    }
+
+    // Keep the controls below the artwork together when the preview changes height.
+    internal Panel createFooter(Panel card)
+    {
+        Panel content = new Panel
+        {
+            BackColor = Color.Transparent,
+            Location = new Point(0, Bottom + 6),
+            Width = card.ClientSize.Width,
+            Height = 1,
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+        };
+        card.Controls.Add(content);
+        SizeChanged += delegate { content.Top = Bottom + 6; };
+        return content;
     }
 
     internal void setRecord(string? imageSource, string? imagePath, int? customImageId, string? genre, bool isNew = false)
@@ -310,6 +338,7 @@ internal sealed class artworkEditor : Panel
 internal sealed class artworkPreviewSurface : Control
 {
     private Bitmap? artwork;
+    private Bitmap? cover;
 
     internal artworkPreviewSurface()
     {
@@ -323,6 +352,23 @@ internal sealed class artworkPreviewSurface : Control
         Bitmap? previous = artwork;
         artwork = image;
         previous?.Dispose();
+        rebuildCover();
+    }
+
+    protected override void OnSizeChanged(EventArgs args)
+    {
+        base.OnSizeChanged(args);
+        rebuildCover();
+    }
+
+    private void rebuildCover()
+    {
+        cover?.Dispose();
+        cover = null;
+        if (artwork != null && Width > 4 && Height > 4)
+        {
+            cover = artworkPainting.createCover(artwork, new Size(Width - 2, Height - 2));
+        }
         Invalidate();
     }
 
@@ -335,26 +381,9 @@ internal sealed class artworkPreviewSurface : Control
         }
         Graphics graphics = args.Graphics;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
         Rectangle frame = new Rectangle(1, 1, ClientSize.Width - 2, ClientSize.Height - 2);
+        artworkPainting.drawRounded(graphics, cover, frame, 9, Ui.PaleBlue);
         using GraphicsPath outline = Ui.RoundedPath(frame, 9);
-        // Compose the fitted picture first, then paint it through an anti-aliased rounded path.
-        using Bitmap canvas = new Bitmap(frame.Width, frame.Height);
-        using (Graphics painter = Graphics.FromImage(canvas))
-        {
-            painter.Clear(Color.FromArgb(232, 240, 250));
-            painter.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            if (artwork != null)
-            {
-                double scale = Math.Min(frame.Width / (double)artwork.Width, frame.Height / (double)artwork.Height);
-                int width = Math.Max(1, (int)Math.Round(artwork.Width * scale));
-                int height = Math.Max(1, (int)Math.Round(artwork.Height * scale));
-                painter.DrawImage(artwork, new Rectangle((frame.Width - width) / 2, (frame.Height - height) / 2, width, height));
-            }
-        }
-        using TextureBrush brush = new TextureBrush(canvas, WrapMode.Clamp);
-        brush.TranslateTransform(frame.X, frame.Y);
-        graphics.FillPath(brush, outline);
         using Pen border = new Pen(Ui.Border);
         graphics.DrawPath(border, outline);
     }
@@ -365,6 +394,8 @@ internal sealed class artworkPreviewSurface : Control
         {
             artwork?.Dispose();
             artwork = null;
+            cover?.Dispose();
+            cover = null;
         }
         base.Dispose(disposing);
     }
