@@ -165,7 +165,10 @@ internal sealed class scheduleTimeline : Panel
     private void invalidateMarker(int x)
     {
         if (x < 0) return;
-        Invalidate(new Rectangle(Math.Max(channelWidth, x - 48), 0, 100, Height));
+        // Include the entire badge and its anti-aliased edge when it moves.
+        int left = Math.Max(channelWidth, x - 82);
+        int right = Math.Min(Width, x + 82);
+        if (right > left) Invalidate(new Rectangle(left, 0, right - left, Height));
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -239,13 +242,16 @@ internal sealed class scheduleTimeline : Panel
     {
         Color markerColour = Ui.currentTimeRed;
         if (SystemInformation.HighContrast) markerColour = SystemColors.Highlight;
+        GraphicsState state = graphics.Save();
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
         using Pen line = new(markerColour, 2);
         graphics.DrawLine(line, markerX, 38, markerX, Height);
         int badgeWidth = 48;
         if (preferencesService.account.timeFormat == "12") badgeWidth = 76;
         int left = Math.Clamp(markerX - badgeWidth / 2, channelWidth, Width - badgeWidth);
-        Rectangle badge = new(left, 26, badgeWidth, 19);
-        using GraphicsPath path = Ui.RoundedPath(badge, 7);
+        Rectangle badge = new(left, 26, badgeWidth, 20);
+        using GraphicsPath path = Ui.RoundedPath(badge, 10);
         Color badgeColour = Ui.Red;
         Color badgeInk = Color.White;
         if (SystemInformation.HighContrast)
@@ -255,6 +261,7 @@ internal sealed class scheduleTimeline : Panel
         }
         using SolidBrush brush = new(badgeColour);
         graphics.FillPath(brush, path);
+        graphics.Restore(state);
         TextRenderer.DrawText(graphics, markerText, Ui.SharedFont("Segoe UI", 8, FontStyle.Bold), badge, badgeInk,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }

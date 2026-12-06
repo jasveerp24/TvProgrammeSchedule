@@ -84,6 +84,7 @@ public class ProgrammeService
     public async Task<Programme> AddAsync(Programme programme)
     {
         Validate(programme);
+        artworkReferences.validate(programme.imageSource, programme.imagePath, programme.customImageId);
 
         if (programme.ProgrammeId != 0)
         {
@@ -95,11 +96,13 @@ public class ProgrammeService
             await using var db = new TvScheduleContext(_options);
 
             await CheckParentsExistAsync(db, programme);
+            await artworkReferences.checkCustomImageExistsAsync(db, programme.customImageId);
             await CheckEpisodeIsFreeAsync(db, programme, 0);
 
             // Save scalar values only so EF does not insert related entities.
             Programme newProgramme = new Programme();
             ApplyChanges(newProgramme, programme);
+            applyArtwork(newProgramme, programme);
             db.Programmes.Add(newProgramme);
             await SaveAsync(db);
 
@@ -110,9 +113,14 @@ public class ProgrammeService
         });
     }
 
-    public async Task<bool> UpdateAsync(int id, Programme changes)
+    // Existing editors omit artwork; only an explicit artwork edit replaces it.
+    public async Task<bool> UpdateAsync(int id, Programme changes, bool updateArtwork = false)
     {
         Validate(changes);
+        if (updateArtwork)
+        {
+            artworkReferences.validate(changes.imageSource, changes.imagePath, changes.customImageId);
+        }
 
         if (id <= 0)
         {
@@ -147,6 +155,11 @@ public class ProgrammeService
 
                     bool durationChanged = programme.DurationMinutes != changes.DurationMinutes;
                     ApplyChanges(programme, changes);
+                    if (updateArtwork)
+                    {
+                        await artworkReferences.checkCustomImageExistsAsync(db, changes.customImageId);
+                        applyArtwork(programme, changes);
+                    }
 
                     if (durationChanged)
                     {
@@ -341,6 +354,13 @@ public class ProgrammeService
         programme.EpisodeNumber = changes.EpisodeNumber;
         programme.SeasonNumber = changes.SeasonNumber;
         programme.DurationMinutes = changes.DurationMinutes;
+    }
+
+    private static void applyArtwork(Programme programme, Programme changes)
+    {
+        programme.imageSource = changes.imageSource;
+        programme.imagePath = changes.imagePath;
+        programme.customImageId = changes.customImageId;
     }
 
     private static async Task CheckParentsExistAsync(TvScheduleContext db, Programme programme)

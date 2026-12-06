@@ -112,6 +112,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel searchField = Ui.SearchBox(search, 350);
             searchField.Location = new Point(12, 8);
             filters.Controls.Add(searchField);
+            // Native themed arrows remain visible on these unwrapped filter controls.
+            roleFilter.FlatStyle = FlatStyle.Standard;
+            statusFilter.FlatStyle = FlatStyle.Standard;
             roleFilter.Location = new Point(377, 9);
             roleFilter.Width = 145;
             filters.Controls.Add(roleFilter);

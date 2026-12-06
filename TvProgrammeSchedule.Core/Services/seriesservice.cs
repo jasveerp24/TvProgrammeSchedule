@@ -37,10 +37,14 @@ public class SeriesService
     public async Task<Series> AddAsync(Series series)
     {
         Validate(series);
+        artworkReferences.validate(series.imageSource, series.imagePath, series.customImageId);
 
         return await cache.WriteAsync(async () =>
         {
             await using var db = new TvScheduleContext(_options);
+
+            await artworkReferences.checkCustomImageExistsAsync(db, series.customImageId);
+            await artworkReferences.checkPrimaryGenreExistsAsync(db, series.primaryGenreId);
 
             // A new series has no episodes, so no schedule lock is needed.
             // Trimmed here because SeriesHashTable trims too, so SQL and the table hold the same name
@@ -53,9 +57,14 @@ public class SeriesService
         });
     }
 
-    public async Task<bool> UpdateAsync(int id, Series changes)
+    // Older editors do not supply artwork or primary genre; preserve those values unless requested.
+    public async Task<bool> UpdateAsync(int id, Series changes, bool updateArtwork = false, bool updatePrimaryGenre = false)
     {
         Validate(changes);
+        if (updateArtwork)
+        {
+            artworkReferences.validate(changes.imageSource, changes.imagePath, changes.customImageId);
+        }
 
         return await cache.WriteAsync(async () =>
         {
@@ -87,6 +96,18 @@ public class SeriesService
                     series.Description = changes.Description;
                     series.StartDate = changes.StartDate;
                     series.EndDate = changes.EndDate;
+                    if (updateArtwork)
+                    {
+                        await artworkReferences.checkCustomImageExistsAsync(db, changes.customImageId);
+                        series.imageSource = changes.imageSource;
+                        series.imagePath = changes.imagePath;
+                        series.customImageId = changes.customImageId;
+                    }
+                    if (updatePrimaryGenre)
+                    {
+                        await artworkReferences.checkPrimaryGenreExistsAsync(db, changes.primaryGenreId);
+                        series.primaryGenreId = changes.primaryGenreId;
+                    }
 
                     await SaveAsync(db);
                 }
@@ -208,7 +229,11 @@ public class SeriesService
             ExternalId = source.ExternalId,
             OriginalFirstAirDate = source.OriginalFirstAirDate,
             AudienceRating = source.AudienceRating,
-            VoteCount = source.VoteCount
+            VoteCount = source.VoteCount,
+            imageSource = source.imageSource,
+            imagePath = source.imagePath,
+            customImageId = source.customImageId,
+            primaryGenreId = source.primaryGenreId
         };
     }
 }

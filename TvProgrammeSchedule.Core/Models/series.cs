@@ -20,6 +20,13 @@ public class Series
     public decimal? AudienceRating { get; set; }
     public int? VoteCount { get; set; }
 
+    // Only the reference is loaded with catalogue records; custom bytes are stored separately.
+    public string? imageSource { get; set; }
+    public string? imagePath { get; set; }
+    public int? customImageId { get; set; }
+    public int? primaryGenreId { get; set; }
+
+
     // Active = today is inside the supplier's start/end dates (not stored, so it can't go stale)
     public bool IsActive => CoversDate(DateTime.Today);
 

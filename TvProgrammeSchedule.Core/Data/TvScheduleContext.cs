@@ -10,6 +10,7 @@ public class TvScheduleContext : DbContext
     {
     }
 
+    public DbSet<customArtwork> customArtworkRecords => Set<customArtwork>();
     public DbSet<seedHistory> seedHistoryRecords => Set<seedHistory>();
     public DbSet<ChannelGenre> ChannelGenres => Set<ChannelGenre>();
     public DbSet<Genre> Genres => Set<Genre>();
@@ -21,6 +22,17 @@ public class TvScheduleContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<customArtwork>(entity =>
+        {
+            entity.ToTable("custom_artwork", "dbo", table =>
+                table.HasCheckConstraint("CK_custom_artwork_data", "DATALENGTH(image_data) BETWEEN 1 AND 5242880 AND content_type IN ('image/jpeg', 'image/png')"));
+            entity.HasKey(image => image.imageId);
+            entity.Property(image => image.imageId).HasColumnName("image_id");
+            entity.Property(image => image.imageData).HasColumnName("image_data").HasColumnType("varbinary(max)").IsRequired();
+            entity.Property(image => image.contentType).HasColumnName("content_type").HasMaxLength(50).IsUnicode(false).IsRequired();
+            entity.Property(image => image.createdAtUtc).HasColumnName("created_at_utc").HasColumnType("datetime2(7)");
+        });
+
         modelBuilder.Entity<seedHistory>(entity =>
         {
             entity.ToTable("seed_history", "dbo");
@@ -79,7 +91,11 @@ public class TvScheduleContext : DbContext
 
         modelBuilder.Entity<Series>(entity =>
         {
-            entity.ToTable("series", "dbo");
+            entity.ToTable("series", "dbo", table =>
+                table.HasCheckConstraint("CK_series_artwork", @"(image_source IS NULL AND image_path IS NULL AND custom_image_id IS NULL) OR
+        (image_source IS NOT NULL AND image_source = 'tmdb' AND image_path IS NOT NULL AND LEN(image_path) > 1 AND LEFT(image_path, 1) = '/' AND custom_image_id IS NULL) OR
+        (image_source IS NOT NULL AND image_source = 'default' AND image_path IS NOT NULL AND LEN(image_path) > 0 AND LEFT(image_path, 1) <> '/' AND custom_image_id IS NULL) OR
+        (image_source IS NOT NULL AND image_source = 'custom' AND image_path IS NULL AND custom_image_id IS NOT NULL AND custom_image_id > 0)"));
             entity.HasKey(s => s.SeriesId);
 
             entity.Property(s => s.SeriesId).HasColumnName("series_id");
@@ -92,11 +108,25 @@ public class TvScheduleContext : DbContext
             entity.Property(s => s.OriginalFirstAirDate).HasColumnName("original_first_air_date").HasColumnType("date");
             entity.Property(s => s.AudienceRating).HasColumnName("audience_rating").HasPrecision(4, 2);
             entity.Property(s => s.VoteCount).HasColumnName("vote_count");
+            entity.Property(s => s.imageSource).HasColumnName("image_source").HasMaxLength(20).IsUnicode(false).UseCollation("Latin1_General_100_BIN2");
+            entity.Property(s => s.imagePath).HasColumnName("image_path").HasMaxLength(300).IsUnicode();
+            entity.Property(s => s.customImageId).HasColumnName("custom_image_id");
+            entity.HasOne<customArtwork>().WithMany().HasForeignKey(s => s.customImageId)
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_series_custom_artwork");
+            entity.HasIndex(s => s.customImageId).HasDatabaseName("IX_series_custom_image_id");
+            entity.Property(s => s.primaryGenreId).HasColumnName("primary_genre_id");
+            entity.HasOne<Genre>().WithMany().HasForeignKey(s => s.primaryGenreId)
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_series_primary_genre");
+            entity.HasIndex(s => s.primaryGenreId).HasDatabaseName("IX_series_primary_genre_id");
         });
 
         modelBuilder.Entity<Programme>(entity =>
         {
-            entity.ToTable("programs", "dbo");
+            entity.ToTable("programs", "dbo", table =>
+                table.HasCheckConstraint("CK_programs_artwork", @"(image_source IS NULL AND image_path IS NULL AND custom_image_id IS NULL) OR
+        (image_source IS NOT NULL AND image_source = 'tmdb' AND image_path IS NOT NULL AND LEN(image_path) > 1 AND LEFT(image_path, 1) = '/' AND custom_image_id IS NULL) OR
+        (image_source IS NOT NULL AND image_source = 'default' AND image_path IS NOT NULL AND LEN(image_path) > 0 AND LEFT(image_path, 1) <> '/' AND custom_image_id IS NULL) OR
+        (image_source IS NOT NULL AND image_source = 'custom' AND image_path IS NULL AND custom_image_id IS NOT NULL AND custom_image_id > 0)"));
             entity.HasKey(p => p.ProgrammeId);
 
             entity.Property(p => p.ProgrammeId).HasColumnName("program_id");
@@ -104,6 +134,12 @@ public class TvScheduleContext : DbContext
             entity.Property(p => p.Description).HasColumnName("description").HasMaxLength(500).IsUnicode();
             entity.Property(p => p.AudienceRating).HasColumnName("audience_rating").HasPrecision(4, 2);
             entity.Property(p => p.VoteCount).HasColumnName("vote_count");
+            entity.Property(p => p.imageSource).HasColumnName("image_source").HasMaxLength(20).IsUnicode(false).UseCollation("Latin1_General_100_BIN2");
+            entity.Property(p => p.imagePath).HasColumnName("image_path").HasMaxLength(300).IsUnicode();
+            entity.Property(p => p.customImageId).HasColumnName("custom_image_id");
+            entity.HasOne<customArtwork>().WithMany().HasForeignKey(p => p.customImageId)
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_programs_custom_artwork");
+            entity.HasIndex(p => p.customImageId).HasDatabaseName("IX_programs_custom_image_id");
             entity.Property(p => p.GenreId).HasColumnName("genre_id");
             entity.Property(p => p.SeriesId).HasColumnName("series_id");
             entity.Property(p => p.EpisodeNumber).HasColumnName("episode_number");

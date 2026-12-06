@@ -107,6 +107,12 @@ public class GenreService
                 "Change or delete those programmes first.");
         }
 
+        bool usedBySeries = await db.SeriesList.AnyAsync(series => series.primaryGenreId == id);
+        if (usedBySeries)
+        {
+            throw new ArgumentException("This genre is assigned to one or more series. Change their primary genre first.");
+        }
+
         var assignments = await db.ChannelGenres
             .Where(link => link.GenreId == id)
             .ToListAsync();
@@ -121,9 +127,8 @@ public class GenreService
         catch (DbUpdateException ex) when (DbErrors.IsInUse(ex))
         {
             throw UserFacingErrors.CreateException(
-                "This genre is used by one or more programmes. " +
-                "Change or delete those programmes first. " +
-                "Refresh and try again.", ex);
+                "This genre is used by programmes or series. " +
+                "Change their genre first. Refresh and try again.", ex);
         }
 
         cache.Remove(id);

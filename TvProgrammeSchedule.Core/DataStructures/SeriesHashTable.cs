@@ -108,6 +108,10 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                 OriginalFirstAirDate = source.OriginalFirstAirDate,
                 AudienceRating = source.AudienceRating,
                 VoteCount = source.VoteCount,
+                imageSource = source.imageSource,
+                imagePath = source.imagePath,
+                customImageId = source.customImageId,
+                primaryGenreId = source.primaryGenreId,
                 Programmes = source.Programmes == null
                     ? new List<Programme>()
                     : source.Programmes.Select(CopyProgramme).ToList()
@@ -125,6 +129,9 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                 Description = source.Description,
                 AudienceRating = source.AudienceRating,
                 VoteCount = source.VoteCount,
+                imageSource = source.imageSource,
+                imagePath = source.imagePath,
+                customImageId = source.customImageId,
                 GenreId = source.GenreId,
                 SeriesId = source.SeriesId,
                 EpisodeNumber = source.EpisodeNumber,

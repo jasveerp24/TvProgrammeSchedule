@@ -7,6 +7,12 @@ public class Programme
     public string? Description { get; set; }
     public decimal? AudienceRating { get; set; }
     public int? VoteCount { get; set; }
+
+    // Only the reference is loaded with catalogue records; custom bytes are stored separately.
+    public string? imageSource { get; set; }
+    public string? imagePath { get; set; }
+    public int? customImageId { get; set; }
+
     public int GenreId { get; set; }
     public int? SeriesId { get; set; }
     public int? EpisodeNumber { get; set; }

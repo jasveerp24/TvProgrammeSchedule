@@ -167,6 +167,14 @@ public sealed class tmdbAdminCatalogueService
 SELECT CASE WHEN
     OBJECT_ID('dbo.seed_history', 'U') IS NOT NULL AND
     OBJECT_ID('dbo.channel_genres', 'U') IS NOT NULL AND
+    OBJECT_ID('dbo.custom_artwork', 'U') IS NOT NULL AND
+    COL_LENGTH('dbo.programs', 'image_source') IS NOT NULL AND
+    COL_LENGTH('dbo.programs', 'image_path') IS NOT NULL AND
+    COL_LENGTH('dbo.programs', 'custom_image_id') IS NOT NULL AND
+    COL_LENGTH('dbo.series', 'image_source') IS NOT NULL AND
+    COL_LENGTH('dbo.series', 'image_path') IS NOT NULL AND
+    COL_LENGTH('dbo.series', 'custom_image_id') IS NOT NULL AND
+    COL_LENGTH('dbo.series', 'primary_genre_id') IS NOT NULL AND
     COL_LENGTH('dbo.programs', 'external_source') IS NOT NULL AND
     COL_LENGTH('dbo.programs', 'external_id') IS NOT NULL AND
     COL_LENGTH('dbo.programs', 'original_release_date') IS NOT NULL AND
@@ -194,7 +202,7 @@ THEN 1 ELSE 0 END;";
 
 public sealed class tmdbCatalogueSchemaException : InvalidOperationException
 {
-    public tmdbCatalogueSchemaException() : base("Catalogue schema is incomplete. Run TvProgrammeSchedulingSystem.sql on a new database before using the Catalogue Manager.")
+    public tmdbCatalogueSchemaException() : base("Catalogue schema is incomplete. For an existing ChannelGuru database, apply the required upgrade script (including phase9ImageStorageUpgrade.sql). Use TvProgrammeSchedulingSystem.sql only for a new empty database.")
     {
     }
 }
