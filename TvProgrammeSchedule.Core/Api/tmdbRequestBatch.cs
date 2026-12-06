@@ -17,7 +17,11 @@ internal static class tmdbRequestBatch
         {
             cancellationToken.ThrowIfCancellationRequested();
             Task<TResult>[] pending = batch.Select(fetch).ToArray();
-            results.AddRange(await Task.WhenAll(pending).ConfigureAwait(false));
+                       foreach (Task<TResult> done in pending.OrderBy(task => task.Id))
+            {
+                results.Add(await done.ConfigureAwait(false));
+            }
+            results.Reverse(results.Count - pending.Length, pending.Length);
         }
         return results.ToArray();
     }
