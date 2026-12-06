@@ -14,6 +14,7 @@ public class toolCallLimitFilterTests
     public async Task fourthToolCallIsBlockedAndEndsTheLoop()
     {
         toolCallLimitFilter filter = new toolCallLimitFilter(3);
+        Assert.IsFalse(filter.hasStartedToolCall);
         Kernel kernel = new Kernel();
         KernelFunction tool = KernelFunctionFactory.CreateFromMethod(() => "ok", "test_tool");
         int toolRuns = 0;
@@ -29,6 +30,7 @@ public class toolCallLimitFilterTests
 
             await filter.OnAutoFunctionInvocationAsync(context, next =>
             {
+                Assert.IsTrue(filter.hasStartedToolCall);
                 toolRuns++;
                 return Task.CompletedTask;
             });

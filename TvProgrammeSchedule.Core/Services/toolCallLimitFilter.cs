@@ -9,6 +9,8 @@ public class toolCallLimitFilter : IAutoFunctionInvocationFilter
     private readonly int maximumCalls;
     private int callCount;
 
+    internal bool hasStartedToolCall => callCount > 0;
+
     // Step 17: each call as "name(arguments) -> result", for the run log.
     public List<string> calls { get; } = new List<string>();
 

@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -45,6 +46,11 @@ public class catalogueAgentServiceTests
     {
         public bool proposes = true;
         public bool quotaUsedUp;
+        public int unavailableAttempts;
+        public bool unavailableAfterProposal;
+        public bool unavailableAfterTool;
+        public bool cancelOnUnavailable;
+        public CancellationTokenSource? cancellationSource;
         public int calls;
         public ChatHistory? seenHistory;
 
@@ -61,6 +67,41 @@ public class catalogueAgentServiceTests
             {
                 throw new HttpOperationException(HttpStatusCode.TooManyRequests, null, "quota", null);
             }
+            if (unavailableAttempts > 0)
+            {
+                unavailableAttempts--;
+                if (cancelOnUnavailable)
+                {
+                    cancellationSource?.Cancel();
+                }
+                throw new HttpOperationException(HttpStatusCode.ServiceUnavailable, null, "unavailable", null);
+            }
+            if (unavailableAfterTool && kernel != null)
+            {
+                KernelFunction tool = kernel.Plugins["catalogue"]["count_available"];
+                AutoFunctionInvocationContext context = new AutoFunctionInvocationContext(
+                    kernel, tool, new FunctionResult(tool), chatHistory,
+                    new ChatMessageContent(AuthorRole.Assistant, string.Empty))
+                {
+                    Arguments = new KernelArguments
+                    {
+                        ["type"] = "movie",
+                        ["yearFrom"] = 2018,
+                        ["yearTo"] = 2020,
+                        ["genreId"] = 35,
+                        ["minimumRating"] = 7.0,
+                        ["minimumVotes"] = 100,
+                        ["language"] = "en"
+                    },
+                    CancellationToken = cancellationToken
+                };
+                IAutoFunctionInvocationFilter filter = kernel.GetRequiredService<IAutoFunctionInvocationFilter>();
+                await filter.OnAutoFunctionInvocationAsync(context, async invocation =>
+                {
+                    invocation.Result = await kernel.InvokeAsync(tool, invocation.Arguments, cancellationToken);
+                });
+                throw new HttpOperationException(HttpStatusCode.ServiceUnavailable, null, "unavailable", null);
+            }
             if (proposes && kernel != null)
             {
                 KernelArguments arguments = new KernelArguments
@@ -72,6 +113,10 @@ public class catalogueAgentServiceTests
                     ["notApplied"] = "family friendly"
                 };
                 await kernel.InvokeAsync("catalogue", "propose_import", arguments, cancellationToken);
+            }
+            if (unavailableAfterProposal)
+            {
+                throw new HttpOperationException(HttpStatusCode.ServiceUnavailable, null, "unavailable", null);
             }
             return new List<ChatMessageContent>
             {
@@ -101,11 +146,43 @@ public class catalogueAgentServiceTests
             .Options;
     }
 
-    // The fake chat never calls count_available, so TMDB is never reached here.
-    private static CatalogueAgentService newAgent(AuthenticationService session, fakeChat chat)
+    private sealed class fakeAvailabilityHandler : HttpMessageHandler
     {
+        public int discoveryRequests;
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (request.RequestUri?.AbsolutePath == "/3/authentication")
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            }
+            if (request.RequestUri?.AbsolutePath == "/3/discover/movie")
+            {
+                discoveryRequests++;
+                string json = "{\"page\":1,\"total_pages\":1,\"total_results\":3," +
+                    "\"results\":[{\"id\":1},{\"id\":2},{\"id\":3}]}";
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json")
+                });
+            }
+            throw new InvalidOperationException("Unexpected request in the fake TMDB handler.");
+        }
+    }
+
+    private static CatalogueAgentService newAgent(AuthenticationService session, fakeChat chat,
+        fakeAvailabilityHandler? handler = null)
+    {
+        if (handler == null)
+        {
+            handler = new fakeAvailabilityHandler();
+        }
+        HttpClient httpClient = new HttpClient(handler);
+        httpClient.BaseAddress = new Uri("https://api.themoviedb.org/3/");
         return new CatalogueAgentService(session, emptyDatabase(),
-            new TmdbApiClient(new HttpClient(), "unused"), chat);
+            new TmdbApiClient(httpClient, "test-token"), chat);
     }
 
     private static TmdbApiClient realTmdb()
@@ -192,6 +269,100 @@ public class catalogueAgentServiceTests
         InvalidOperationException error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
             () => agent.runAsync(exampleRequest(), CancellationToken.None));
         StringAssert.Contains(error.Message, "Run without AI");
+        Assert.AreEqual(1, chat.calls);
+    }
+
+    [TestMethod]
+    public async Task initialUnavailableResponseIsRetriedOnce()
+    {
+        fakeChat chat = new fakeChat { unavailableAttempts = 1 };
+        CatalogueAgentService agent = newAgent(signIn(UserRole.Admin), chat);
+
+        agentImportProposal? proposal = await agent.runAsync(exampleRequest(), CancellationToken.None);
+
+        Assert.AreEqual(2, chat.calls);
+        Assert.IsNotNull(proposal);
+        Assert.AreEqual(26, proposal.movieCount);
+        Assert.AreEqual("en", proposal.language);
+    }
+
+    [TestMethod]
+    public async Task repeatedUnavailableResponseGivesClearMessage()
+    {
+        fakeChat chat = new fakeChat { unavailableAttempts = 3 };
+        CatalogueAgentService agent = newAgent(signIn(UserRole.Admin), chat);
+
+        InvalidOperationException error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            () => agent.runAsync(exampleRequest(), CancellationToken.None));
+
+        Assert.AreEqual(2, chat.calls);
+        StringAssert.Contains(error.Message, "HTTP 503");
+        StringAssert.Contains(error.Message, "Run without AI");
+    }
+
+    [TestMethod]
+    public async Task unavailableAfterProposalDoesNotRestartAgent()
+    {
+        fakeChat chat = new fakeChat { unavailableAfterProposal = true };
+        CatalogueAgentService agent = newAgent(signIn(UserRole.Admin), chat);
+
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            () => agent.runAsync(exampleRequest(), CancellationToken.None));
+
+        Assert.AreEqual(1, chat.calls);
+    }
+
+    [TestMethod]
+    public async Task unavailableAfterAvailabilityCheckDoesNotRestartAgent()
+    {
+        fakeChat chat = new fakeChat { unavailableAfterTool = true };
+        fakeAvailabilityHandler handler = new fakeAvailabilityHandler();
+        CatalogueAgentService agent = newAgent(signIn(UserRole.Admin), chat, handler);
+
+        InvalidOperationException error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            () => agent.runAsync(exampleRequest(), CancellationToken.None));
+
+        StringAssert.Contains(error.Message, "HTTP 503");
+        Assert.AreEqual(1, chat.calls);
+        Assert.AreEqual(1, handler.discoveryRequests);
+        Assert.HasCount(1, agent.toolCalls);
+        StringAssert.StartsWith(agent.toolCalls[0], "count_available(");
+        StringAssert.Contains(agent.toolCalls[0], "3 titles match; 3 are not yet in our database.");
+    }
+
+    [TestMethod]
+    public async Task cancelledUnavailableRequestDoesNotRetry()
+    {
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
+        fakeChat chat = new fakeChat
+        {
+            unavailableAttempts = 1,
+            cancelOnUnavailable = true,
+            cancellationSource = cancellation
+        };
+        CatalogueAgentService agent = newAgent(signIn(UserRole.Admin), chat);
+
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(
+            () => agent.runAsync(exampleRequest(), cancellation.Token));
+
+        Assert.AreEqual(1, chat.calls);
+    }
+
+    [TestMethod]
+    public void modelConfigurationRetainsDefaultAndAllowsAlternative()
+    {
+        Assert.AreEqual("gemini-3.5-flash", CatalogueAgentService.resolveGeminiModel(null));
+        Assert.AreEqual("gemini-3.5-flash", CatalogueAgentService.resolveGeminiModel("  "));
+        Assert.AreEqual("gemini-3.5-flash-lite", CatalogueAgentService.resolveGeminiModel(" gemini-3.5-flash-lite "));
+    }
+
+    [TestMethod]
+    public void reasoningConfigurationIsOptionalAndValidated()
+    {
+        Assert.IsNull(CatalogueAgentService.createExecutionSettings(null).ReasoningEffort);
+        Assert.AreEqual("low", CatalogueAgentService.createExecutionSettings("low").ReasoningEffort);
+        Assert.ThrowsExactly<InvalidOperationException>(
+            () => CatalogueAgentService.createExecutionSettings("unsupported"));
     }
 
     // The example run in section 3.5, against real Gemini and TMDB (empty test database).

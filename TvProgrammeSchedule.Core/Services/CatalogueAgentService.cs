@@ -19,7 +19,7 @@ public class CatalogueAgentService
 {
     private const string geminiAddress =
         "https://generativelanguage.googleapis.com/v1beta/openai/";
-    private const string geminiModel = "gemini-3.5-flash";
+    private const string defaultGeminiModel = "gemini-3.5-flash";
     public const int maximumToolCalls = 3;
 
     private readonly AuthenticationService session;
@@ -78,15 +78,10 @@ public class CatalogueAgentService
             existingMovieIds, existingSeriesIds);
         kernel.Plugins.Add(KernelPluginFactory.CreateFromObject(plugin, "catalogue"));
 
-        ChatHistory history = new ChatHistory();
-        history.AddSystemMessage(buildSystemPrompt());
-        history.AddUserMessage("Criteria from the admin import form: " +
-            JsonSerializer.Serialize(request));
-        OpenAIPromptExecutionSettings settings = new OpenAIPromptExecutionSettings
-        {
-            FunctionChoiceBehavior = FunctionChoiceBehavior.Auto()
-        };
+        OpenAIPromptExecutionSettings settings = createExecutionSettings(
+            Environment.GetEnvironmentVariable("GEMINI_REASONING_EFFORT"));
         IChatCompletionService chat = kernel.GetRequiredService<IChatCompletionService>();
+        toolCallLimitFilter filter = lastFilter!;
 
         using CancellationTokenSource timeout =
             CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -94,20 +89,42 @@ public class CatalogueAgentService
         ChatMessageContent reply;
         try
         {
-            reply = await chat.GetChatMessageContentAsync(history, settings, kernel,
-                timeout.Token);
+            try
+            {
+                reply = await chat.GetChatMessageContentAsync(buildHistory(request), settings,
+                    kernel, timeout.Token);
+            }
+            catch (HttpOperationException exception)
+                when (exception.StatusCode == HttpStatusCode.ServiceUnavailable &&
+                    !filter.hasStartedToolCall && plugin.proposal == null &&
+                    !timeout.IsCancellationRequested)
+            {
+                // Retry only before any tool starts, within the original deadline.
+                await Task.Delay(Random.Shared.Next(1000, 1501), timeout.Token);
+                reply = await chat.GetChatMessageContentAsync(buildHistory(request), settings,
+                    kernel, timeout.Token);
+            }
+            timeout.Token.ThrowIfCancellationRequested();
         }
         catch (HttpOperationException exception)
             when (exception.StatusCode == HttpStatusCode.TooManyRequests)
         {
-            throw new InvalidOperationException("Gemini's free quota is used up for now. " +
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("Gemini is rate-limited or its quota is exhausted. " +
                 "Try again later, or use Run without AI.", exception);
+        }
+        catch (HttpOperationException exception)
+            when (exception.StatusCode == HttpStatusCode.ServiceUnavailable)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("Gemini is temporarily unavailable (HTTP 503). " +
+                "Try again later, or use Run without AI. No import was approved.", exception);
         }
         catch (OperationCanceledException exception)
             when (!cancellationToken.IsCancellationRequested)
         {
-            throw new TimeoutException("Gemini did not answer within 2 minutes. " +
-                "Try again, or use Run without AI.", exception);
+            throw new TimeoutException("The AI request timed out. The agent has a maximum " +
+                "of 2 minutes. Try again, or use Run without AI.", exception);
         }
 
         if (plugin.proposal != null && !string.IsNullOrWhiteSpace(reply.Content))
@@ -244,13 +261,50 @@ public class CatalogueAgentService
                 throw new InvalidOperationException(
                     "GEMINI_API_KEY is not set. Add it to your .env file.");
             }
-            builder.AddOpenAIChatCompletion(modelId: geminiModel,
+            builder.AddOpenAIChatCompletion(modelId: resolveGeminiModel(
+                    Environment.GetEnvironmentVariable("GEMINI_MODEL")),
                 endpoint: new Uri(geminiAddress), apiKey: apiKey);
         }
         // A new filter per run, so the tool-call count starts at zero each time.
         lastFilter = new toolCallLimitFilter(maximumToolCalls);
         builder.Services.AddSingleton<IAutoFunctionInvocationFilter>(lastFilter);
         return builder.Build();
+    }
+
+    internal static string resolveGeminiModel(string? configuredModel)
+    {
+        if (string.IsNullOrWhiteSpace(configuredModel))
+        {
+            return defaultGeminiModel;
+        }
+        return configuredModel.Trim();
+    }
+
+    internal static OpenAIPromptExecutionSettings createExecutionSettings(string? reasoningEffort)
+    {
+        OpenAIPromptExecutionSettings settings = new OpenAIPromptExecutionSettings
+        {
+            FunctionChoiceBehavior = FunctionChoiceBehavior.Auto()
+        };
+        if (!string.IsNullOrWhiteSpace(reasoningEffort))
+        {
+            if (!string.Equals(reasoningEffort.Trim(), "low", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    "GEMINI_REASONING_EFFORT must be blank or low in .env.");
+            }
+            settings.ReasoningEffort = "low";
+        }
+        return settings;
+    }
+
+    private static ChatHistory buildHistory(agentImportRequest request)
+    {
+        ChatHistory history = new ChatHistory();
+        history.AddSystemMessage(buildSystemPrompt());
+        history.AddUserMessage("Criteria from the admin import form: " +
+            JsonSerializer.Serialize(request));
+        return history;
     }
 
     // The rules in section 3.4 of the plan. The form always wins.
