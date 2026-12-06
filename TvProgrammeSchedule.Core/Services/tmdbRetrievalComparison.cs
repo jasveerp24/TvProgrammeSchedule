@@ -25,7 +25,7 @@ public static class tmdbRetrievalComparison
         tmdbDatasetPreview sequential, tmdbDatasetPreview concurrent)
     {
         tmdbRetrievalComparisonResult result = new();
-        result.exactMatch = JsonSerializer.Serialize(sequential) == JsonSerializer.Serialize(concurrent);
+         result.exactMatch = false;
 
         compareCount(sequential.movies.Count, concurrent.movies.Count, "Movies", result);
         for (int index = 0; index < Math.Min(sequential.movies.Count, concurrent.movies.Count); index++)
