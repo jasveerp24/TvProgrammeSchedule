@@ -17,7 +17,7 @@ public class TmdbApiClient
     private readonly CancellationTokenSource invalidTokenCancellation = new();
     private volatile bool tokenRejected;
     private DateTimeOffset retryNotBefore = DateTimeOffset.MinValue;
-    private const int maximumRetries = 5;
+    private const int maximumRetries = 2;
     private static readonly TimeSpan maximumRetryWait = TimeSpan.FromSeconds(30);
     private static readonly JsonSerializerOptions jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
