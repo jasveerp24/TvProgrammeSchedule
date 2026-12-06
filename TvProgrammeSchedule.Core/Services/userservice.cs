@@ -241,7 +241,12 @@ public class UserService
         // Slow password work runs before entering the cache gate.
         string replacementHash = await Task.Run(() =>
         {
-           
+            if (!PasswordHasher.VerifyPassword(
+                    currentPassword, expectedPassword))
+            {
+                throw new ArgumentException(
+                    "The current password is incorrect.");
+            }
 
             return PasswordHasher.HashPassword(newPassword);
         });
