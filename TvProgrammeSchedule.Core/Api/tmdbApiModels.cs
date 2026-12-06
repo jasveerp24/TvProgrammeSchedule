@@ -127,6 +127,7 @@ public class tmdbEpisode
     public int id { get; set; }
     public string? name { get; set; }
     public string? overview { get; set; }
+    [JsonPropertyName("run_time")]
     public int? runtime { get; set; }
 
     [JsonPropertyName("air_date")]
