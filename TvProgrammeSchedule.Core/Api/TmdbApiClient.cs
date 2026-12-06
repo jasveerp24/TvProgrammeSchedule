@@ -478,8 +478,7 @@ public class TmdbApiClient
         {
             return TimeSpan.Zero;
         }
-        // return delay;
-return TimeSpan.Zero;
+        return delay;
     }
 
     private async Task<JsonDocument> getJsonDocumentAsync(string endpoint)
