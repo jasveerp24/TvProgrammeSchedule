@@ -188,7 +188,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                         previous.Next = current.Next;
                     }
 
-                    count--;
+                    //count--;
                     return true;
                 }
 
