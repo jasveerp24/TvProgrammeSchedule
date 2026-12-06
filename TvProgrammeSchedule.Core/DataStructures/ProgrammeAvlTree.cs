@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using TvProgrammeSchedulingSystem.Models;
 using TvProgrammeSchedulingSystem.DataStructures;
 
@@ -178,7 +178,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 ProgrammeId = programme.ProgrammeId,
                 Title = programme.Title,
                 Description = programme.Description,
-                //AudienceRating = programme.AudienceRating,
+                AudienceRating = programme.AudienceRating,
                 VoteCount = programme.VoteCount,
                 GenreId = programme.GenreId,
                 SeriesId = programme.SeriesId,
