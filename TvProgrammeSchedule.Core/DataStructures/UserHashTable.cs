@@ -184,7 +184,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
         private bool RemoveFirst(int index)
         {
             buckets[index] = buckets[index]!.Next;
-            //size--;
+            size--;
 
             return true;
         }
@@ -202,7 +202,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             }
 
             previous.Next = previous.Next.Next;
-            //size--;
+            size--;
 
             return true;
         }
