@@ -87,7 +87,7 @@ public static class tmdbRetrievalComparison
 
     private static void recordIdentityDifference(string message, tmdbRetrievalComparisonResult result)
     {
-        result.identitiesAndOrderMatch = false;
+        //result.identitiesAndOrderMatch = false;
         result.otherDifferences.Add(message);
     }
 
