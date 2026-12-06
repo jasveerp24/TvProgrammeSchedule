@@ -14,7 +14,8 @@ public static class tmdbAudienceRating
         }
         else
         {
-            return (Math.Round(rating.Value, 2, MidpointRounding.AwayFromZero), votes);
+            // return (Math.Round(rating.Value, 2, MidpointRounding.AwayFromZero), votes);
+            return (rating.Value, votes);
         }
     }
 }
