@@ -209,10 +209,10 @@ public class tmdbDatasetManifestService
             }
             if (episode == null || !validTitle(episode.name) || !validRuntime(episode.runtime) ||
                 !validDate(episode.airDate, minimumDate, maximumDate))
-            { continue;
-                //throw new InvalidDataException(
-                    //$"TMDB episode {manifestEpisode.episodeId} from series {selectedSeries.seriesId} " +
-                    //"is missing or no longer eligible.");
+            {
+                throw new InvalidDataException(
+                    $"TMDB episode {manifestEpisode.episodeId} from series {selectedSeries.seriesId} " +
+                    "is missing or no longer eligible.");
             }
             selected.episodes.Add(episode);
         }
