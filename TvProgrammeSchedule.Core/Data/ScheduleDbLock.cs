@@ -16,7 +16,7 @@ internal static class ScheduleDbLock
     private const string LockName = "ChannelGuru.ScheduleWrite";
 
     // How long to wait for another user's change to finish (milliseconds).
-    private const int WaitTimeMs = 5000;
+    private const int WaitTimeMs = 0;
 
     // Starts a transaction and takes the lock.
     // SQL Server lets go of the lock when the transaction is committed, rolled back or disposed,
