@@ -318,7 +318,7 @@ public class TmdbApiClient
         }
         catch (HttpRequestException exception)
         {
-                        throw new HttpRequestException("TMDB request failed: " + exception.Message);
+            throw safeHttpError(exception.StatusCode);
         }
         catch (JsonException)
         {
