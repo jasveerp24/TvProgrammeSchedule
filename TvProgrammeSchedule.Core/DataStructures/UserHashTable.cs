@@ -30,7 +30,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
         public UserHashTable(int capacity = InitialCapacity)
         {
-            if (capacity < 0)
+            if (capacity <= 0)
             {
                 throw new ArgumentException("Capacity must be positive.");
             }
