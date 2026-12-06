@@ -1,4 +1,4 @@
-﻿using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 
 namespace TvProgrammeSchedule.Core.Services;
 
@@ -25,6 +25,8 @@ public class agentImportProposal
     public int minimumVotes { get; set; }        // 0 = no minimum
     public string language { get; set; } = string.Empty;     // empty = any
     public string notApplied { get; set; } = string.Empty;   // shown to the admin
+    public string matchKind { get; set; } = string.Empty;
+    public string matchText { get; set; } = string.Empty;
     public int suggestedYearFrom { get; set; }   // 0 = no suggestion
     public int suggestedYearTo { get; set; }
     public string explanation { get; set; } = string.Empty;

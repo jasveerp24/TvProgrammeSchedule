@@ -22,12 +22,26 @@ public class tmdbDiscoveryFilters
     public double minimumRating { get; set; }               // 0 = no minimum
     public int minimumVotes { get; set; }                   // 0 = no minimum
     public string language { get; set; } = string.Empty;    // empty = any
+    public string matchKind { get; set; } = string.Empty;
+    public string matchText { get; set; } = string.Empty;
+    internal int matchId { get; set; }
+    internal List<tmdbMovieSummary>? collectionMovies { get; set; }
+    internal bool hasMatch => matchKind.Length > 0;
 }
 
 public class tmdbMovieSummary
 {
     public int id { get; set; }
     public string? title { get; set; }
+    [JsonPropertyName("original_title")]
+    public string? originalTitle { get; set; }
+    [JsonPropertyName("original_language")]
+    public string? originalLanguage { get; set; }
+    [JsonPropertyName("vote_average")]
+    public double? voteAverage { get; set; }
+    [JsonPropertyName("vote_count")]
+    public int? voteCount { get; set; }
+    public bool adult { get; set; }
 
     [JsonPropertyName("release_date")]
     public string? releaseDate { get; set; }
@@ -40,6 +54,15 @@ public class tmdbSeriesSummary
 {
     public int id { get; set; }
     public string? name { get; set; }
+    [JsonPropertyName("original_name")]
+    public string? originalName { get; set; }
+    [JsonPropertyName("original_language")]
+    public string? originalLanguage { get; set; }
+    [JsonPropertyName("vote_average")]
+    public double? voteAverage { get; set; }
+    [JsonPropertyName("vote_count")]
+    public int? voteCount { get; set; }
+    public bool adult { get; set; }
 
     [JsonPropertyName("first_air_date")]
     public string? firstAirDate { get; set; }

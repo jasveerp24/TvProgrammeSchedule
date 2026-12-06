@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using Microsoft.SemanticKernel;
 using TvProgrammeSchedule.Core.Api;
 
@@ -15,6 +15,8 @@ public class TmdbAgentPlugin
     private readonly TmdbApiClient apiClient;
     private readonly HashSet<int> existingMovieIds;
     private readonly HashSet<int> existingSeriesIds;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string kind, string text, double rating, int votes, string language, int newCount)> verifiedMatches = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> attemptedMatches = new();
 
     public TmdbAgentPlugin(agentImportRequest request, TmdbApiClient apiClient,
         HashSet<int> existingMovieIds, HashSet<int> existingSeriesIds)
@@ -40,7 +42,9 @@ public class TmdbAgentPlugin
         [Description("Minimum number of TMDB votes, or 0 for none")] int minimumVotes,
         [Description("Two-letter language code such as 'en', or empty for any")]
         string language,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [Description("Optional match type: title, keyword, collection, company, network, anime or family; empty for none")] string matchKind = "",
+        [Description("Exact phrase from the instructions to match; Netflix for network, anime for anime, family-friendly for family")] string matchText = "")
     {
         string? problem = checkFilters(minimumRating, minimumVotes, language);
         if (problem == null)
@@ -52,17 +56,34 @@ public class TmdbAgentPlugin
             return "Rejected: " + problem;
         }
 
+        if (!string.IsNullOrEmpty(matchKind) || !string.IsNullOrEmpty(matchText))
+        {
+            attemptedMatches[type] = true;
+            verifiedMatches.TryRemove(type, out _);
+            if (yearFrom != request.yearFrom || yearTo != request.yearTo)
+                return "Rejected: advanced matching must use the form's year range.";
+        }
+        problem = checkMatch(matchKind, matchText, type, genreId);
+        if (problem != null) return "Rejected: " + problem;
         tmdbDiscoveryFilters filters = new tmdbDiscoveryFilters
         {
             minimumRating = minimumRating,
             minimumVotes = minimumVotes,
-            language = language
+            language = language,
+            matchKind = matchKind,
+            matchText = matchText
         };
         DateOnly firstDate = new DateOnly(yearFrom, 1, 1);
         DateOnly lastDate = new DateOnly(yearTo, 12, 31);
+        if (filters.hasMatch)
+        {
+            try { await apiClient.resolveMatchAsync(filters, type, genreId, cancellationToken); }
+            catch (InvalidDataException error) { return "Rejected: " + error.Message; }
+        }
         int total = 0;
         int checkedCount = 0;
         int newCount = 0;
+        HashSet<int> sampledIds = new();
 
         for (int page = 1; page <= pagesToCheck; page++)
         {
@@ -93,6 +114,7 @@ public class TmdbAgentPlugin
 
             foreach (int id in ids)
             {
+                if (filters.hasMatch && !sampledIds.Add(id)) continue;
                 checkedCount++;
                 if ((type == "movie" && !existingMovieIds.Contains(id)) ||
                     (type == "tv" && !existingSeriesIds.Contains(id)))
@@ -106,6 +128,11 @@ public class TmdbAgentPlugin
             }
         }
 
+        if (filters.hasMatch)
+        {
+            verifiedMatches[type] = (matchKind, matchText, minimumRating, minimumVotes, language, newCount);
+            return $"Sampled up to {pagesToCheck} pages: {newCount} new matching titles, {checkedCount} matching titles checked. This is a lower bound, not a full availability count.";
+        }
         if (checkedCount >= total)
         {
             return $"{total} titles match; {newCount} are not yet in our database.";
@@ -134,7 +161,9 @@ public class TmdbAgentPlugin
         [Description("Suggested first year if too few titles were found, or 0")]
         int suggestedYearFrom = 0,
         [Description("Suggested last year if too few titles were found, or 0")]
-        int suggestedYearTo = 0)
+        int suggestedYearTo = 0,
+        [Description("Same optional match type used for the availability checks")] string matchKind = "",
+        [Description("Same exact match phrase used for the availability checks")] string matchText = "")
     {
         if (movieCount < 0 || movieCount > request.movieCount ||
             seriesCount < 0 || seriesCount > request.seriesCount)
@@ -148,6 +177,20 @@ public class TmdbAgentPlugin
             return Task.FromResult("Rejected: " + problem);
         }
 
+        if (matchKind == null || matchText == null) return Task.FromResult("Rejected: match criteria cannot be null.");
+        if (matchKind.Length != 0 || matchText.Length != 0)
+        {
+            if (movieCount == 0 && seriesCount == 0)
+                return Task.FromResult("Rejected: no matching titles were proposed. Adjust the criteria.");
+            if (movieCount > 0 && !wasMatchChecked("movie", matchKind, matchText, minimumRating, minimumVotes, language, movieCount))
+                return Task.FromResult("Rejected: movie match was not successfully checked with the same filters and sufficient sampled titles.");
+            if (seriesCount > 0 && !wasMatchChecked("tv", matchKind, matchText, minimumRating, minimumVotes, language, seriesCount))
+                return Task.FromResult("Rejected: series match was not successfully checked with the same filters and sufficient sampled titles.");
+        }
+        else if ((movieCount > 0 && attemptedMatches.ContainsKey("movie")) || (seriesCount > 0 && attemptedMatches.ContainsKey("tv")))
+        {
+            return Task.FromResult("Rejected: an attempted match cannot be silently removed. Adjust the instructions and run again.");
+        }
         proposal = new agentImportProposal
         {
             movieCount = movieCount,
@@ -156,10 +199,27 @@ public class TmdbAgentPlugin
             minimumVotes = minimumVotes,
             language = language,
             notApplied = notApplied,
+            matchKind = matchKind,
+            matchText = matchText,
             suggestedYearFrom = suggestedYearFrom,
             suggestedYearTo = suggestedYearTo
         };
         return Task.FromResult("Proposal recorded for administrator approval.");
+    }
+
+    private bool wasMatchChecked(string type, string kind, string text, double rating, int votes, string language, int requested)
+    {
+        return verifiedMatches.TryGetValue(type, out var match) && match.kind == kind && match.text == text &&
+            match.rating == rating && match.votes == votes && match.language == language && match.newCount >= requested;
+    }
+
+    private string? checkMatch(string kind, string text, string type, int genreId)
+    {
+        string? problem = tmdbMatchCriteria.validate(kind, text, type, genreId);
+        if (problem != null) return problem;
+        if (kind.Length > 0 && !tmdbMatchCriteria.normalise(request.description).Contains(tmdbMatchCriteria.normalise(text), StringComparison.Ordinal))
+            return "The match phrase must occur in the administrator's instructions.";
+        return null;
     }
 
     // Returns null when the search matches the form, otherwise the reason for Gemini.
@@ -195,7 +255,7 @@ public class TmdbAgentPlugin
     private static string? checkFilters(double minimumRating, int minimumVotes,
         string language)
     {
-        if (minimumRating < 0 || minimumRating > 10)
+        if (!double.IsFinite(minimumRating) || minimumRating < 0 || minimumRating > 10)
         {
             return "minimum rating must be between 0 and 10.";
         }
@@ -203,8 +263,8 @@ public class TmdbAgentPlugin
         {
             return "minimum votes cannot be negative.";
         }
-        if (language.Length != 0 && (language.Length != 2 ||
-            !char.IsAsciiLetterLower(language[0]) || !char.IsAsciiLetterLower(language[1])))
+        if (language == null || (language.Length != 0 && (language.Length != 2 ||
+            !char.IsAsciiLetterLower(language[0]) || !char.IsAsciiLetterLower(language[1]))))
         {
             return "language must be a two-letter lowercase code such as 'en'.";
         }

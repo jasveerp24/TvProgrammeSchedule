@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using TvProgrammeSchedule.Core.Api;
 
 namespace TvProgrammeSchedule.Core.Services;
@@ -72,6 +72,12 @@ public class tmdbFullCatalogueSelectionService
         validateOptions(options);
         tmdbDatasetPreview preview = new();
         List<(DateOnly startDate, DateOnly endDate)> periods = getDatePeriods(options);
+        if (options.filters.hasMatch)
+        {
+            periods = new() { (options.minimumDate, options.maximumDate) };
+            if (options.movieTarget > 0) await apiClient.resolveMatchAsync(options.filters, "movie", options.movieGenreId, cancellationToken);
+            if (options.seriesTarget > 0) await apiClient.resolveMatchAsync(options.filters, "tv", options.seriesGenreId, cancellationToken);
+        }
 
         Task<List<tmdbGenre>> movieGenresTask = apiClient.getMovieGenresAsync(cancellationToken);
         Task<List<tmdbGenre>> seriesGenresTask = apiClient.getSeriesGenresAsync(cancellationToken);
@@ -168,8 +174,15 @@ public class tmdbFullCatalogueSelectionService
             (DateOnly startDate, DateOnly endDate) period = periods[periodIndex];
             int periodTarget = getQuota(options.movieTarget, periods.Count, periodIndex);
             int periodSelected = 0;
-            List<genreCursor> cursors = createCursors(
-                genres, movieCategories, periodIndex * 3, options.movieGenreId);
+            List<genreCursor> cursors;
+            if (options.filters.hasMatch && options.movieGenreId == 0)
+            {
+                cursors = new() { new genreCursor("Matching movies", 0) };
+            }
+            else
+            {
+                cursors = createCursors(genres, movieCategories, periodIndex * 3, options.movieGenreId);
+            }
 
             // First pass: distribute the period quota evenly across genres.
             for (int genreIndex = 0; genreIndex < cursors.Count; genreIndex++)
@@ -237,7 +250,7 @@ public class tmdbFullCatalogueSelectionService
                 {
                     tmdbMovieSummary candidate = candidates[candidateIndex++];
                     if (candidate.id <= 0 || candidate.genreIds == null || candidate.genreIds.Count == 0 ||
-                        candidate.genreIds[0] != cursor.genreId ||
+                        (cursor.genreId > 0 && candidate.genreIds[0] != cursor.genreId) ||
                         !validDate(candidate.releaseDate, period.startDate, period.endDate) ||
                         selectedIds.Contains(candidate.id) || !inspectedIds.Add(candidate.id))
                     {
@@ -284,8 +297,15 @@ public class tmdbFullCatalogueSelectionService
             (DateOnly startDate, DateOnly endDate) period = periods[periodIndex];
             int periodTarget = getQuota(options.seriesTarget, periods.Count, periodIndex);
             int periodSelected = 0;
-            List<genreCursor> cursors = createCursors(
-                genres, seriesCategories, periodIndex * 2, options.seriesGenreId);
+            List<genreCursor> cursors;
+            if (options.filters.hasMatch && options.seriesGenreId == 0)
+            {
+                cursors = new() { new genreCursor("Matching series", 0) };
+            }
+            else
+            {
+                cursors = createCursors(genres, seriesCategories, periodIndex * 2, options.seriesGenreId);
+            }
 
             for (int genreIndex = 0; genreIndex < cursors.Count; genreIndex++)
             {
@@ -351,7 +371,7 @@ public class tmdbFullCatalogueSelectionService
                 }
 
                 if (candidate.id <= 0 || candidate.genreIds == null || candidate.genreIds.Count == 0 ||
-                    candidate.genreIds[0] != cursor.genreId ||
+                    (cursor.genreId > 0 && candidate.genreIds[0] != cursor.genreId) ||
                     !validDate(candidate.firstAirDate, period.startDate, period.endDate) ||
                     selectedIds.Contains(candidate.id) || !inspectedIds.Add(candidate.id))
                 {
@@ -517,7 +537,7 @@ public class tmdbFullCatalogueSelectionService
         return movie != null && movie.id > 0 && !movie.adult &&
             validTitle(movie.title) && validRuntime(movie.runtime) &&
             validDate(movie.releaseDate, start, end) &&
-            movie.genres != null && movie.genres.Count > 0 && movie.genres[0].id == expectedGenreId &&
+            movie.genres != null && movie.genres.Count > 0 && (expectedGenreId == 0 || movie.genres[0].id == expectedGenreId) &&
             !string.IsNullOrWhiteSpace(movie.genres[0].name);
     }
 
@@ -526,7 +546,7 @@ public class tmdbFullCatalogueSelectionService
     {
         return series != null && series.id > 0 && !series.adult &&
             validTitle(series.name) && validDate(series.firstAirDate, start, end) &&
-            series.genres != null && series.genres.Count > 0 && series.genres[0].id == expectedGenreId &&
+            series.genres != null && series.genres.Count > 0 && (expectedGenreId == 0 || series.genres[0].id == expectedGenreId) &&
             !string.IsNullOrWhiteSpace(series.genres[0].name);
     }
 

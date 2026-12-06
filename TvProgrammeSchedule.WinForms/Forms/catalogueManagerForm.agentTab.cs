@@ -1,4 +1,4 @@
-﻿using System.Net.Http;
+using System.Net.Http;
 using TvProgrammeSchedule.Core.Api;
 using TvProgrammeSchedule.Core.Services;
 using TvProgrammeSchedule.WinForms.Artwork;
@@ -21,7 +21,7 @@ public sealed partial class catalogueManagerForm
     private readonly NumericUpDown movieCount = new NumericUpDown { Minimum = 0, Maximum = agentImportRequestValidator.maximumMovies, Value = 20 };
     private readonly NumericUpDown seriesCount = new NumericUpDown { Minimum = 0, Maximum = agentImportRequestValidator.maximumSeries, Value = 5 };
     private readonly NumericUpDown episodesPerSeries = new NumericUpDown { Minimum = 1, Maximum = agentImportRequestValidator.maximumEpisodesPerSeries, Value = 6 };
-    private readonly TextBox description = Ui.TextBox("e.g. Japanese, rating 7+, at least 100 votes");
+    private readonly TextBox description = Ui.TextBox("e.g. Spider-Man, Japanese anime, rating 7+");
     private readonly Button suggestGenreButton = Ui.Button("Apply suggested genre", false);
     private readonly Label geminiLabel = Ui.Label("", 8, false);
     private readonly Label proposalStats = Ui.Label("No proposal yet", 9, true);
@@ -199,7 +199,7 @@ public sealed partial class catalogueManagerForm
         }
         else
         {
-            geminiLabel.Text = "AI supports minimum rating, vote count and original language. Choose genres above. Title, franchise and theme searches are not supported. Anime can suggest Animation (approximate). Run without AI ignores instructions.";
+            geminiLabel.Text = "AI: rating, votes, language and one title/theme/collection/company match, anime, Netflix TV or US G/PG movies. Without AI ignores instructions.";
         }
         suggestGenreButton.SetBounds(14, y + 48, Math.Max(1, card.ClientSize.Width - 28), 30);
         suggestGenreButton.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
@@ -764,6 +764,14 @@ public sealed partial class catalogueManagerForm
         if (proposal.language.Length > 0)
         {
             filters.Add($"language '{proposal.language}'");
+        }
+        if (proposal.matchKind.Length > 0)
+        {
+            string match = proposal.matchKind + ": " + proposal.matchText;
+            if (proposal.matchKind == "anime") match = "Animation (approximate anime)";
+            else if (proposal.matchKind == "family") match = "US G/PG certification (movies only)";
+            else if (proposal.matchKind == "network") match = "Netflix TV network (not proof of original production)";
+            filters.Add(match);
         }
         if (filters.Count == 0)
         {

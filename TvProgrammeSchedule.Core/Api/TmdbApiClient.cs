@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 
@@ -179,13 +179,34 @@ public class TmdbApiClient
     {
         validateDiscovery(minimumDate, maximumDate, page, genreId);
 
+        if (filters != null && filters.hasMatch)
+        {
+            await resolveMatchAsync(filters, "movie", genreId, cancellationToken);
+            if (filters.matchKind == "collection")
+            {
+                List<tmdbMovieSummary> items = filters.collectionMovies!;
+                return new tmdbDiscoveryPage<tmdbMovieSummary>
+                {
+                    page = page, totalPages = (items.Count + 19) / 20, totalResults = items.Count,
+                    results = items.Skip((page - 1) * 20).Take(20).Where(item => tmdbMatchCriteria.matchesMovie(item, minimumDate, maximumDate, genreId, filters)).ToList()
+                };
+            }
+            if (filters.matchKind == "title")
+            {
+                var result = await getAsync<tmdbDiscoveryPage<tmdbMovieSummary>>("search/movie?include_adult=false&language=en-US&query=" + Uri.EscapeDataString(filters.matchText) + $"&page={page}", cancellationToken);
+                result.results = result.results.Where(item => tmdbMatchCriteria.matchesMovie(item, minimumDate, maximumDate, genreId, filters)).ToList();
+                return result;
+            }
+        }
         string endpoint = "discover/movie" +
             $"?primary_release_date.gte={minimumDate:yyyy-MM-dd}" +
             $"&primary_release_date.lte={maximumDate:yyyy-MM-dd}" +
             "&include_adult=false&language=en-US&sort_by=popularity.desc" +
-            buildFilterQuery(genreId, filters) + $"&page={page}";
+            buildFilterQuery(effectiveGenre(genreId, filters), filters) + advancedQuery(filters) + $"&page={page}";
 
-        return await getAsync<tmdbDiscoveryPage<tmdbMovieSummary>>(endpoint, cancellationToken);
+        var movies = await getAsync<tmdbDiscoveryPage<tmdbMovieSummary>>(endpoint, cancellationToken);
+        if (filters != null && filters.hasMatch) movies.results = movies.results.Where(item => tmdbMatchCriteria.matchesMovie(item, minimumDate, maximumDate, genreId, filters)).ToList();
+        return movies;
     }
 
     // genreId 0 means all genres.
@@ -195,14 +216,26 @@ public class TmdbApiClient
     {
         validateDiscovery(minimumDate, maximumDate, page, genreId);
 
+        if (filters != null && filters.hasMatch)
+        {
+            await resolveMatchAsync(filters, "tv", genreId, cancellationToken);
+            if (filters.matchKind == "title")
+            {
+                var result = await getAsync<tmdbDiscoveryPage<tmdbSeriesSummary>>("search/tv?include_adult=false&language=en-US&query=" + Uri.EscapeDataString(filters.matchText) + $"&page={page}", cancellationToken);
+                result.results = result.results.Where(item => tmdbMatchCriteria.matchesSeries(item, minimumDate, maximumDate, genreId, filters)).ToList();
+                return result;
+            }
+        }
         string endpoint = "discover/tv" +
             $"?first_air_date.gte={minimumDate:yyyy-MM-dd}" +
             $"&first_air_date.lte={maximumDate:yyyy-MM-dd}" +
             "&include_adult=false&include_null_first_air_dates=false" +
             "&language=en-US&sort_by=popularity.desc" +
-            buildFilterQuery(genreId, filters) + $"&page={page}";
+            buildFilterQuery(effectiveGenre(genreId, filters), filters) + advancedQuery(filters) + $"&page={page}";
 
-        return await getAsync<tmdbDiscoveryPage<tmdbSeriesSummary>>(endpoint, cancellationToken);
+        var series = await getAsync<tmdbDiscoveryPage<tmdbSeriesSummary>>(endpoint, cancellationToken);
+        if (filters != null && filters.hasMatch) series.results = series.results.Where(item => tmdbMatchCriteria.matchesSeries(item, minimumDate, maximumDate, genreId, filters)).ToList();
+        return series;
     }
 
     public async Task<List<tmdbGenre>> getMovieGenresAsync(CancellationToken cancellationToken = default)
@@ -295,6 +328,69 @@ public class TmdbApiClient
             query += "&with_original_language=" + Uri.EscapeDataString(filters.language);
         }
         return query;
+    }
+
+    private static int effectiveGenre(int genreId, tmdbDiscoveryFilters? filters)
+    {
+        if (genreId == 0 && filters?.matchKind == "anime") return 16;
+        return genreId;
+    }
+
+    private static string advancedQuery(tmdbDiscoveryFilters? filters)
+    {
+        if (filters == null) return string.Empty;
+        if (filters.matchKind == "keyword") return $"&with_keywords={filters.matchId}";
+        if (filters.matchKind == "company") return $"&with_companies={filters.matchId}";
+        if (filters.matchKind == "network") return $"&with_networks={filters.matchId}";
+        if (filters.matchKind == "family") return "&region=US&certification_country=US&certification.gte=G&certification.lte=PG";
+        if (filters.matchKind == "anime") return string.Empty; // genre is set by the caller
+        return string.Empty;
+    }
+
+    internal async Task resolveMatchAsync(tmdbDiscoveryFilters filters, string type, int genreId, CancellationToken token)
+    {
+        string? problem = tmdbMatchCriteria.validate(filters.matchKind, filters.matchText, type, genreId);
+        if (problem != null) throw new ArgumentException(problem);
+        if (filters.matchKind == "title" || filters.matchKind == "family" || filters.matchKind == "anime" || !filters.hasMatch) return;
+        if (filters.matchId > 0 && (filters.matchKind != "collection" || filters.collectionMovies != null)) return;
+        if (filters.matchKind == "network")
+        {
+            // Verify the known Netflix network ID with TMDB; never guess network IDs.
+            tmdbNamedMatch network = await getAsync<tmdbNamedMatch>("network/213", token);
+            if (network.id != 213 || tmdbMatchCriteria.normalise(network.name) != "netflix")
+                throw new InvalidDataException("Netflix network could not be verified with TMDB.");
+            filters.matchId = network.id;
+            return;
+        }
+        string query = filters.matchText;
+        if (filters.matchKind == "company" && tmdbMatchCriteria.normalise(query) == "marvel") query = "Marvel Studios";
+        var matches = await getAsync<tmdbDiscoveryPage<tmdbNamedMatch>>("search/" + filters.matchKind + "?query=" + Uri.EscapeDataString(query) + "&page=1", token);
+        string expected = tmdbMatchCriteria.normalise(query);
+        List<tmdbNamedMatch> exact = matches.results.Where(item => item.id > 0 &&
+            (tmdbMatchCriteria.normalise(item.name) == expected ||
+            (filters.matchKind == "collection" && tmdbMatchCriteria.normalise(item.name) == expected + "collection"))).ToList();
+        if (exact.Count != 1) throw new InvalidDataException("TMDB did not return a unique exact match for the requested " + filters.matchKind + ". Adjust the search phrase.");
+        if (filters.matchKind == "collection")
+        {
+            var collection = await getAsync<tmdbCollectionMatch>($"collection/{exact[0].id}?language=en-US", token);
+            if (collection.id != exact[0].id) throw new InvalidDataException("TMDB returned a different collection.");
+            filters.collectionMovies = collection.parts;
+        }
+        filters.matchId = exact[0].id;
+    }
+
+    private sealed class tmdbNamedMatch
+    {
+        public tmdbNamedMatch() { }
+        public int id { get; set; }
+        public string? name { get; set; }
+    }
+
+    private sealed class tmdbCollectionMatch
+    {
+        public tmdbCollectionMatch() { }
+        public int id { get; set; }
+        public List<tmdbMovieSummary> parts { get; set; } = new();
     }
 
     private async Task<T> getAsync<T>(string endpoint, CancellationToken cancellationToken)
