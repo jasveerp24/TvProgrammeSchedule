@@ -25,7 +25,7 @@ namespace TvProgrammeSchedulingSystem.Services
 
         // Failed attempts per username, ignoring upper and lower case
         private readonly Dictionary<string, LoginAttempts> attempts =
-                       new Dictionary<string, LoginAttempts>(StringComparer.Ordinal);
+            new Dictionary<string, LoginAttempts>(StringComparer.OrdinalIgnoreCase);
 
         // Login runs on a background thread, so the attempts dictionary is locked
         private readonly object attemptsGate = new object();
