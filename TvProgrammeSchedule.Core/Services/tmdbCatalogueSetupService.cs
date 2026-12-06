@@ -270,7 +270,8 @@ public class tmdbCatalogueSetupService
             datasetVersion = manifest.datasetVersion.ToLowerInvariant(),
             manifest.minimumDate,
             manifest.maximumDate,
-            movieIds = manifest.movieIds.OrderBy(id => id).ToArray(),
+            // movieIds = manifest.movieIds.OrderBy(id => id).ToArray(),
+            movieIds = manifest.movieIds.ToArray(),
             series = manifest.series.OrderBy(series => series.seriesId).Select(series => new
             {
                 series.seriesId,
