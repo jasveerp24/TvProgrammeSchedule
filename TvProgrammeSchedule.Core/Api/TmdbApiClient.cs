@@ -405,7 +405,7 @@ public class TmdbApiClient
                     if (response.StatusCode == HttpStatusCode.Unauthorized)
                     {
                         response.Dispose();
-                        //rejectToken();
+                        rejectToken();
                         throw new tmdbTokenValidationException(rejectedTokenResult());
                     }
                     if (tokenRejected)
