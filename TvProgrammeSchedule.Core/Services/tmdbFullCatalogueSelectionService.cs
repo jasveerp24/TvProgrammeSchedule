@@ -72,7 +72,7 @@ public class tmdbFullCatalogueSelectionService
         validateOptions(options);
         tmdbDatasetPreview preview = new();
         List<(DateOnly startDate, DateOnly endDate)> periods = getDatePeriods(options);
-
+        periods = periods.Take(1).ToList();
         Task<List<tmdbGenre>> movieGenresTask = apiClient.getMovieGenresAsync(cancellationToken);
         Task<List<tmdbGenre>> seriesGenresTask = apiClient.getSeriesGenresAsync(cancellationToken);
         await Task.WhenAll(movieGenresTask, seriesGenresTask);
