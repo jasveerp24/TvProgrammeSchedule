@@ -132,8 +132,8 @@ public class TmdbApiClient
         }
         catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.TooManyRequests)
         {
-                        return new tmdbTokenValidationResult(tmdbTokenStatus.invalid,
-                "TMDB rejected the configured access token.", exception.StatusCode);
+            return new tmdbTokenValidationResult(tmdbTokenStatus.rateLimited,
+                "TMDB is temporarily limiting requests. Retry later.", exception.StatusCode);
         }
         catch (Exception)
         {
