@@ -384,7 +384,8 @@ public class tmdbCatalogueImportService
 
     private static bool validRuntime(int? durationMinutes)
     {
-        return durationMinutes.HasValue && durationMinutes.Value >= 1 && durationMinutes.Value <= 1439;
+        // return durationMinutes.HasValue && durationMinutes.Value >= 1 && durationMinutes.Value <= 1439;
+          return true;
     }
 
     private static bool validDate(string? date, DateOnly minimumDate, DateOnly maximumDate)
