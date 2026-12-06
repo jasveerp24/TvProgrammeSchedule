@@ -239,7 +239,7 @@ public class UserService
         string expectedPassword = original.Password;
 
         // Slow password work runs before entering the cache gate.
-        string replacementHash = await Task.Run(() =>
+                string replacementHash = await cache.WriteAsync(() => Task.Run(() =>
         {
             if (!PasswordHasher.VerifyPassword(
                     currentPassword, expectedPassword))
@@ -249,7 +249,7 @@ public class UserService
             }
 
             return PasswordHasher.HashPassword(newPassword);
-        });
+        }));
 
         await cache.WriteAsync(async () =>
         {
