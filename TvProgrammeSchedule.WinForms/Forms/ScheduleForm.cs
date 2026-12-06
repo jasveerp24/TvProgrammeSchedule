@@ -23,9 +23,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private List<Channel> allChannels = new List<Channel>();
         private int loadVersion;
         private Schedule? selectedEntry;
-        private readonly Button changeTimes = Ui.Button("Change times", false);
+        private readonly Button changeTimes = Ui.IconButton("Change times", "clock", true, "white");
         private readonly Button deleteEntry = Ui.IconButton("Delete", "trash-2", false, "red");
         private readonly Panel timeline = new Panel();
+        private scheduleTimeline? timelineView;
+        private readonly scheduleChannelColumn channelColumn;
+        private readonly Label detailStatus = Ui.Label("", 9, true);
+        private readonly Button nowButton = Ui.IconButton("Now", "locate-fixed", false, "blue");
+        private readonly Label detailDuration = Ui.Label("", 9, false);
         private readonly Label loadingTimeline = Ui.Label("Loading schedule…", 10, true);
         private readonly DateTimePicker date = new DateTimePicker();
         private readonly ComboBox channelFilter = Ui.Combo("All Channels");
@@ -37,7 +42,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label detailGenre = Ui.Label("", 9, false);
         private readonly Label detailRating = Ui.Label("", 9, false);
         private readonly Label detailDescription = Ui.Label("", 9, false);
-        private readonly Panel art = new Panel();
+        private readonly Panel art = new roundedSurfacePanel();
 
         public ScheduleForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
@@ -52,11 +57,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
             BackColor = Ui.Background;
 
             Panel left = Ui.Card();
-            left.Padding = new Padding(0);
+            left.Padding = new Padding(5);
             timeline.Dock = DockStyle.Fill;
             timeline.AutoScroll = true;
             timeline.BackColor = Color.White;
-            left.Controls.Add(timeline);
+            Panel timelineArea = new() { Dock = DockStyle.Fill, BackColor = Color.White };
+            channelColumn = new scheduleChannelColumn(timeline);
+            timelineArea.Controls.Add(timeline);
+            timelineArea.Controls.Add(channelColumn);
+            left.Controls.Add(timelineArea);
+            left.Controls.Add(buildTimelineLegend());
             loadingTimeline.BackColor = Ui.PaleBlue;
             loadingTimeline.ForeColor = Ui.Blue;
             loadingTimeline.AutoSize = false;
@@ -68,7 +78,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             loadingTimeline.BringToFront();
             Panel right = BuildDetails();
             Controls.Add(Ui.PageLayout("Schedule", "Broadcasts for the selected day",
-                BuildFilters(), Ui.TwoColumnContent(left, right), "calendar", () => FillChannelsAsync(true)));
+                BuildFilters(), Ui.TwoColumnContent(left, right), "calendar-days", () => FillChannelsAsync(true)));
 
             date.Value = DateTime.Today;
             date.ValueChanged += async delegate { await RefreshTimelineAsync(); };
@@ -122,66 +132,180 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return panel;
         }
 
+        private TableLayoutPanel buildTimelineLegend()
+        {
+            TableLayoutPanel footer = new TableLayoutPanel
+            {
+                Dock = DockStyle.Bottom, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2, RowCount = 1, BackColor = Color.White, Padding = new Padding(8, 5, 8, 5)
+            };
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 106));
+            footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            FlowLayoutPanel legend = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = Color.White, Margin = Padding.Empty, WrapContents = true
+            };
+            legend.Controls.Add(createLegendItem("Scheduled", ColorTranslator.FromHtml("#D6E8FC"), ColorTranslator.FromHtml("#CDEFF3")));
+            if (preferencesService.account.highlightLiveBroadcasts) legend.Controls.Add(createLegendItem("On air", Ui.Blue, scheduleTimeline.accentColour(1)));
+            if (preferencesService.account.showCurrentTimeMarker) legend.Controls.Add(createLegendItem("Current time", Ui.currentTimeRed, Color.Empty));
+            nowButton.Size = new Size(90, 30);
+            nowButton.Margin = new Padding(5, 0, 0, 0);
+            nowButton.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+            nowButton.Enabled = false;
+            nowButton.AccessibleName = "Scroll to current time";
+            nowButton.Click += delegate
+            {
+                if (timelineView == null || timelineView.currentTimePosition < 0) return;
+                int target = Math.Max(0, timelineView.currentTimePosition - timeline.ClientSize.Width / 2);
+                timeline.AutoScrollPosition = new Point(target, -timeline.AutoScrollPosition.Y);
+                channelColumn.Invalidate();
+            };
+            footer.Controls.Add(legend, 0, 0);
+            footer.Controls.Add(nowButton, 1, 0);
+            return footer;
+        }
+
+        private static Panel createLegendItem(string title, Color first, Color second)
+        {
+            Panel item = new Panel { Height = 28, Margin = new Padding(0, 0, 9, 0) };
+            Label label = Ui.Label(title, 8, false);
+            label.ForeColor = Ui.Muted;
+            label.Location = new Point(32, 6);
+            if (second.IsEmpty) label.Left = 14;
+            item.Width = label.Right + 5;
+            item.Controls.Add(label);
+            item.Paint += (sender, args) =>
+            {
+                using SolidBrush firstBrush = new SolidBrush(first);
+                if (second.IsEmpty) args.Graphics.FillRectangle(firstBrush, 4, 5, 3, 18);
+                else
+                {
+                    args.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    using var firstShape = Ui.RoundedPath(new Rectangle(2, 8, 12, 12), 3);
+                    using var secondShape = Ui.RoundedPath(new Rectangle(17, 8, 12, 12), 3);
+                    args.Graphics.FillPath(firstBrush, firstShape);
+                    using SolidBrush secondBrush = new SolidBrush(second);
+                    args.Graphics.FillPath(secondBrush, secondShape);
+                }
+            };
+            return item;
+        }
+
         private Panel BuildDetails()
         {
             Panel card = Ui.Card();
-            art.Location = new Point(13, 13);
-            art.Height = 105;
-            art.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            art.Width = 230;
-            art.BackColor = Color.FromArgb(159, 198, 244);
-            art.Paint += DrawLandscape;
-            card.Controls.Add(art);
+            card.Padding = new Padding(14);
+            TableLayoutPanel content = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1, RowCount = 0, Margin = Padding.Empty, BackColor = Color.White
+            };
+            content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            card.Controls.Add(content);
 
-            detailTitle.Location = new Point(13, 133);
-            detailTitle.MaximumSize = new Size(225, 0);
-            card.Controls.Add(detailTitle);
-            detailSubtitle.Location = new Point(13, 169);
+            Label heading = Ui.Label("Broadcast details", 11, true);
+            addDetailRow(content, heading, 10);
+            art.Height = 90;
+            art.Dock = DockStyle.Top;
+            art.BackColor = Ui.PaleBlue;
+            Ui.RoundCorners(art, 8);
+            PictureBox artworkIcon = new PictureBox
+            {
+                Size = new Size(36, 36), Image = Ui.SmallIcon("clapperboard", "blue", 36),
+                SizeMode = PictureBoxSizeMode.CenterImage, TabStop = false,
+                AccessibleName = "Programme artwork placeholder"
+            };
+            art.Controls.Add(artworkIcon);
+            Ui.centreChild(art, artworkIcon);
+            addDetailRow(content, art, 12);
+            detailTitle.Font = Ui.DisplayFont(16);
+            addDetailRow(content, detailTitle, 4);
             detailSubtitle.ForeColor = Ui.Muted;
-            detailSubtitle.MaximumSize = new Size(225, 0);
-            card.Controls.Add(detailSubtitle);
-            detailTime.Location = new Point(13, 215);
-            card.Controls.Add(detailTime);
-            detailChannel.Location = new Point(13, 246);
-            card.Controls.Add(detailChannel);
-            detailGenre.Location = new Point(13, 279);
-            card.Controls.Add(detailGenre);
-            detailRating.Location = new Point(13, 312);
-            card.Controls.Add(detailRating);
+            addDetailRow(content, detailSubtitle, 8);
+            addDetailRow(content, detailStatus, 12);
+            addDetailMetric(content, detailTime, "clock", "blue", 7);
+            addDetailMetric(content, detailChannel, "radio-tower", "blue", 7);
+            addDetailMetric(content, detailGenre, "tags", "blue", 7);
+            addDetailMetric(content, detailDuration, "timer", "blue", 7);
+            addDetailMetric(content, detailRating, "star", "amber", 12);
 
-            // Only Admin and Scheduler see these, and only when a broadcast is selected
-            changeTimes.Location = new Point(13, 343);
-            changeTimes.Width = 112;
             changeTimes.Visible = false;
             changeTimes.Click += delegate { ChangeTimes(); };
-            card.Controls.Add(changeTimes);
-            deleteEntry.Location = new Point(132, 343);
-            deleteEntry.Width = 95;
-            deleteEntry.ForeColor = Ui.Red;
+            changeTimes.Height = 36;
+            changeTimes.Dock = DockStyle.Top;
+            addDetailRow(content, changeTimes, 7);
             deleteEntry.Visible = false;
+            deleteEntry.ForeColor = Ui.Red;
             deleteEntry.Click += delegate { DeleteBroadcast(); };
-            card.Controls.Add(deleteEntry);
-
+            deleteEntry.Height = 36;
+            deleteEntry.Dock = DockStyle.Top;
+            addDetailRow(content, deleteEntry, 14);
             Label descHeading = Ui.Label("Description", 10, true);
-            descHeading.Location = new Point(13, 390);
-            card.Controls.Add(descHeading);
-            detailDescription.Location = new Point(13, 417);
-            detailDescription.MaximumSize = new Size(220, 0);
-            card.Controls.Add(detailDescription);
+            addDetailRow(content, descHeading, 5);
+            addDetailRow(content, detailDescription, 8);
+
+            void fitLabels()
+            {
+                int width = Math.Max(80, card.ClientSize.Width - card.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - 4);
+                foreach (Control child in content.Controls)
+                {
+                    if (child is Label label && label.MaximumSize.Width != width)
+                        label.MaximumSize = new Size(width, 0);
+                }
+            }
+            card.SizeChanged += delegate { fitLabels(); };
+            fitLabels();
             return Ui.ScrollingCard(card);
         }
 
-        private void DrawLandscape(object? sender, PaintEventArgs e)
+        private static void addDetailMetric(TableLayoutPanel content, Label label, string iconName, string colour, int bottomMargin)
         {
-            Graphics g = e.Graphics;
-            int w = art.ClientSize.Width;
-            int h = art.ClientSize.Height;
-            using (SolidBrush brush = new SolidBrush(Color.FromArgb(32, 116, 232)))
-                g.FillPolygon(brush, new Point[] { new Point(0, h), new Point(w / 4, 25),
-                    new Point(w / 2, h - 20), new Point(w * 3 / 4, 10), new Point(w, h) });
-            using (SolidBrush brush = new SolidBrush(Ui.Navy))
-                g.FillPolygon(brush, new Point[] { new Point(0, h), new Point(w * 2 / 5, h - 40),
-                    new Point(w * 3 / 5, h - 17), new Point(w, h - 35), new Point(w, h) });
+            TableLayoutPanel row = new() { ColumnCount = 2, RowCount = 1, AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Color.White };
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 28));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            row.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            PictureBox icon = new() { Image = Ui.SmallIcon(iconName, colour, 17), SizeMode = PictureBoxSizeMode.CenterImage,
+                Size = new Size(22, 22), Margin = Padding.Empty };
+            label.Margin = new Padding(0, 3, 0, 0);
+            row.Controls.Add(icon, 0, 0);
+            row.Controls.Add(label, 1, 0);
+            row.SizeChanged += delegate { label.MaximumSize = new Size(Math.Max(60, row.ClientSize.Width - 30), 0); };
+            // Empty details keep the row hidden until the selected broadcast supplies text.
+            label.TextChanged += delegate { row.Visible = !string.IsNullOrEmpty(label.Text); };
+            addDetailRow(content, row, bottomMargin);
+            row.Visible = !string.IsNullOrEmpty(label.Text);
+        }
+
+        private static void addDetailRow(TableLayoutPanel content, Control child, int bottomMargin)
+        {
+            int row = content.RowCount++;
+            content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            child.Margin = new Padding(0, 0, 0, bottomMargin);
+            child.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            content.Controls.Add(child, 0, row);
+        }
+
+        private void updateDetailStatus()
+        {
+            string text = string.Empty;
+            Color colour = Ui.Muted;
+            if (selectedEntry != null && date.Value.Date == DateTime.Today)
+            {
+                DateTime now = DateTime.Now;
+                if (StartOf(selectedEntry) <= now && now < EndOf(selectedEntry))
+                {
+                    text = "●  On air";
+                    colour = Ui.Blue;
+                }
+                else if (now < StartOf(selectedEntry)) text = "Upcoming broadcast";
+                else text = "Broadcast ended";
+            }
+            else if (selectedEntry != null) text = "Scheduled broadcast";
+            if (detailStatus.Text != text) detailStatus.Text = text;
+            if (detailStatus.ForeColor != colour) detailStatus.ForeColor = colour;
         }
 
         // refresh = true (the Refresh button) reloads the channel hash table and the schedule tree
@@ -200,6 +324,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 if (!refresh) allChannels = new List<Channel>(); // a failed refresh keeps the last list
             }
 
+            if (IsDisposed || Disposing) return;
             string? chosen = channelFilter.SelectedItem as string;
             channelFilter.Items.Clear();
             channelFilter.Items.Add("All Channels");
@@ -241,15 +366,18 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private async Task RefreshTimelineAsync()
         {
-            if (channelFilter.SelectedItem == null) return;
+            if (IsDisposed || Disposing || channelFilter.SelectedItem == null) return;
             // Ignore results from an older request if the user changed the filters meanwhile
             int version = ++loadVersion;
+            DateTime requestedDay = date.Value.Date;
+            if (timelineView != null && timelineView.displayedDay != requestedDay) timelineView.setClockEnabled(false);
+            nowButton.Enabled = false;
             loadingTimeline.Visible = true;
             loadingTimeline.BringToFront();
             try
             {
-                List<Schedule> loaded = await scheduleService.GetByDateAsync(date.Value.Date);
-                if (version != loadVersion) return;
+                List<Schedule> loaded = await scheduleService.GetByDateAsync(requestedDay);
+                if (version != loadVersion || IsDisposed || Disposing) return;
 
                 List<Channel> channels = allChannels.ToList();
                 List<Schedule> entries = loaded.Where(s => s.Programme != null).ToList();
@@ -262,120 +390,87 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     entries = entries.Where(s =>
                         s.Programme!.Title.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
 
-                while (timeline.Controls.Count > 0)
-                {
-                    Control oldCanvas = timeline.Controls[0];
-                    timeline.Controls.RemoveAt(0);
-                    oldCanvas.Dispose();
-                }
-                DateTime day = date.Value.Date;
+                DateTime day = requestedDay;
                 int firstHour = 6;
                 int lastHour = 13;
                 if (entries.Count > 0)
                 {
                     firstHour = Math.Min(6, entries.Min(item => (int)(VisibleStartMinutes(item, day) / 60)));
-                    // Hours past 24 show the early hours of the next day for broadcasts that run past midnight
+                    // Retain the next-day portion of an overnight broadcast.
                     lastHour = Math.Max(13, entries.Max(item => (int)Math.Ceiling((EndOf(item) - day).TotalHours)));
                 }
-                int width = 154 + (lastHour - firstHour + 1) * 120;
-                int height = 43 + Math.Max(1, channels.Count) * 58;
-                if (entries.Count == 0) height = Math.Max(height, 136);
-                Panel canvas = new Panel { Size = new Size(width, height), BackColor = Color.White };
-                timeline.Controls.Add(canvas);
-                if (entries.Count == 0)
+                if (day == DateTime.Today)
                 {
-                    Panel emptyCard = Ui.Card();
-                    emptyCard.Location = new Point(165, 54);
-                    emptyCard.Size = new Size(390, 68);
-                    PictureBox emptyIcon = new PictureBox { Image = Ui.SmallIcon("calendar", "blue", 26), SizeMode = PictureBoxSizeMode.CenterImage, Location = new Point(10, 13), Size = new Size(42, 42), BackColor = Ui.PaleBlue };
-                    Ui.RoundCorners(emptyIcon, 9);
-                    emptyCard.Controls.Add(emptyIcon);
-                    Label emptyTitle = Ui.Label("No scheduled broadcasts", 11, true);
-                    emptyTitle.Location = new Point(62, 11);
-                    emptyCard.Controls.Add(emptyTitle);
-                    Label emptyHint = Ui.Label("Change the selected date or filters.", 9, false);
-                    emptyHint.ForeColor = Ui.Muted;
-                    emptyHint.Location = new Point(62, 35);
-                    emptyCard.Controls.Add(emptyHint);
-                    canvas.Controls.Add(emptyCard);
-                    ShowEmptyDetails();
+                    firstHour = Math.Min(firstHour, DateTime.Now.Hour);
+                    lastHour = Math.Max(lastHour, 23);
                 }
 
-                Label chHeader = Ui.Label("Channel", 9, false);
-                chHeader.Location = new Point(12, 14);
-                chHeader.ForeColor = Ui.Muted;
-                canvas.Controls.Add(chHeader);
-                for (int hour = firstHour; hour <= lastHour; hour++)
+                int previousSelection = selectedEntry?.ScheduleId ?? 0;
+                Point previousScroll = timeline.AutoScrollPosition;
+                bool keepScroll = timelineView != null && timelineView.displayedDay == day;
+                scheduleTimeline canvas = new scheduleTimeline(day, firstHour, lastHour, channels, entries, ShowDetails);
+                canvas.liveTimeChanged += delegate
                 {
-                    Label tick = Ui.Label((hour % 24).ToString("00") + ":00", 9, false);
-                    tick.ForeColor = Ui.Muted;
-                    tick.Location = new Point(154 + (hour - firstHour) * 120, 14);
-                    canvas.Controls.Add(tick);
-                }
-
-                for (int i = 0; i < channels.Count; i++)
+                    updateDetailStatus();
+                    bool enabled = !loadingTimeline.Visible && canvas.currentTimePosition >= 0;
+                    if (nowButton.Enabled != enabled) nowButton.Enabled = enabled;
+                };
+                timeline.SuspendLayout();
+                try
                 {
-                    Channel channel = channels[i];
-                    int rowTop = 43 + i * 58;
-                    Panel band = new Panel
+                    while (timeline.Controls.Count > 0)
                     {
-                        Location = new Point(0, rowTop),
-                        Size = new Size(width, 57),
-                        BackColor = GetTimelineBackground(i)
-                    };
-                    canvas.Controls.Add(band);
-                    Label channelName = Ui.Label(channel.ChannelNum + "  " + channel.Name, 9, true);
-                    channelName.Location = new Point(10, 17);
-                    band.Controls.Add(channelName);
-
-                    List<Schedule> rowEntries = entries.Where(s => s.ChannelId == channel.ChannelId)
-                        .OrderBy(s => StartOf(s)).ToList();
-                    foreach (Schedule entry in rowEntries)
-                    {
-                        Programme programme = entry.Programme!;
-                        double startMinutes = VisibleStartMinutes(entry, day);
-                        int x = 154 + (int)(startMinutes - firstHour * 60) * 2;
-                        int itemWidth = Math.Max(24, (int)((EndOf(entry) - day).TotalMinutes - startMinutes) * 2 - 4);
-                        Button item = new Button
-                        {
-                            Text = StartOf(entry).ToString("HH:mm") + "\n" + programme.Title,
-                            TextAlign = ContentAlignment.MiddleLeft,
-                            Location = new Point(x, 7),
-                            Size = new Size(itemWidth, 44),
-                            BackColor = Ui.PaleBlue,
-                            ForeColor = Ui.Ink,
-                            FlatStyle = FlatStyle.Flat,
-                            Font = new Font("Segoe UI", 8, FontStyle.Regular),
-                            Cursor = Cursors.Hand
-                        };
-                        item.FlatAppearance.BorderColor = Ui.Border;
-                        item.FlatAppearance.MouseOverBackColor = ColorTranslator.FromHtml("#BFDBFE");
-                        item.FlatAppearance.MouseDownBackColor = ColorTranslator.FromHtml("#93C5FD");
-                        Schedule clickedEntry = entry;
-                        Programme selectedProgramme = programme;
-                        Channel selectedChannel = channel;
-                        item.Click += delegate { ShowDetails(clickedEntry, selectedProgramme, selectedChannel); };
-                        band.Controls.Add(item);
+                        Control oldCanvas = timeline.Controls[0];
+                        timeline.Controls.RemoveAt(0);
+                        oldCanvas.Dispose();
                     }
+                    timeline.AutoScrollPosition = Point.Empty;
+                    timelineView = canvas;
+                    timeline.Controls.Add(canvas);
+                    channelColumn.setChannels(channels);
                 }
-                if (entries.Count > 0)
+                finally
                 {
-                    Schedule first = entries[0];
-                    Channel? c = channels.Find(x => x.ChannelId == first.ChannelId);
-                    if (c != null) ShowDetails(first, first.Programme!, c);
+                    timeline.ResumeLayout(true);
+                }
+                if (keepScroll) timeline.AutoScrollPosition = new Point(-previousScroll.X, -previousScroll.Y);
+                else if (preferencesService.account.jumpToCurrentTime && canvas.currentTimePosition >= 0)
+                {
+                    int target = Math.Max(0, canvas.currentTimePosition - timeline.ClientSize.Width / 2);
+                    timeline.AutoScrollPosition = new Point(target, 0);
+                }
+                else timeline.AutoScrollPosition = Point.Empty;
+                channelColumn.Invalidate();
+
+                Schedule? first = entries.FirstOrDefault(item => item.ScheduleId == previousSelection);
+                if (first == null) first = entries.FirstOrDefault();
+                if (first != null)
+                {
+                    Channel? channel = channels.Find(item => item.ChannelId == first.ChannelId);
+                    if (channel != null) ShowDetails(first, first.Programme!, channel);
                     else ShowEmptyDetails();
                 }
+                else ShowEmptyDetails();
             }
-            catch (Exception error) { Feedback.Error(error); }
+            catch (Exception error)
+            {
+                if (version == loadVersion && !IsDisposed && !Disposing) Feedback.Error(error);
+            }
             finally
             {
-                if (version == loadVersion && !IsDisposed) loadingTimeline.Visible = false;
+                if (version == loadVersion && !IsDisposed && !Disposing)
+                {
+                    loadingTimeline.Visible = false;
+                    if (timelineView != null) timelineView.setClockEnabled(timelineView.displayedDay == date.Value.Date);
+                }
             }
         }
 
         private void ShowDetails(Schedule entry, Programme programme, Channel channel)
         {
             selectedEntry = entry;
+            timelineView?.selectEntry(entry.ScheduleId);
+            updateDetailStatus();
             changeTimes.Visible = canManage;
             deleteEntry.Visible = canManage;
             string genreName = programme.Genre?.Name ?? "";
@@ -387,10 +482,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             else
             {
                 detailSubtitle.Text = genreName + " · " + programme.Series.SeriesName;
+                if (programme.SeasonNumber.HasValue && programme.SeasonNumber.Value > 0 &&
+                    programme.EpisodeNumber.HasValue && programme.EpisodeNumber.Value > 0)
+                {
+                    detailSubtitle.Text += " · S" + programme.SeasonNumber.Value + " E" + programme.EpisodeNumber.Value;
+                }
             }
 
-            detailTime.Text = "Time: " + StartOf(entry).ToString("dd MMM yyyy, HH:mm") +
-                " - " + EndOf(entry).ToString("HH:mm");
+            detailTime.Text = "Time: " + preferencesService.formatDateTime(StartOf(entry), "dd MMM yyyy,") +
+                " - " + preferencesService.formatTime(EndOf(entry));
             if (EndOf(entry).Date > StartOf(entry).Date)
             {
                 detailTime.Text += " (next day)";
@@ -398,12 +498,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
             detailChannel.Text = "Channel: " + channel.ChannelNum + " " + channel.Name;
             detailGenre.Text = "Genre: " + genreName;
             detailRating.Text = "Audience rating: " + audienceRatingDisplay.format(programme.AudienceRating);
+            detailDuration.Text = "Duration: " + Ui.DurationText(programme.DurationMinutes);
             detailDescription.Text = programme.Description ?? "";
         }
 
         private void ShowEmptyDetails()
         {
             selectedEntry = null;
+            timelineView?.selectEntry(0);
+            updateDetailStatus();
+            detailDuration.Text = "";
             changeTimes.Visible = false;
             deleteEntry.Visible = false;
             detailTitle.Text = "No programme selected";
@@ -501,7 +605,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (entry == null) return;
             string title = entry.Programme?.Title ?? "this broadcast";
             if (!Feedback.Confirm(this, "Delete broadcast?",
-                "Remove '" + title + "' at " + StartOf(entry).ToString("HH:mm") + " from the schedule?",
+                "Remove '" + title + "' at " + preferencesService.formatTime(StartOf(entry)) + " from the schedule?",
                 "Delete", true)) return;
             try
             {
@@ -517,17 +621,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
             catch (Exception error) { Feedback.Error(error); }
         }
 
-        private static Color GetTimelineBackground(int rowIndex)
-        {
-            if (rowIndex % 2 == 0)
-            {
-                return Color.White;
-            }
-            else
-            {
-                return Color.FromArgb(249, 252, 255);
-            }
-        }
     }
 
     // Add a broadcast (all fields) or change an existing broadcast's times (times only).
@@ -614,16 +707,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
             day.Format = DateTimePickerFormat.Custom;
             day.CustomFormat = "ddd dd MMM yyyy";
             start.Format = DateTimePickerFormat.Custom;
-            start.CustomFormat = "HH:mm";
+            start.CustomFormat = preferencesService.timePattern;
             start.ShowUpDown = true;
             end.Format = DateTimePickerFormat.Custom;
-            end.CustomFormat = "HH:mm";
+            end.CustomFormat = preferencesService.timePattern;
             end.ShowUpDown = true;
             end.Enabled = false;
 
-            addBroadcastField(card, channel, Ui.Label("Channel", 10, true), "radio", 20, 86, 468, 0);
+            addBroadcastField(card, channel, Ui.Label("Channel", 10, true), "radio-tower", 20, 86, 468, 0);
             addBroadcastField(card, programme, Ui.Label("Programme", 10, true), "clapperboard", 20, 156, 468, 1);
-            addBroadcastField(card, day, Ui.Label("Date", 10, true), "calendar", 20, 226, 468, 2);
+            addBroadcastField(card, day, Ui.Label("Date", 10, true), "calendar-days", 20, 226, 468, 2);
             addBroadcastField(card, start, Ui.Label("Start time", 10, true), "clock", 20, 296, 226, 3);
             endLabel.Font = Ui.SharedFont("Segoe UI", 9, FontStyle.Bold);
             addBroadcastField(card, end, endLabel, "clock", 262, 296, 226, 4);

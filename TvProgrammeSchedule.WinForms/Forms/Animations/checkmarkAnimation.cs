@@ -15,7 +15,7 @@ internal sealed class checkmarkAnimation : Control
         BackColor = Ui.LightGreen;
         AccessibleName = "Success";
         motion = new uiMotion(this);
-        if (!SystemInformation.IsMenuAnimationEnabled || SystemInformation.HighContrast) progress = 1;
+        if (!preferencesService.animationsEnabled) progress = 1;
     }
 
     public void start()

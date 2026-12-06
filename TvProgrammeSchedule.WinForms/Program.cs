@@ -48,6 +48,7 @@ internal static class Program
         // It runs in the background so the login window opens at once; the login button waits for it.
         Task passwordUpgrade = Task.Run(() => new UserService(options).UpgradeLegacyPasswordsAsync());
 
+        preferencesService.initialize(connectionString);
         Application.Run(new LoginForm(options, passwordUpgrade));
     }
 }

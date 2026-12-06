@@ -94,7 +94,7 @@ internal sealed class popupNavigationButton : Button
             graphics.FillPath(accent, marker);
         }
         int offset = 0;
-        if (SystemInformation.IsMenuAnimationEnabled && !SystemInformation.HighContrast) offset = (int)Math.Round(3 * hoverAmount);
+        if (preferencesService.animationsEnabled) offset = (int)Math.Round(3 * hoverAmount);
         if (pressed) offset = 1;
         if (Image != null) graphics.DrawImage(Image, 11 + offset, (Height - Image.Height) / 2, Image.Width, Image.Height);
         Color textColour = Color.White;

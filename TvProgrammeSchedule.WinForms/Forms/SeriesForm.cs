@@ -53,12 +53,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             BackColor = Ui.Background;
 
             Panel left = Ui.Card();
-            left.Padding = new Padding(0);
+            left.Padding = new Padding(5);
             left.Controls.Add(grid);
             Ui.setEmptyText(grid, "No series found.");
             Panel right = BuildEditor();
             Controls.Add(Ui.PageLayout("Series", "Shows made up of seasons and episodes",
-                BuildFilterBar(), Ui.TwoColumnContent(left, right), "sparkle", () => LoadSeriesAsync(true)));
+                BuildFilterBar(), Ui.TwoColumnContent(left, right), "list-video", () => LoadSeriesAsync(true)));
 
             Ui.AddTextColumn(grid, "Name", "Series", 40);
             Ui.AddTextColumn(grid, "Start", "Start", 19);
@@ -107,7 +107,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel card = Ui.Card();
             card.Width = 260;
             card.Controls.Add(editorTitle);
-            editorMotion = Ui.createEditorPanel(card, editorTitle, "sparkle");
+            editorMotion = Ui.createEditorPanel(card, editorTitle, "list-video");
             description.Multiline = true;
             description.ScrollBars = ScrollBars.Vertical;
             description.Height = 44;
@@ -136,7 +136,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 Button save = Ui.IconButton("Save", "check", true, "white");
                 save.Click += Save;
-                Button clear = Ui.Button("Clear", false);
+                Button clear = Ui.IconButton("Clear", "rotate-ccw", false, "muted");
                 clear.Click += delegate { startAdding(); };
                 footerTop = Ui.ButtonRow(card, y, save, clear);
             }
@@ -157,7 +157,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Controls.Add(episodesMessage);
             int listTop = footerTop + 12;
             footerTop = Ui.FieldRow(card, listTop, ("Episodes", episodes));
-            episodesMessage.Location = new Point(28, listTop + 32);
+            episodesMessage.Location = new Point(58, listTop + 32);
+            PictureBox emptyIcon = new() { Image = Ui.SmallIcon("list-video", "blue", 22), Size = new Size(25, 25),
+                SizeMode = PictureBoxSizeMode.CenterImage, BackColor = Color.White, Location = new Point(27, listTop + 32) };
+            emptyIcon.Visible = !string.IsNullOrEmpty(episodesMessage.Text);
+            episodesMessage.TextChanged += delegate { emptyIcon.Visible = !string.IsNullOrEmpty(episodesMessage.Text); };
+            card.Controls.Add(emptyIcon);
+            emptyIcon.BringToFront();
             episodesMessage.BringToFront();
             if (openProgramme != null)
             {

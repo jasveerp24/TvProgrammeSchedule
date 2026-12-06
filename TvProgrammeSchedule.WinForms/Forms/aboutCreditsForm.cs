@@ -2,88 +2,384 @@ namespace TvProgrammeSchedule.WinForms.Forms;
 
 internal sealed class aboutCreditsForm : Form
 {
+    private const int creditIconColumnWidth = 94;
+    private readonly Panel scroll = new bufferedAboutPanel() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Ui.Background };
+    private readonly List<(Label label, int inset)> wrappingLabels = new();
+    private readonly Panel content = new bufferedAboutPanel { BackColor = Ui.Background };
+    private TableLayoutPanel? sections;
+    private roundedSurfacePanel? policySection;
+    private TableLayoutPanel? policyHeader;
+    private policyAccordionHost? policyRows;
+    private bool fitting;
+    private bool arranging;
+
     public aboutCreditsForm()
     {
-        popupStyle.configure(this, "ChannelGuru - About / Credits", new Size(580, 438));
+        Dock = DockStyle.Fill;
+        BackColor = Ui.Background;
         DoubleBuffered = true;
+        sections = createStack(Ui.Background, Padding.Empty);
+        sections.Dock = DockStyle.None;
+        sections.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+        scroll.Controls.Add(content);
+        content.Controls.Add(sections);
+        addRow(sections, buildHeading(), 12);
+        addRow(sections, buildHero(), 24);
+        addRow(sections, buildAbout(), 24);
+        addRow(sections, buildCredits(), 0);
+        policySection = buildPolicies();
+        content.Controls.Add(policySection);
+        sections.SizeChanged += delegate { arrangeContent(); };
+        Controls.Add(scroll);
+        scroll.SizeChanged += delegate { fitText(); };
+        Load += delegate { fitText(); };
+        fitText();
+    }
 
-        TableLayoutPanel layout = new TableLayoutPanel
+    private static Panel buildHeading()
+    {
+        Panel heading = new() { Height = 70, BackColor = Ui.Background, Margin = Padding.Empty };
+        Panel tile = popupStyle.createIconTile("info", "blue", Ui.PaleBlue);
+        tile.Location = new Point(0, 4);
+        Label title = Ui.Label("About / Credits", 20, true);
+        title.Font = Ui.DisplayFont(20);
+        title.Location = new Point(58, 0);
+        Label subtitle = Ui.Label("Learn about ChannelGuru, its technology and data practices.", 10, false);
+        subtitle.ForeColor = Ui.Muted;
+        subtitle.Location = new Point(60, 37);
+        heading.Controls.AddRange(new Control[] { tile, title, subtitle });
+        return heading;
+    }
+
+    private TableLayoutPanel buildHero()
+    {
+        TableLayoutPanel hero = createStack(Ui.Navy, new Padding(26));
+        Ui.RoundCorners(hero, 15);
+        Panel brand = new() { Height = 96, Dock = DockStyle.Top, BackColor = Ui.Navy };
+        glowAnimation tile = new(Ui.SmallIcon("tv", "white", 38), Ui.Blue, ColorTranslator.FromHtml("#BFE8FF"), 60, 3600, 0, iconOnly: true)
+        { BackColor = Ui.Navy, Location = new Point(-10, 0) };
+        tile.VisibleChanged += delegate { if (tile.Visible) tile.start(); };
+        Load += delegate { tile.start(); };
+        Label title = Ui.Label("ChannelGuru", 21, true);
+        title.Font = Ui.DisplayFont(21);
+        title.ForeColor = Color.White;
+        title.Location = new Point(96, 12);
+        Label subtitle = Ui.Label("TV Programme Scheduling System", 10, false);
+        subtitle.ForeColor = ColorTranslator.FromHtml("#BFDBFE");
+        subtitle.Location = new Point(98, 52);
+        brand.Controls.AddRange(new Control[] { tile, title, subtitle });
+        addRow(hero, brand, 12);
+        addText(hero, "Plan broadcasts, manage television catalogues and monitor schedules in one workspace.", 10, false, Color.White, 14);
+        addText(hero, "Version " + Application.ProductVersion.Split('+')[0] + "  •  Middlesex University · CST2550", 9, false,
+            ColorTranslator.FromHtml("#BFDBFE"), 0);
+        return hero;
+    }
+
+    private TableLayoutPanel buildAbout()
+    {
+        TableLayoutPanel section = createSection("About ChannelGuru", "info", "muted");
+        addText(section, "A desktop scheduling and catalogue workspace developed for CST2550 group coursework.", 10, false, Ui.Ink, 12);
+        TableLayoutPanel features = new()
         {
-            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty
+            ColumnCount = 2, RowCount = 3, Dock = DockStyle.Top, Height = 420, Margin = Padding.Empty
         };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
+        features.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        features.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        for (int index = 0; index < 3; index++) features.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / 3));
+        addFeature(features, 0, 0, "calendar-days", "blue", "Broadcast scheduling", "Plan and organise daily broadcasts.");
+        addFeature(features, 1, 0, "clapperboard", "blue", "Programme & series management", "Maintain your programme library.");
+        addFeature(features, 0, 1, "radio-tower", "blue", "Channel & genre management", "Organise channels and genres.");
+        addFeature(features, 1, 1, "users", "blue", "Role-based access", "Manage authorised user access.");
+        addFeature(features, 0, 2, "database", "blue", "Catalogue integration", "Import and maintain metadata.");
+        addFeature(features, 1, 2, "clock", "blue", "Live broadcast monitoring", "Track currently airing programmes.");
+        addRow(section, features, 0);
+        return section;
+    }
 
-        Panel header = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Navy, Margin = Padding.Empty };
-        Panel appIcon = popupStyle.createIconTile("tv", "white", Ui.Blue);
-        appIcon.Location = new Point(22, 22);
-        Label appName = Ui.Label("ChannelGuru", 20, true);
-        appName.Font = Ui.DisplayFont(20);
-        appName.ForeColor = Color.White;
-        appName.Location = new Point(82, 15);
-        Label appSubtitle = Ui.Label("TV Programme Scheduling System", 10, false);
-        appSubtitle.ForeColor = Color.White;
-        appSubtitle.Location = new Point(84, 51);
-        header.Controls.AddRange(new Control[] { appIcon, appName, appSubtitle });
-        layout.Controls.Add(header, 0, 0);
+    private static void addFeature(TableLayoutPanel features, int column, int row, string icon, string colour, string text, string description)
+    {
+        Color background = ColorTranslator.FromHtml("#F1F6FD");
+        if (column == 1) background = ColorTranslator.FromHtml("#F0FAFB");
+        cardHoverAnimation tile = new(text, description, icon, null, background, 4);
+        features.Controls.Add(tile, column, row);
+    }
 
-        Panel body = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Margin = Padding.Empty };
-        Label description = Ui.Label("A television programme scheduling and catalogue management application.", 10, false);
-        description.MaximumSize = new Size(536, 0);
-        description.Location = new Point(22, 18);
-        Label version = Ui.Label("Version " + Application.ProductVersion, 9, false);
-        version.ForeColor = Ui.Muted;
-        version.Location = new Point(22, 58);
-        Label servicesTitle = Ui.Label("External services and attribution", 12, true);
-        servicesTitle.Location = new Point(22, 91);
-
-        Panel attribution = Ui.Card();
-        attribution.Location = new Point(22, 120);
-        attribution.Size = new Size(536, 113);
-        Image? providerLogo = Ui.Icon("tmdb", "official");
-        if (providerLogo != null)
+    private TableLayoutPanel buildCredits()
+    {
+        TableLayoutPanel section = createSection("Credits & acknowledgements", "award", "blue");
+        Image? logo = Ui.Icon("tmdb", "square");
+        Panel provider = new() { Size = new Size(84, 68), BackColor = Color.White };
+        PictureBox providerLogo = new()
         {
-            PictureBox logo = new PictureBox
+            Image = logo, SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 65),
+            AccessibleName = "The Movie Database logo"
+        };
+        provider.Controls.Add(providerLogo);
+        Ui.centreChild(provider, providerLogo);
+        addCredit(section, provider, "The Movie Database (TMDB)",
+            "Catalogue metadata and audience ratings. This product uses the TMDB API but is not endorsed or certified by TMDB.",
+            "https://www.themoviedb.org");
+        addDivider(section);
+        addCredit(section, creditIcon("shapes", "blue"), "Lucide Icons",
+            "Interface icons by Lucide contributors, with portions derived from Feather by Cole Bemis. See Lucide for its open-source license.",
+            "https://lucide.dev");
+        addDivider(section);
+        addCredit(section, creditIcon("monitor", "blue"), "Microsoft .NET & Windows Forms",
+            "Desktop application framework.", null);
+        addDivider(section);
+        addCredit(section, creditIcon("database", "blue"), "Entity Framework Core & SQL Server",
+            "Data access and application record storage.", null);
+        addDivider(section);
+        addCredit(section, creditIcon("graduation-cap", "blue"), "ChannelGuru development team",
+            "Middlesex University · CST2550 Software Engineering Management and Development.", null);
+        return section;
+    }
+
+    private static Panel creditIcon(string icon, string colour)
+    {
+        Color background = Ui.PaleBlue;
+        if (colour == "white") background = Ui.Blue;
+        Panel tile = popupStyle.createIconTile(icon, colour, background);
+        tile.Size = new Size(48, 48);
+        return tile;
+    }
+
+    private void addCredit(TableLayoutPanel section, Control icon, string title, string description, string? url)
+    {
+        TableLayoutPanel row = new()
+        {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2,
+            RowCount = 1, Margin = Padding.Empty, Dock = DockStyle.Top
+        };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, creditIconColumnWidth));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        row.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        icon.Anchor = AnchorStyles.Top;
+        icon.Margin = new Padding(0, 1, 10, 0);
+        row.Controls.Add(icon, 0, 0);
+        TableLayoutPanel body = createStack(Color.White, Padding.Empty);
+        addText(body, title, 12, true, Ui.Navy, 8, creditIconColumnWidth);
+        addText(body, description, 10, false, Ui.Muted, 8, creditIconColumnWidth);
+        if (url != null) addRow(body, createCreditLink(url), 0);
+        row.Controls.Add(body, 1, 0);
+        addRow(section, row, 8);
+    }
+
+    private roundedSurfacePanel buildPolicies()
+    {
+        roundedSurfacePanel section = new() { BackColor = Color.White, cornerRadius = 14, cornerBorder = Ui.Border };
+        TableLayoutPanel header = createSection("Data & privacy policies", "shield-check", "blue");
+        ((roundedSurfaceTable)header).cornerRadius = 0;
+        ((roundedSurfaceTable)header).cornerBorder = Color.Empty;
+        header.Padding = Padding.Empty;
+        header.Dock = DockStyle.None;
+        header.Location = new Point(26, 26);
+        header.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+        section.Controls.Add(header);
+        policyHeader = header;
+        addText(header, "Coursework data-handling notice, not a production privacy policy or guarantee of legal compliance.", 10, false, Ui.Muted, 18);
+        policyAccordionHost rows = new();
+        policyRows = rows;
+        Button toggleAll = Ui.Button("Expand all", false);
+        toggleAll.Height = 34;
+        toggleAll.Click += delegate
+        {
+            rows.setAllExpanded(!rows.allExpanded);
+        };
+        addRow(header, toggleAll, 14);
+        addPolicy(rows, "Data collection and usage", "Account and scheduling records.", "ChannelGuru stores account identifiers, usernames, roles, account status and creation dates, along with password hashes. Programme, series, genre, channel and broadcast records support scheduling. Broadcasts also record the account that created them.", "database", "blue");
+        addPolicy(rows, "Account security", "Password protection and login lockout.", "Passwords are verified using salted PBKDF2-SHA256 hashes. Repeated incorrect login attempts trigger a temporary lockout.", "lock-keyhole", "blue");
+        addPolicy(rows, "Access control", "Responsibilities and role-based permissions.", "Signed-in users can view schedules; administrators and schedulers have management permissions as defined by their roles. User and channel administration is restricted to administrators.", "shield-check", "blue");
+        addPolicy(rows, "Storage and retention", "SQL Server storage and account management.", "Application records are stored in the configured SQL Server database. Administrators can manage accounts using the existing user management tools, subject to database constraints. Visual preferences are stored in a local JSON file for this Windows account, with personal settings scoped to the signed-in account and configured database. The preferences file contains no passwords or API tokens. This coursework version does not define a fixed retention period or automated data erasure policy. Contact the project or database administrator about account data and retention.", "server", "blue");
+        addPolicy(rows, "Third-party services", "Catalogue data and responsible token handling.", "Catalogue operations request metadata from TMDB over HTTPS using a bearer access token. The catalogue requests do not include ChannelGuru login passwords. A replacement token entered in Catalogue Manager is configured for the current application process after validation. Do not share API tokens or include them in source control. TMDB handles its own service data under its policies.", "globe", "blue");
+        addPolicy(rows, "Acceptable use", "Protect credentials and respect access restrictions.", "Use only your authorised account. Protect your password and API credentials, respect third-party content and attribution requirements, and do not attempt to bypass permissions or interfere with other users' schedules. Report suspected problems to the project team or administrator.", "file-check", "blue");
+        policyAccordionAnimation contactRow = addPolicy(rows, "Privacy and data enquiries", "Contact ChannelGuru management or your system administrator.", "Contact the ChannelGuru project team or your system administrator. No new data collection or external service is introduced by this page.\n\nManagement contact: Tommy\nEmail: tommy2550@gmail.com\nTelephone: +230 58286755", "message-square", "blue");
+        ContextMenuStrip contactMenu = new();
+        contactMenu.Items.Add("Copy email address", null, delegate { copyContactDetail("tommy2550@gmail.com"); });
+        contactMenu.Items.Add("Copy telephone number", null, delegate { copyContactDetail("+230 58286755"); });
+        contactRow.ContextMenuStrip = contactMenu;
+        contactRow.Disposed += delegate { contactMenu.Dispose(); };
+        rows.expandedChanged += delegate
+        {
+            toggleAll.Text = "Expand all";
+            if (rows.allExpanded) toggleAll.Text = "Collapse all";
+        };
+        section.Controls.Add(rows);
+        rows.Location = new Point(26, header.Bottom);
+        rows.SizeChanged += delegate { arrangeContent(); };
+        header.SizeChanged += delegate { arrangeContent(); };
+        return section;
+    }
+
+    private static policyAccordionAnimation addPolicy(policyAccordionHost host, string title, string summary, string description, string iconName, string iconColour)
+    {
+        policyAccordionAnimation row = new(title, summary, description, iconName, iconColour);
+        host.addPolicy(row);
+        return row;
+    }
+
+    private static void copyContactDetail(string value)
+    {
+        try { Clipboard.SetText(value); }
+        catch (Exception) { Feedback.Warning("Unable to copy the contact detail. Please try again."); }
+    }
+
+    private static LinkLabel createCreditLink(string url)
+    {
+        LinkLabel link = new() { Text = url + "  ↗", AutoSize = true, LinkColor = Ui.Blue,
+            ActiveLinkColor = Ui.HoverBlue, Font = Ui.SharedFont("Segoe UI", 10), LinkBehavior = LinkBehavior.HoverUnderline };
+        link.LinkClicked += delegate
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (Exception) { Feedback.Warning("Unable to open the website. Copy the address into your browser."); }
+        };
+        link.ContextMenuStrip = new ContextMenuStrip();
+        link.ContextMenuStrip.Items.Add("Copy website address", null, delegate
+        {
+            try { Clipboard.SetText(url); }
+            catch (Exception) { Feedback.Warning("Unable to copy the address. Please try again."); }
+        });
+        link.Disposed += delegate { link.ContextMenuStrip?.Dispose(); };
+        return link;
+    }
+
+    private static TableLayoutPanel createStack(Color colour, Padding padding)
+    {
+        TableLayoutPanel stack = new bufferedAboutStack()
+        {
+            Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1, RowCount = 0, BackColor = colour, Padding = padding, Margin = Padding.Empty
+        };
+        stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        return stack;
+    }
+
+    private static TableLayoutPanel createSection(string title, string iconName, string iconColour)
+    {
+        TableLayoutPanel section = createStack(Color.White, new Padding(26));
+        Ui.RoundCorners(section, 14);
+        ((roundedSurfaceTable)section).cornerBorder = Ui.Border;
+        Panel heading = new() { Height = 48, BackColor = Color.White };
+        Panel tile = popupStyle.createIconTile(iconName, iconColour, Ui.PaleBlue);
+        if (iconColour == "white") tile.BackColor = Ui.Blue;
+        tile.Size = new Size(34, 34);
+        tile.Location = new Point(0, 0);
+        Label label = Ui.Label(title, 15, true);
+        label.Font = Ui.DisplayFont(14);
+        label.Location = new Point(46, 4);
+        heading.Controls.AddRange(new Control[] { tile, label });
+        addRow(section, heading, 18);
+        return section;
+    }
+
+    private static void addRow(TableLayoutPanel stack, Control control, int spacing)
+    {
+        int index = stack.RowCount++;
+        stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        control.Margin = new Padding(0, 0, 0, spacing);
+        control.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        stack.Controls.Add(control, 0, index);
+    }
+
+    private void addText(TableLayoutPanel stack, string text, int size, bool bold, Color colour, int spacing, int inset = 0)
+    {
+        Label label = Ui.Label(text, size, bold);
+        label.ForeColor = colour;
+        wrappingLabels.Add((label, inset));
+        addRow(stack, label, spacing);
+    }
+
+    private static void addDivider(TableLayoutPanel stack)
+    {
+        Panel line = new() { Height = 1, BackColor = Ui.Border };
+        line.Margin = new Padding(0, 16, 0, 16);
+        int index = stack.RowCount++;
+        stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        line.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        stack.Controls.Add(line, 0, index);
+    }
+
+    private void fitText()
+    {
+        if (sections == null || policySection == null || policyHeader == null || policyRows == null || fitting) return;
+        fitting = true;
+        try
+        {
+            // Match the Settings page's centred column and outer padding.
+            int available = Math.Max(0, scroll.ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
+            int pageWidth = Math.Max(520, Math.Min(1120, available - 4));
+            int contentWidth = pageWidth - 56;
+            int width = Math.Max(100, contentWidth - 66);
+            sections.SuspendLayout();
+            policyHeader.SuspendLayout();
+            try
             {
-                Image = providerLogo, SizeMode = PictureBoxSizeMode.Zoom,
-                Location = new Point(12, 12), Size = new Size(106, 44),
-                AccessibleName = "The Movie Database logo"
-            };
-            attribution.Controls.Add(logo);
+                foreach (var item in wrappingLabels)
+                {
+                    int textWidth = Math.Max(80, width - item.inset);
+                    if (item.label.MaximumSize.Width != textWidth) item.label.MaximumSize = new Size(textWidth, 0);
+                }
+                content.Width = contentWidth;
+                sections.MinimumSize = Size.Empty;
+                sections.MaximumSize = new Size(contentWidth, 0);
+                sections.MinimumSize = new Size(contentWidth, 0);
+                sections.Width = contentWidth;
+                int policyWidth = contentWidth;
+                policySection.Width = policyWidth;
+                policyHeader.MinimumSize = Size.Empty;
+                int innerWidth = Math.Max(28, policyWidth - 52);
+                policyHeader.MaximumSize = new Size(innerWidth, 0);
+                policyHeader.MinimumSize = new Size(innerWidth, 0);
+                policyHeader.Width = innerWidth;
+                policyRows.Width = innerWidth;
+            }
+            finally
+            {
+                policyHeader.ResumeLayout(true);
+                sections.ResumeLayout(true);
+            }
+            int left = Math.Max(0, (available - pageWidth) / 2) + 28;
+            content.Location = new Point(left + scroll.AutoScrollPosition.X, 14 + scroll.AutoScrollPosition.Y);
         }
-        else
-        {
-            Label providerName = Ui.Label("TMDB", 12, true);
-            providerName.ForeColor = Ui.Navy;
-            providerName.Location = new Point(12, 20);
-            attribution.Controls.Add(providerName);
-        }
-        Label providerDescription = Ui.Label("Catalogue data and audience ratings provided by The Movie Database (TMDB).", 9, false);
-        providerDescription.MaximumSize = new Size(396, 0);
-        providerDescription.Location = new Point(130, 10);
-        Label notice = Ui.Label("This product uses the TMDB API but is not endorsed or certified by TMDB.", 9, false);
-        notice.MaximumSize = new Size(396, 0);
-        notice.Location = new Point(130, 46);
-        TextBox website = popupLinks.createUrl("https://www.themoviedb.org");
-        website.Location = new Point(130, 86);
-        website.Width = 396;
-        website.AccessibleName = "TMDB website: copy this address into your browser";
-        attribution.Controls.AddRange(new Control[] { providerDescription, notice, website });
-        Label credits = Ui.Label("Developed by the ChannelGuru development team.", 9, false);
-        credits.ForeColor = Ui.Muted;
-        credits.Location = new Point(22, 246);
-        body.Controls.AddRange(new Control[] { description, version, servicesTitle, attribution, credits });
-        layout.Controls.Add(body, 0, 1);
+        finally { fitting = false; }
+        arrangeContent();
+    }
 
-        FlowLayoutPanel footer = popupStyle.createFooter();
-        Button closeButton = Ui.Button("OK", true);
-        closeButton.DialogResult = DialogResult.OK;
-        popupStyle.addAction(footer, closeButton, 0);
-        layout.Controls.Add(footer, 0, 2);
-        Controls.Add(layout);
-        AcceptButton = closeButton;
-        CancelButton = closeButton;
+    private void arrangeContent()
+    {
+        if (fitting || arranging || sections == null || policySection == null || policyHeader == null || policyRows == null) return;
+        arranging = true;
+        try
+        {
+            // Only the last section changes height during accordion animation.
+            int policyTop = sections.Bottom + 24;
+            if (policySection.Top != policyTop) policySection.Top = policyTop;
+            int rowsTop = policyHeader.Bottom;
+            if (policyRows.Top != rowsTop) policyRows.Top = rowsTop;
+            int policyHeight = policyRows.Bottom + 26;
+            if (policySection.Height != policyHeight) policySection.Height = policyHeight;
+            int contentHeight = policySection.Bottom + 24;
+            if (content.Height != contentHeight) content.Height = contentHeight;
+        }
+        finally { arranging = false; }
+    }
+
+}
+
+internal sealed class bufferedAboutPanel : Panel
+{
+    public bufferedAboutPanel()
+    {
+        DoubleBuffered = true;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+    }
+}
+
+internal sealed class bufferedAboutStack : roundedSurfaceTable
+{
+    public bufferedAboutStack()
+    {
+        DoubleBuffered = true;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
     }
 }
