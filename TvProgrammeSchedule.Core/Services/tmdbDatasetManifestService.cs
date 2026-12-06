@@ -244,8 +244,7 @@ public class tmdbDatasetManifestService
         }
 
         if (manifest.movieIds == null || manifest.series == null ||
-              // manifest.movieIds.Count > 200 || manifest.series.Count > 30 ||
-            manifest.movieIds.Count > 150 || manifest.series.Count > 30 ||
+            manifest.movieIds.Count > 200 || manifest.series.Count > 30 ||
             (manifest.movieIds.Count == 0 && manifest.series.Count == 0))
         {
             throw new InvalidDataException("Dataset must include records and respect 200 movie / 30 series limits.");
