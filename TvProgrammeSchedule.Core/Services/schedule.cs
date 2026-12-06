@@ -276,12 +276,7 @@ public class ScheduleService
         {
             await db.SaveChangesAsync();
         }
-        catch (DbUpdateConcurrencyException error)
-        {
-            // Delete does not take the lock, so another user can delete a broadcast while it is being moved
-            throw new ArgumentException(
-                "This broadcast was removed by another user. Refresh and try again.", error);
-        }
+        
         catch (DbUpdateException error) when (DbErrors.IsDuplicate(error))
         {
             throw new ArgumentException(OverlapMessage, error);
