@@ -85,7 +85,10 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 throw new ArgumentNullException(nameof(value));
             }
 
-            
+            if (value.UserId != key)
+            {
+                throw new ArgumentException("Key must match the user ID.");
+            }
 
             ValidateKey(key);
 
