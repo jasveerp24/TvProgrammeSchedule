@@ -236,7 +236,7 @@ public class tmdbDatasetManifestService
 
         if (!tryParseDate(manifest.minimumDate, out DateOnly minimumDate) ||
             !tryParseDate(manifest.maximumDate, out DateOnly maximumDate) ||
-            //minimumDate < tmdbDateLimits.firstDate ||
+            minimumDate < tmdbDateLimits.firstDate ||
             maximumDate > tmdbDateLimits.lastDate || minimumDate > maximumDate)
         {
             throw new InvalidDataException(
