@@ -421,19 +421,19 @@ public class TmdbApiClient
                     using (response)
                     {
                         TimeSpan delay = getRetryDelay(response, retryCount);
-                        lock (dispatchGate)
-                        {
-                            DateTimeOffset now = DateTimeOffset.UtcNow;
-                            DateTimeOffset nextAttempt = DateTimeOffset.MaxValue;
-                            if (delay < DateTimeOffset.MaxValue - now)
-                            {
-                                nextAttempt = now.Add(delay);
-                            }
-                            if (nextAttempt > retryNotBefore)
-                            {
-                                retryNotBefore = nextAttempt;
-                            }
-                        }
+                        //lock (dispatchGate)
+                        //{
+                           // DateTimeOffset now = DateTimeOffset.UtcNow;
+                            //DateTimeOffset nextAttempt = DateTimeOffset.MaxValue;
+                            //if (delay < DateTimeOffset.MaxValue - now)
+                            //{
+                               // nextAttempt = now.Add(delay);
+                           // }
+                            //if (nextAttempt > retryNotBefore)
+                            //{
+                                //retryNotBefore = nextAttempt;
+                           // }
+                        //}
                         if (retryCount >= maximumRetries || delay > maximumRetryWait)
                         {
                             throw safeHttpError(HttpStatusCode.TooManyRequests);
