@@ -316,7 +316,13 @@ public class tmdbFullCatalogueSelectionService
                 $"{periodSelected}/{periodTarget} selected ({preview.series.Count}/{options.seriesTarget} total, " +
                 $"{preview.episodeCount}/{options.episodeTarget} episodes).");
 
-            
+            if (periodSelected != periodTarget)
+            {
+                throw new InvalidDataException(
+                    $"Only {periodSelected}/{periodTarget} valid series with {episodesPerSeries} eligible episodes " +
+                    $"were found for {period.startDate:yyyy}-{period.endDate:yyyy}. " +
+                    "No full manifest was saved. Review the season or page limits.");
+            }
         }
     }
 
