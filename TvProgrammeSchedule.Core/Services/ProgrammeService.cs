@@ -341,6 +341,7 @@ public class ProgrammeService
         programme.EpisodeNumber = changes.EpisodeNumber;
         programme.SeasonNumber = changes.SeasonNumber;
         programme.DurationMinutes = changes.DurationMinutes;
+        programme.AudienceRating = changes.AudienceRating;
     }
 
     private static async Task CheckParentsExistAsync(TvScheduleContext db, Programme programme)
