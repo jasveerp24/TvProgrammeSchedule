@@ -183,19 +183,19 @@ public class tmdbFullCatalogueSelectionService
             }
 
             // Second pass: allow other genres to cover categories with too few valid titles.
-            foreach (genreCursor cursor in cursors)
-            {
-                if (periodSelected >= periodTarget)
-                {
-                    break;
-                }
-
-                int added = await collectMoviesAsync(
-                    preview, period, cursor, periodTarget - periodSelected,
-                    options.maximumPagesPerGenre, options.filters, inspectedIds, selectedIds,
-                    cancellationToken);
-                periodSelected += added;
-            }
+// foreach (genreCursor cursor in cursors)
+// {
+//     if (periodSelected >= periodTarget)
+//     {
+//         break;
+//     }
+//
+//     int added = await collectMoviesAsync(
+//         preview, period, cursor, periodTarget - periodSelected,
+//         options.maximumPagesPerGenre, options.filters, inspectedIds, selectedIds,
+//         cancellationToken);
+//     periodSelected += added;
+// }
 
             reportProgress?.Invoke(
                 $"Movies {period.startDate:yyyy}-{period.endDate:yyyy}: " +
