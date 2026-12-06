@@ -90,7 +90,7 @@ internal sealed class settingsForm : Form
     private TableLayoutPanel buildSchedule()
     {
         TableLayoutPanel section = createSection("Schedule preferences", "calendar-clock", "Personal preferences · for your signed-in account on this computer.");
-        addToggle(section, "Show current-time marker", "Display the aqua time bar in the schedule and Home timeline.",
+        addToggle(section, "Show current-time marker", "Display the red time bar in the schedule and Home timeline.",
             () => preferencesService.account.showCurrentTimeMarker,
             value => save(preferencesService.device, preferencesService.account with { showCurrentTimeMarker = value }));
         addToggle(section, "Highlight live broadcasts", "Use stronger colours on the schedule for currently airing programmes.",

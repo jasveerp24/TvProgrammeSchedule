@@ -215,7 +215,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             timelineTitle.Location = new Point(20, 173);
             onAir.Controls.Add(timelineTitle);
             string legendText = "Blue = Scheduled";
-            if (preferencesService.account.showCurrentTimeMarker) legendText += "   ·   Aqua = Now";
+            if (preferencesService.account.showCurrentTimeMarker) legendText += "   ·   Red = Now";
             Label timelineLegend = Ui.Label(legendText, 8, false);
             timelineLegend.ForeColor = NavyText;
             onAir.Controls.Add(timelineLegend);
@@ -563,7 +563,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         }
     }
 
-    // The day from 00:00 to 24:00: blue blocks are today's broadcasts, the aqua line is now.
+    // The day from 00:00 to 24:00: blue blocks are today's broadcasts, the red line is now.
     internal class DayStrip : Control
     {
         private static readonly Color Track = Color.FromArgb(24, 48, 81);
@@ -680,9 +680,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (preferencesService.account.showCurrentTimeMarker)
             {
                 int now = bar.X + (int)(bar.Width * DateTime.Now.TimeOfDay.TotalMinutes / day);
-                using (Pen line = new Pen(ColorTranslator.FromHtml("#06B6D4"), 2))
+                using (Pen line = new Pen(Ui.currentTimeRed, 2))
                     e.Graphics.DrawLine(line, now, 0, now, 14);
-                using (SolidBrush dot = new SolidBrush(ColorTranslator.FromHtml("#06B6D4")))
+                using (SolidBrush dot = new SolidBrush(Ui.currentTimeRed))
                     e.Graphics.FillEllipse(dot, now - 3, -1, 7, 7);
             }
 

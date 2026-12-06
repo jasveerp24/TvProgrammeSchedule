@@ -237,7 +237,7 @@ internal sealed class scheduleTimeline : Panel
 
     private void drawMarker(Graphics graphics)
     {
-        Color markerColour = ColorTranslator.FromHtml("#06B6D4");
+        Color markerColour = Ui.currentTimeRed;
         if (SystemInformation.HighContrast) markerColour = SystemColors.Highlight;
         using Pen line = new(markerColour, 2);
         graphics.DrawLine(line, markerX, 38, markerX, Height);
@@ -246,9 +246,16 @@ internal sealed class scheduleTimeline : Panel
         int left = Math.Clamp(markerX - badgeWidth / 2, channelWidth, Width - badgeWidth);
         Rectangle badge = new(left, 26, badgeWidth, 19);
         using GraphicsPath path = Ui.RoundedPath(badge, 7);
-        using SolidBrush brush = new(ColorTranslator.FromHtml("#0E7490"));
+        Color badgeColour = Ui.Red;
+        Color badgeInk = Color.White;
+        if (SystemInformation.HighContrast)
+        {
+            badgeColour = SystemColors.Highlight;
+            badgeInk = SystemColors.HighlightText;
+        }
+        using SolidBrush brush = new(badgeColour);
         graphics.FillPath(brush, path);
-        TextRenderer.DrawText(graphics, markerText, Ui.SharedFont("Segoe UI", 8, FontStyle.Bold), badge, Color.White,
+        TextRenderer.DrawText(graphics, markerText, Ui.SharedFont("Segoe UI", 8, FontStyle.Bold), badge, badgeInk,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }
 

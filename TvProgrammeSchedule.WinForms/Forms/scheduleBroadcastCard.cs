@@ -176,7 +176,7 @@ internal sealed class scheduleBroadcastCard : Button
         }
         if (marker >= 0)
         {
-            Color lineColour = ColorTranslator.FromHtml("#06B6D4");
+            Color lineColour = Ui.currentTimeRed;
             if (SystemInformation.HighContrast) lineColour = SystemColors.HighlightText;
             using Pen halo = new(Color.White, 3);
             using Pen line = new(lineColour, 1);

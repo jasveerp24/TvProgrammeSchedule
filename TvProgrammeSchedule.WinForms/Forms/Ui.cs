@@ -18,6 +18,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public static readonly Color Border = ColorTranslator.FromHtml("#E2E8F0");
         public static readonly Color PaleBlue = ColorTranslator.FromHtml("#DBEAFE");
         public static readonly Color Red = ColorTranslator.FromHtml("#DC2626");
+        public static readonly Color currentTimeRed = ColorTranslator.FromHtml("#EF4444");
         public static readonly Color Green = ColorTranslator.FromHtml("#15803D");
         public static readonly Color LightGreen = ColorTranslator.FromHtml("#DCFCE7");
         public static readonly Color LightRed = ColorTranslator.FromHtml("#FEE2E2");

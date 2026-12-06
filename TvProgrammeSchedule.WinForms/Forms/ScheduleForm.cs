@@ -149,7 +149,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             };
             legend.Controls.Add(createLegendItem("Scheduled", ColorTranslator.FromHtml("#D6E8FC"), ColorTranslator.FromHtml("#CDEFF3")));
             if (preferencesService.account.highlightLiveBroadcasts) legend.Controls.Add(createLegendItem("On air", Ui.Blue, scheduleTimeline.accentColour(1)));
-            if (preferencesService.account.showCurrentTimeMarker) legend.Controls.Add(createLegendItem("Current time", ColorTranslator.FromHtml("#06B6D4"), Color.Empty));
+            if (preferencesService.account.showCurrentTimeMarker) legend.Controls.Add(createLegendItem("Current time", Ui.currentTimeRed, Color.Empty));
             nowButton.Size = new Size(90, 30);
             nowButton.Margin = new Padding(5, 0, 0, 0);
             nowButton.Anchor = AnchorStyles.Right | AnchorStyles.Top;
