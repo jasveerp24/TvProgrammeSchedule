@@ -139,7 +139,8 @@ public class tmdbCatalogueImportService
 
         foreach (tmdbMovieDetails movie in preview.movies)
         {
-            if (!isValidMovie(movie, minimumDate, maximumDate) || existingMovieIds.Contains(movie.id))
+            // if (!isValidMovie(movie, minimumDate, maximumDate) || existingMovieIds.Contains(movie.id))
+             if (!isValidMovie(movie, minimumDate, maximumDate))
             {
                 result.skippedMovies++;
                 continue;
