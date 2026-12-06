@@ -117,7 +117,7 @@ public class tmdbDatasetManifestService
                 await JsonSerializer.SerializeAsync(output, manifest, jsonOptions, cancellationToken);
             }
 
-            File.Move(temporaryPath, fullPath, false);
+            File.Move(temporaryPath, fullPath, true);
         }
         finally
         {
