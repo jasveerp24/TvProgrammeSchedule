@@ -86,7 +86,8 @@ public class tmdbRatingRefreshService
 
         // One season request supplies every selected episode in that season.
         var groups = programmes.Where(item => item.SeriesId.HasValue)
-            .GroupBy(item => (seriesId: item.Series!.ExternalId!.Value, season: item.SeasonNumber!.Value));
+            // .GroupBy(item => (seriesId: item.Series!.ExternalId!.Value, season: item.SeasonNumber!.Value));
+.GroupBy(item => (seriesId: item.Series!.ExternalId!.Value, season: item.SeasonNumber!.Value, episode: item.EpisodeNumber!.Value));
         var seasonResults = await tmdbRequestBatch.fetchAsync(groups,
             async group => (group, season: await apiClient.getSeasonDetailsAsync(group.Key.seriesId, group.Key.season, cancellationToken)),
             true, cancellationToken);
