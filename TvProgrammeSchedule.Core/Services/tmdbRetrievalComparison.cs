@@ -101,7 +101,7 @@ public static class tmdbRetrievalComparison
                 property.Value.GetRawText() != secondValue.GetRawText())
             {
                 string difference = $"{label}: {property.Name}";
-                if (property.Name == "vote_average" || property.Name == "vote_count")
+                               if (property.Name == "vote_average" || property.Name == "vote_count" || property.Name == "runtime")
                 {
                     result.voteDifferences.Add(difference);
                 }
