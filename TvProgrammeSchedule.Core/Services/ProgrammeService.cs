@@ -81,10 +81,15 @@ public class ProgrammeService
         return cache.GetByIdAsync(id);
     }
 
-    public async Task<Programme> AddAsync(Programme programme)
+    public async Task<Programme> AddAsync(Programme programme, byte[]? customImageData = null, AuthenticationService? artworkSession = null)
     {
         Validate(programme);
         artworkReferences.validate(programme.imageSource, programme.imagePath, programme.customImageId);
+        customArtwork? attachment = null;
+        if (customImageData != null)
+        {
+            attachment = customArtworkService.prepareAttachment(customImageData, artworkSession);
+        }
 
         if (programme.ProgrammeId != 0)
         {
@@ -103,10 +108,27 @@ public class ProgrammeService
             Programme newProgramme = new Programme();
             ApplyChanges(newProgramme, programme);
             applyArtwork(newProgramme, programme);
+            if (attachment != null)
+            {
+                newProgramme.imageSource = "custom";
+                newProgramme.imagePath = null;
+                newProgramme.customImageId = null;
+                newProgramme.attachedArtwork = attachment;
+            }
+            else if (newProgramme.imageSource == null && programme.ExternalSource == null)
+            {
+                newProgramme.imageSource = "default";
+                newProgramme.imagePath = await genreArtwork.getKeyAsync(db, newProgramme.GenreId);
+            }
             db.Programmes.Add(newProgramme);
+            if (attachment != null)
+            {
+                Permissions.Require(Permissions.CanManageProgrammes(artworkSession!));
+            }
             await SaveAsync(db);
 
             programme.ProgrammeId = newProgramme.ProgrammeId;
+            applyArtwork(programme, newProgramme);
             await PutSavedProgrammeAsync(db, newProgramme.ProgrammeId);
 
             return programme;
@@ -114,12 +136,23 @@ public class ProgrammeService
     }
 
     // Existing editors omit artwork; only an explicit artwork edit replaces it.
-    public async Task<bool> UpdateAsync(int id, Programme changes, bool updateArtwork = false)
+    public async Task<bool> UpdateAsync(int id, Programme changes, bool updateArtwork = false,
+        byte[]? customImageData = null, AuthenticationService? artworkSession = null)
     {
         Validate(changes);
         if (updateArtwork)
         {
             artworkReferences.validate(changes.imageSource, changes.imagePath, changes.customImageId);
+        }
+
+        customArtwork? attachment = null;
+        if (customImageData != null)
+        {
+            if (!updateArtwork)
+            {
+                throw new ArgumentException("An upload requires an artwork update.");
+            }
+            attachment = customArtworkService.prepareAttachment(customImageData, artworkSession);
         }
 
         if (id <= 0)
@@ -153,12 +186,24 @@ public class ProgrammeService
                         await CheckBroadcastsFitSeriesAsync(db, id, changes.SeriesId.Value);
                     }
 
+                    bool genreChanged = programme.GenreId != changes.GenreId;
                     bool durationChanged = programme.DurationMinutes != changes.DurationMinutes;
                     ApplyChanges(programme, changes);
                     if (updateArtwork)
                     {
                         await artworkReferences.checkCustomImageExistsAsync(db, changes.customImageId);
                         applyArtwork(programme, changes);
+                        if (attachment != null)
+                        {
+                            programme.imageSource = "custom";
+                            programme.imagePath = null;
+                            programme.customImageId = null;
+                            programme.attachedArtwork = attachment;
+                        }
+                    }
+                    else if (genreChanged && programme.imageSource == "default")
+                    {
+                        programme.imagePath = await genreArtwork.getKeyAsync(db, programme.GenreId);
                     }
 
                     if (durationChanged)
@@ -166,6 +211,10 @@ public class ProgrammeService
                         await RecalculateBroadcastEndTimesAsync(db, programme);
                     }
 
+                    if (attachment != null)
+                    {
+                        Permissions.Require(Permissions.CanManageProgrammes(artworkSession!));
+                    }
                     await SaveAsync(db);
                 }
 

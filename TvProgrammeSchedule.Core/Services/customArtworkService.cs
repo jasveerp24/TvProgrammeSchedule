@@ -54,6 +54,29 @@ public sealed class customArtworkService
             .SingleOrDefaultAsync(image => image.imageId == imageId, cancellationToken);
     }
 
+    // The editor supplies a decoded and normalised JPEG. EF inserts it with the catalogue record.
+    internal static customArtwork prepareAttachment(byte[] imageData, AuthenticationService? session)
+    {
+        if (session == null)
+        {
+            throw new UnauthorizedAccessException("Sign in before uploading artwork.");
+        }
+        Permissions.Require(Permissions.CanManageProgrammes(session));
+        if (imageData.Length == 0 || imageData.Length > maximumImageBytes)
+        {
+            throw new ArgumentException("Choose an image no larger than 5 MB.");
+        }
+        byte[] storedBytes = imageData.ToArray();
+        validateHeader(storedBytes, "image/jpeg");
+        artworkImageInfo.getDimensions(storedBytes);
+        return new customArtwork
+        {
+            imageData = storedBytes,
+            contentType = "image/jpeg",
+            createdAtUtc = DateTime.UtcNow
+        };
+    }
+
     internal static void validateHeader(byte[] bytes, string contentType)
     {
         byte[] pngHeader = { 137, 80, 78, 71, 13, 10, 26, 10 };

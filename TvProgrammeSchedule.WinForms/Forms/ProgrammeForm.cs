@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
 using TvProgrammeSchedulingSystem.Services;
+using TvProgrammeSchedule.WinForms.Artwork;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
@@ -21,6 +22,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly GenreService genreService;
         private readonly SeriesService seriesService;
         private readonly bool canEdit;
+        private readonly artworkEditor artwork;
+        private bool saving;
         private readonly DataGridView grid = Ui.Grid();
         private readonly TextBox search = Ui.TextBox("Search programmes");
         private readonly ComboBox genreFilter = Ui.Combo(AllGenres);
@@ -55,6 +58,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             genreService = new GenreService(options);
             seriesService = new SeriesService(options);
             canEdit = Permissions.CanManageProgrammes(session);
+            artwork = new artworkEditor(new artworkImageService(new customArtworkService(options, session)), canEdit);
             BackColor = Ui.Background;
             Dock = DockStyle.Fill;
 
@@ -84,6 +88,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             genreFilter.SelectedIndexChanged += delegate { RefreshGrid(); };
             sorting.SelectedIndexChanged += delegate { RefreshGrid(); };
 
+            genre.SelectedIndexChanged += delegate { artwork.setGenre((genre.SelectedItem as ListChoice)?.Text); };
             ClearEditor();
             Load += async delegate { await LoadAllAsync(); };
         }
@@ -149,6 +154,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             episode.Enabled = canEdit;
             rating.ReadOnly = true;
 
+            y = artwork.addTo(card, y);
             int footerTop = y + 6;
             if (canEdit)
             {
@@ -313,6 +319,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             durationHours.Value = Math.Min(durationHours.Maximum, p.DurationMinutes / 60);
             durationMinutes.Value = p.DurationMinutes % 60;
             rating.Text = audienceRatingDisplay.details(p.AudienceRating, p.VoteCount);
+            artwork.setRecord(p.imageSource, p.imagePath, p.customImageId, (genre.SelectedItem as ListChoice)?.Text);
         }
 
         // Selects the dropdown item whose id matches, or the first item if none match
@@ -357,10 +364,17 @@ namespace TvProgrammeSchedule.WinForms.Forms
             durationHours.Value = 0;
             durationMinutes.Value = 0;
             rating.Text = "Not rated";
+            artwork.setRecord(null, null, null, (genre.SelectedItem as ListChoice)?.Text, canEdit);
         }
 
         private async void Save(object? sender, EventArgs e)
         {
+            if (saving || artwork.isPreparing())
+            {
+                return;
+            }
+            saving = true;
+            Enabled = false;
             try
             {
                 Permissions.Require(Permissions.CanManageProgrammes(session));
@@ -383,21 +397,39 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     DurationMinutes = (int)durationHours.Value * 60 + (int)durationMinutes.Value
                 };
 
+                artwork.applyTo(programme);
                 bool creating = editingId == 0;
                 if (creating)
                 {
-                    await programmeService.AddAsync(programme);
+                    await programmeService.AddAsync(programme, artwork.getPendingImage(), session);
                 }
-                else if (!await programmeService.UpdateAsync(editingId, programme))
+                else if (!await programmeService.UpdateAsync(editingId, programme, artwork.hasChange(), artwork.getPendingImage(), session))
                 {
                     throw new ArgumentException("This programme no longer exists.");
                 }
 
-                await LoadAllAsync();
-                if (creating) ClearEditor();
-                Feedback.Success("Programme saved.");
+                if (!IsDisposed)
+                {
+                    await LoadAllAsync();
+                    if (IsDisposed) return;
+                    if (creating) ClearEditor();
+                    Enabled = true;
+                    Feedback.Success("Programme saved.");
+                }
             }
-            catch (Exception error) { Feedback.Error(error); }
+            catch (Exception error)
+            {
+                if (!IsDisposed)
+                {
+                    Enabled = true;
+                    Feedback.Error(error);
+                }
+            }
+            finally
+            {
+                saving = false;
+                if (!IsDisposed) Enabled = true;
+            }
         }
 
         private async void GridAction(object? sender, DataGridViewCellEventArgs e)

@@ -12,6 +12,7 @@ public class Programme
     public string? imageSource { get; set; }
     public string? imagePath { get; set; }
     public int? customImageId { get; set; }
+    internal customArtwork? attachedArtwork { get; set; }
 
     public int GenreId { get; set; }
     public int? SeriesId { get; set; }

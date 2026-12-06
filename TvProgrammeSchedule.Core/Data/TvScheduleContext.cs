@@ -111,7 +111,7 @@ public class TvScheduleContext : DbContext
             entity.Property(s => s.imageSource).HasColumnName("image_source").HasMaxLength(20).IsUnicode(false).UseCollation("Latin1_General_100_BIN2");
             entity.Property(s => s.imagePath).HasColumnName("image_path").HasMaxLength(300).IsUnicode();
             entity.Property(s => s.customImageId).HasColumnName("custom_image_id");
-            entity.HasOne<customArtwork>().WithMany().HasForeignKey(s => s.customImageId)
+            entity.HasOne(s => s.attachedArtwork).WithMany().HasForeignKey(s => s.customImageId)
                 .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_series_custom_artwork");
             entity.HasIndex(s => s.customImageId).HasDatabaseName("IX_series_custom_image_id");
             entity.Property(s => s.primaryGenreId).HasColumnName("primary_genre_id");
@@ -137,7 +137,7 @@ public class TvScheduleContext : DbContext
             entity.Property(p => p.imageSource).HasColumnName("image_source").HasMaxLength(20).IsUnicode(false).UseCollation("Latin1_General_100_BIN2");
             entity.Property(p => p.imagePath).HasColumnName("image_path").HasMaxLength(300).IsUnicode();
             entity.Property(p => p.customImageId).HasColumnName("custom_image_id");
-            entity.HasOne<customArtwork>().WithMany().HasForeignKey(p => p.customImageId)
+            entity.HasOne(p => p.attachedArtwork).WithMany().HasForeignKey(p => p.customImageId)
                 .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_programs_custom_artwork");
             entity.HasIndex(p => p.customImageId).HasDatabaseName("IX_programs_custom_image_id");
             entity.Property(p => p.GenreId).HasColumnName("genre_id");

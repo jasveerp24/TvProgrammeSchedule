@@ -34,10 +34,15 @@ public class SeriesService
     // Picks up changes made by another PC, the TMDB import or SSMS
     public Task RefreshAsync() => cache.RefreshAsync();
 
-    public async Task<Series> AddAsync(Series series)
+    public async Task<Series> AddAsync(Series series, byte[]? customImageData = null, AuthenticationService? artworkSession = null)
     {
         Validate(series);
         artworkReferences.validate(series.imageSource, series.imagePath, series.customImageId);
+        customArtwork? attachment = null;
+        if (customImageData != null)
+        {
+            attachment = customArtworkService.prepareAttachment(customImageData, artworkSession);
+        }
 
         return await cache.WriteAsync(async () =>
         {
@@ -49,7 +54,23 @@ public class SeriesService
             // A new series has no episodes, so no schedule lock is needed.
             // Trimmed here because SeriesHashTable trims too, so SQL and the table hold the same name
             series.SeriesName = series.SeriesName.Trim();
+            if (attachment != null)
+            {
+                series.imageSource = "custom";
+                series.imagePath = null;
+                series.customImageId = null;
+                series.attachedArtwork = attachment;
+            }
+            else if (series.imageSource == null && series.ExternalSource == null)
+            {
+                series.imageSource = "default";
+                series.imagePath = await genreArtwork.getKeyAsync(db, series.primaryGenreId);
+            }
             db.SeriesList.Add(series);
+            if (attachment != null)
+            {
+                Permissions.Require(Permissions.CanManageProgrammes(artworkSession!));
+            }
             await SaveAsync(db);
 
             cache.Put(series);
@@ -58,12 +79,23 @@ public class SeriesService
     }
 
     // Older editors do not supply artwork or primary genre; preserve those values unless requested.
-    public async Task<bool> UpdateAsync(int id, Series changes, bool updateArtwork = false, bool updatePrimaryGenre = false)
+    public async Task<bool> UpdateAsync(int id, Series changes, bool updateArtwork = false, bool updatePrimaryGenre = false,
+        byte[]? customImageData = null, AuthenticationService? artworkSession = null)
     {
         Validate(changes);
         if (updateArtwork)
         {
             artworkReferences.validate(changes.imageSource, changes.imagePath, changes.customImageId);
+        }
+
+        customArtwork? attachment = null;
+        if (customImageData != null)
+        {
+            if (!updateArtwork)
+            {
+                throw new ArgumentException("An upload requires an artwork update.");
+            }
+            attachment = customArtworkService.prepareAttachment(customImageData, artworkSession);
         }
 
         return await cache.WriteAsync(async () =>
@@ -92,6 +124,7 @@ public class SeriesService
                             "Some episodes of this series are scheduled outside the new start/end dates. Move or remove those broadcasts first.");
                     }
 
+                    bool genreChanged = updatePrimaryGenre && series.primaryGenreId != changes.primaryGenreId;
                     series.SeriesName = changes.SeriesName.Trim();
                     series.Description = changes.Description;
                     series.StartDate = changes.StartDate;
@@ -102,6 +135,13 @@ public class SeriesService
                         series.imageSource = changes.imageSource;
                         series.imagePath = changes.imagePath;
                         series.customImageId = changes.customImageId;
+                        if (attachment != null)
+                        {
+                            series.imageSource = "custom";
+                            series.imagePath = null;
+                            series.customImageId = null;
+                            series.attachedArtwork = attachment;
+                        }
                     }
                     if (updatePrimaryGenre)
                     {
@@ -109,6 +149,14 @@ public class SeriesService
                         series.primaryGenreId = changes.primaryGenreId;
                     }
 
+                    if (!updateArtwork && genreChanged && series.imageSource == "default")
+                    {
+                        series.imagePath = await genreArtwork.getKeyAsync(db, series.primaryGenreId);
+                    }
+                    if (attachment != null)
+                    {
+                        Permissions.Require(Permissions.CanManageProgrammes(artworkSession!));
+                    }
                     await SaveAsync(db);
                 }
 

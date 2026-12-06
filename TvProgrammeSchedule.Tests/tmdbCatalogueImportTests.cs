@@ -288,6 +288,43 @@ public class tmdbCatalogueImportTests
         Assert.IsNull((await database.SeriesList.SingleAsync()).imagePath);
     }
 
+    [TestMethod]
+    public async Task reusedSeriesGetsMissingPrimaryGenreWithoutReplacingAnAssignedGenre()
+    {
+        var options = createTestOptions();
+        var service = new tmdbCatalogueImportService(options);
+        var preview = createSamplePreview();
+        await service.importAsync(preview, minimumDate, maximumDate);
+        await using (var database = new TvScheduleContext(options))
+        {
+            Series parent = await database.SeriesList.SingleAsync();
+            parent.primaryGenreId = null;
+            await database.SaveChangesAsync();
+        }
+        preview.series[0].episodes.Add(new tmdbEpisode
+        {
+            id = 603, name = "Episode three", runtime = 42, airDate = "2021-01-19", seasonNumber = 1, episodeNumber = 3
+        });
+        Assert.AreEqual(1, (await service.importAsync(preview, minimumDate, maximumDate)).reusedSeries);
+        int assignedGenre;
+        await using (var database = new TvScheduleContext(options))
+        {
+            Series parent = await database.SeriesList.SingleAsync();
+            Assert.IsTrue(parent.primaryGenreId > 0);
+            Genre action = await database.Genres.SingleAsync(genre => genre.Name == "Action");
+            parent.primaryGenreId = action.GenreId;
+            assignedGenre = action.GenreId;
+            await database.SaveChangesAsync();
+        }
+        preview.series[0].episodes.Add(new tmdbEpisode
+        {
+            id = 604, name = "Episode four", runtime = 42, airDate = "2021-01-26", seasonNumber = 1, episodeNumber = 4
+        });
+        await service.importAsync(preview, minimumDate, maximumDate);
+        await using var verification = new TvScheduleContext(options);
+        Assert.AreEqual(assignedGenre, (await verification.SeriesList.SingleAsync()).primaryGenreId);
+    }
+
     private static tmdbDatasetPreview createSamplePreview()
     {
         tmdbGenre action = new tmdbGenre { id = 28, name = "Action" };

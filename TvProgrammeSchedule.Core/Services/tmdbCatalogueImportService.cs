@@ -20,7 +20,7 @@ public class tmdbImportResult
     public int skippedEpisodes { get; set; }
 }
 
-// Imports a validated TMDB preview without modifying existing catalogue records.
+// Imports a validated TMDB preview and fills a missing primary genre on a reused series.
 public class tmdbCatalogueImportService
 {
     private readonly DbContextOptions<TvScheduleContext> databaseOptions;
@@ -102,7 +102,6 @@ public class tmdbCatalogueImportService
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
 
         Dictionary<int, Series> seriesByExternalId = (await database.SeriesList
-                .AsNoTracking()
                 .Where(series => series.ExternalSource == externalSource && series.ExternalId.HasValue)
                 .ToListAsync(cancellationToken))
             .ToDictionary(series => series.ExternalId!.Value);
@@ -222,6 +221,17 @@ public class tmdbCatalogueImportService
             {
                 parentSeries = existingSeries;
                 result.reusedSeries++;
+                if (!parentSeries.primaryGenreId.HasValue && parentSeries.primaryGenre == null)
+                {
+                    if (genre.GenreId > 0)
+                    {
+                        parentSeries.primaryGenreId = genre.GenreId;
+                    }
+                    else
+                    {
+                        parentSeries.primaryGenre = genre;
+                    }
+                }
             }
             else
             {

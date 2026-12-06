@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
 using TvProgrammeSchedulingSystem.Services;
+using TvProgrammeSchedule.WinForms.Artwork;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
@@ -20,6 +21,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly ProgrammeService programmeService;
         private readonly Action<int>? openProgramme;
         private readonly bool canEdit;
+        private readonly GenreService genreService;
+        private readonly artworkEditor artwork;
+        private readonly ComboBox primaryGenre = Ui.Combo();
+        private bool saving;
+        private int? loadedPrimaryGenreId;
         private readonly DataGridView grid = Ui.Grid();
         private readonly TextBox search = Ui.TextBox("Search series");
         private readonly ComboBox statusFilter = Ui.Combo("All Statuses", "Active", "Upcoming", "Ended");
@@ -49,6 +55,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             programmeService = new ProgrammeService(options);
             this.openProgramme = openProgramme;
             canEdit = Permissions.CanManageProgrammes(session);
+            genreService = new GenreService(options);
+            artwork = new artworkEditor(new artworkImageService(new customArtworkService(options, session)), canEdit);
             Dock = DockStyle.Fill;
             BackColor = Ui.Background;
 
@@ -76,6 +84,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             search.TextChanged += delegate { RefreshGrid(); };
             statusFilter.SelectedIndexChanged += delegate { RefreshGrid(); };
 
+            primaryGenre.SelectedIndexChanged += delegate { artwork.setGenre(selectedGenreName()); };
             ClearEditor();
             Load += async delegate { await LoadSeriesAsync(); };
         }
@@ -121,6 +130,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             int y = 66;
             y = Ui.FieldRow(card, y, ("Series name", name));
             y = Ui.FieldRow(card, y, ("Description (optional)", description));
+            y = Ui.FieldRow(card, y, ("Primary genre (optional)", primaryGenre));
+            primaryGenre.Enabled = canEdit;
             y = Ui.FieldRow(card, y, ("Start date (tick to set)", startDate));
             y = Ui.FieldRow(card, y, ("End date (tick to set)", endDate));
             rating.ReadOnly = true;
@@ -131,6 +142,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             startDate.Enabled = canEdit;
             endDate.Enabled = canEdit;
 
+            y = artwork.addTo(card, y);
             int footerTop = y;
             if (canEdit)
             {
@@ -185,7 +197,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
             using IDisposable loading = Ui.beginGridLoad(grid);
             try
             {
-                if (refresh) await Task.WhenAll(seriesService.RefreshAsync(), programmeService.RefreshAsync());
+                if (refresh) await Task.WhenAll(seriesService.RefreshAsync(), programmeService.RefreshAsync(), genreService.RefreshAsync());
+                int? selectedGenreId = (primaryGenre.SelectedItem as ListChoice)?.Id;
+                List<Genre> genres = await genreService.GetAllAsync();
+                primaryGenre.Items.Clear();
+                primaryGenre.Items.Add(new ListChoice(null, "(none)"));
+                foreach (Genre genre in genres)
+                {
+                    primaryGenre.Items.Add(new ListChoice(genre.GenreId, genre.Name));
+                }
+                selectPrimaryGenre(selectedGenreId);
                 allSeries = await seriesService.GetAllAsync();
                 // Episodes are programmes that belong to a series; films have no series
                 allEpisodes = (await programmeService.GetAllAsync()).Where(p => p.SeriesId != null).ToList();
@@ -268,7 +289,35 @@ namespace TvProgrammeSchedule.WinForms.Forms
             SetDate(startDate, series.StartDate);
             SetDate(endDate, series.EndDate);
             rating.Text = audienceRatingDisplay.details(series.AudienceRating, series.VoteCount);
+            loadedPrimaryGenreId = series.primaryGenreId;
+            selectPrimaryGenre(series.primaryGenreId);
+            artwork.setRecord(series.imageSource, series.imagePath, series.customImageId, selectedGenreName());
             FillEpisodes(series.SeriesId);
+        }
+
+        private string? selectedGenreName()
+        {
+            if (primaryGenre.SelectedItem is ListChoice choice && choice.Id.HasValue)
+            {
+                return choice.Text;
+            }
+            return null;
+        }
+
+        private void selectPrimaryGenre(int? genreId)
+        {
+            foreach (object item in primaryGenre.Items)
+            {
+                if (item is ListChoice choice && choice.Id == genreId)
+                {
+                    primaryGenre.SelectedItem = item;
+                    return;
+                }
+            }
+            if (primaryGenre.Items.Count > 0)
+            {
+                primaryGenre.SelectedIndex = 0;
+            }
         }
 
         private void FillEpisodes(int seriesId)
@@ -341,12 +390,21 @@ namespace TvProgrammeSchedule.WinForms.Forms
             SetDate(startDate, null);
             SetDate(endDate, null);
             rating.Text = "Not rated";
+            loadedPrimaryGenreId = null;
+            selectPrimaryGenre(null);
+            artwork.setRecord(null, null, null, null, canEdit);
             episodes.Items.Clear();
             episodesMessage.Text = "Save the series first, then add its episodes on the Programmes page.";
         }
 
         private async void Save(object? sender, EventArgs e)
         {
+            if (saving || artwork.isPreparing())
+            {
+                return;
+            }
+            saving = true;
+            Enabled = false;
             try
             {
                 Permissions.Require(Permissions.CanManageProgrammes(session));
@@ -355,24 +413,43 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     SeriesName = name.Text.Trim(),
                     Description = string.IsNullOrWhiteSpace(description.Text) ? null : description.Text.Trim(),
                     StartDate = GetDate(startDate),
-                    EndDate = GetDate(endDate)
+                    EndDate = GetDate(endDate),
+                    primaryGenreId = (primaryGenre.SelectedItem as ListChoice)?.Id
                 };
 
+                artwork.applyTo(series);
                 bool creating = editingId == 0;
                 if (creating)
                 {
-                    await seriesService.AddAsync(series);
+                    await seriesService.AddAsync(series, artwork.getPendingImage(), session);
                 }
-                else if (!await seriesService.UpdateAsync(editingId, series))
+                else if (!await seriesService.UpdateAsync(editingId, series, artwork.hasChange(), series.primaryGenreId != loadedPrimaryGenreId, artwork.getPendingImage(), session))
                 {
                     throw new ArgumentException("This series no longer exists.");
                 }
 
-                await LoadSeriesAsync();
-                if (creating) ClearEditor();
-                Feedback.Success("Series saved.");
+                if (!IsDisposed)
+                {
+                    await LoadSeriesAsync();
+                    if (IsDisposed) return;
+                    if (creating) ClearEditor();
+                    Enabled = true;
+                    Feedback.Success("Series saved.");
+                }
             }
-            catch (Exception error) { Feedback.Error(error); }
+            catch (Exception error)
+            {
+                if (!IsDisposed)
+                {
+                    Enabled = true;
+                    Feedback.Error(error);
+                }
+            }
+            finally
+            {
+                saving = false;
+                if (!IsDisposed) Enabled = true;
+            }
         }
 
         private async void GridAction(object? sender, DataGridViewCellEventArgs e)

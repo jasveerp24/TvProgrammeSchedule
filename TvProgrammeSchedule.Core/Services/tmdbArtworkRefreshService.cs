@@ -12,6 +12,7 @@ public sealed class tmdbArtworkRefreshResult
 {
     public int moviesUpdated { get; internal set; }
     public int seriesUpdated { get; internal set; }
+    public int seriesGenresUpdated { get; internal set; }
     public int episodesUpdated { get; internal set; }
     public int unavailable { get; internal set; }
     public int changedOrRemoved { get; internal set; }
@@ -43,14 +44,15 @@ internal sealed class tmdbArtworkRefreshService
                 .Where(item => tmdbArtworkPaths.needsRefresh(item.imageSource, item.imagePath, item.customImageId)).ToList();
             series = (await database.SeriesList.AsNoTracking()
                 .Where(item => item.ExternalSource == "tmdb" && item.ExternalId > 0 &&
-                    (item.imageSource == null || item.imageSource == "tmdb") && item.customImageId == null)
+                    (item.primaryGenreId == null || ((item.imageSource == null || item.imageSource == "tmdb") && item.customImageId == null)))
                 .ToListAsync(cancellationToken))
-                .Where(item => tmdbArtworkPaths.needsRefresh(item.imageSource, item.imagePath, item.customImageId)).ToList();
+                .Where(item => !item.primaryGenreId.HasValue || tmdbArtworkPaths.needsRefresh(item.imageSource, item.imagePath, item.customImageId)).ToList();
         }
 
         tmdbArtworkRefreshResult result = new tmdbArtworkRefreshResult();
         Dictionary<int, string> programmePaths = new Dictionary<int, string>();
         Dictionary<int, string> seriesPaths = new Dictionary<int, string>();
+        Dictionary<int, string> seriesGenres = new Dictionary<int, string>();
         progress?.Report("Retrieving missing artwork references. No database writes yet.");
 
         foreach (Programme movie in programmes.Where(item => !item.SeriesId.HasValue))
@@ -72,6 +74,7 @@ internal sealed class tmdbArtworkRefreshService
             item.EpisodeNumber.GetValueOrDefault() > 0).ToList();
         result.unavailable += episodes.Count - eligibleEpisodes.Count;
         Dictionary<int, string?> parentPaths = new Dictionary<int, string?>();
+        Dictionary<int, string> parentGenres = new Dictionary<int, string>();
         foreach (int externalId in series.Select(item => item.ExternalId!.Value)
             .Concat(eligibleEpisodes.Select(item => item.Series!.ExternalId!.Value)).Distinct())
         {
@@ -82,12 +85,24 @@ internal sealed class tmdbArtworkRefreshService
             if (details != null && details.id == externalId)
             {
                 path = tmdbArtworkPaths.select(details.backdropPath, details.posterPath);
+                tmdbGenre? genre = details.genres?.FirstOrDefault(item => item.id > 0 && !string.IsNullOrWhiteSpace(item.name) && item.name.Trim().Length <= 100);
+                if (genre != null)
+                {
+                    parentGenres[externalId] = genre.name!.Trim();
+                }
             }
             parentPaths.Add(externalId, path);
         }
         foreach (Series parent in series)
         {
-            collect(seriesPaths, parent.SeriesId, parentPaths[parent.ExternalId!.Value], result);
+            if (tmdbArtworkPaths.needsRefresh(parent.imageSource, parent.imagePath, parent.customImageId))
+            {
+                collect(seriesPaths, parent.SeriesId, parentPaths[parent.ExternalId!.Value], result);
+            }
+            if (!parent.primaryGenreId.HasValue && parentGenres.TryGetValue(parent.ExternalId!.Value, out string? genreName))
+            {
+                seriesGenres[parent.SeriesId] = genreName;
+            }
         }
 
         // Fetch each season once, and match both the episode ID and its position.
@@ -116,12 +131,12 @@ internal sealed class tmdbArtworkRefreshService
 
         requireAdmin();
         cancellationToken.ThrowIfCancellationRequested();
-        if (programmePaths.Count == 0 && seriesPaths.Count == 0)
+        if (programmePaths.Count == 0 && seriesPaths.Count == 0 && seriesGenres.Count == 0)
         {
             return result;
         }
-        progress?.Report("Saving artwork references only.");
-        await saveAsync(programmes, series, programmePaths, seriesPaths, result, requireAdmin, cancellationToken);
+        progress?.Report("Saving artwork references and missing series genres.");
+        await saveAsync(programmes, series, programmePaths, seriesPaths, seriesGenres, result, requireAdmin, cancellationToken);
         return result;
     }
 
@@ -150,7 +165,7 @@ internal sealed class tmdbArtworkRefreshService
     }
 
     private async Task saveAsync(List<Programme> programmes, List<Series> series,
-        Dictionary<int, string> programmePaths, Dictionary<int, string> seriesPaths,
+        Dictionary<int, string> programmePaths, Dictionary<int, string> seriesPaths, Dictionary<int, string> seriesGenres,
         tmdbArtworkRefreshResult result, Action requireAdmin, CancellationToken cancellationToken)
     {
         await using TvScheduleContext database = new TvScheduleContext(options);
@@ -195,21 +210,39 @@ internal sealed class tmdbArtworkRefreshService
                     result.moviesUpdated++;
                 }
             }
+            Dictionary<string, Genre> genresByName = (await database.Genres.ToListAsync(cancellationToken))
+                .GroupBy(item => item.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
             foreach (Series original in series)
             {
-                if (!seriesPaths.TryGetValue(original.SeriesId, out string? path))
-                {
-                    continue;
-                }
-                if (!currentSeries.TryGetValue(original.SeriesId, out Series? current) ||
-                    current.ExternalId != original.ExternalId || current.imageSource != original.imageSource ||
-                    current.imagePath != original.imagePath || current.customImageId != original.customImageId)
+                if (!currentSeries.TryGetValue(original.SeriesId, out Series? current) || current.ExternalId != original.ExternalId)
                 {
                     result.changedOrRemoved++;
                     continue;
                 }
-                tmdbArtworkPaths.assign(current, path);
-                result.seriesUpdated++;
+                if (seriesPaths.TryGetValue(original.SeriesId, out string? path))
+                {
+                    if (current.imageSource == original.imageSource && current.imagePath == original.imagePath && current.customImageId == original.customImageId)
+                    {
+                        tmdbArtworkPaths.assign(current, path);
+                        result.seriesUpdated++;
+                    }
+                    else
+                    {
+                        result.changedOrRemoved++;
+                    }
+                }
+                if (!current.primaryGenreId.HasValue && seriesGenres.TryGetValue(original.SeriesId, out string? genreName))
+                {
+                    if (!genresByName.TryGetValue(genreName, out Genre? genre))
+                    {
+                        genre = new Genre { Name = genreName, Description = "Imported from TMDB" };
+                        database.Genres.Add(genre);
+                        genresByName.Add(genreName, genre);
+                    }
+                    current.primaryGenre = genre;
+                    result.seriesGenresUpdated++;
+                }
             }
             requireAdmin();
             await database.SaveChangesAsync(cancellationToken);

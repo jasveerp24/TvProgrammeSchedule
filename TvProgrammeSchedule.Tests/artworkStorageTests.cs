@@ -206,6 +206,138 @@ public class artworkStorageTests
         Assert.IsTrue(programme.GetForeignKeys().Any(key => key.Properties.Single().Name == nameof(Programme.customImageId) && key.PrincipalEntityType.ClrType == typeof(customArtwork) && key.DeleteBehavior == DeleteBehavior.Restrict));
     }
 
+    [TestMethod]
+    public void genreMappingsCoverProviderGenresAndUnknownNames()
+    {
+        Assert.AreEqual("sports", genreArtwork.getKey(" SPORTS "));
+        Assert.AreEqual("science-fiction", genreArtwork.getKey("Science Fiction"));
+        Assert.AreEqual("sci-fi-fantasy", genreArtwork.getKey("Sci-Fi & Fantasy"));
+        Assert.AreEqual("war-politics", genreArtwork.getKey("War & Politics"));
+        Assert.AreEqual("action-adventure", genreArtwork.getKey("Action & Adventure"));
+        Assert.AreEqual("general", genreArtwork.getKey("Local custom genre"));
+        Assert.AreEqual("general", genreArtwork.getKey(null));
+    }
+
+    [TestMethod]
+    public async Task manualRecordsReceiveGenreArtworkAndDefaultChangesWithGenre()
+    {
+        var options = createOptions();
+        int dramaId = await addGenreAsync(options);
+        int sportsId;
+        await using (var database = new TvScheduleContext(options))
+        {
+            Genre sports = new Genre { Name = "Sports" };
+            database.Genres.Add(sports);
+            await database.SaveChangesAsync();
+            sportsId = sports.GenreId;
+        }
+        var programmeService = new ProgrammeService(options);
+        var seriesService = new SeriesService(options);
+        var programme = await programmeService.AddAsync(new Programme { Title = "Manual", GenreId = dramaId, DurationMinutes = 45 });
+        var series = await seriesService.AddAsync(new Series { SeriesName = "Manual", primaryGenreId = dramaId });
+        Assert.AreEqual("default", programme.imageSource);
+        Assert.AreEqual("drama", programme.imagePath);
+        Assert.AreEqual("drama", series.imagePath);
+        Assert.IsTrue(await programmeService.UpdateAsync(programme.ProgrammeId, new Programme { Title = "Manual", GenreId = sportsId, DurationMinutes = 45 }));
+        Assert.IsTrue(await seriesService.UpdateAsync(series.SeriesId, new Series { SeriesName = "Manual", primaryGenreId = sportsId }, updatePrimaryGenre: true));
+        await programmeService.RefreshAsync();
+        await seriesService.RefreshAsync();
+        Assert.AreEqual("sports", (await programmeService.GetByIdAsync(programme.ProgrammeId))!.imagePath);
+        Assert.AreEqual("sports", (await seriesService.GetByIdAsync(series.SeriesId))!.imagePath);
+        Assert.AreEqual("general", (await seriesService.AddAsync(new Series { SeriesName = "No genre" })).imagePath);
+    }
+
+    [TestMethod]
+    public async Task customArtworkAttachesOnSaveAndSurvivesOrdinaryEdits()
+    {
+        var options = createOptions();
+        int genreId = await addGenreAsync(options);
+        var session = createSession(UserRole.Scheduler);
+        var programmeService = new ProgrammeService(options);
+        var seriesService = new SeriesService(options);
+        byte[] bytes = validJpeg();
+        var programme = await programmeService.AddAsync(new Programme { Title = "Custom", GenreId = genreId, DurationMinutes = 40 }, bytes, session);
+        var series = await seriesService.AddAsync(new Series { SeriesName = "Custom", primaryGenreId = genreId }, bytes, session);
+        Assert.AreEqual("custom", programme.imageSource);
+        Assert.IsTrue(programme.customImageId > 0);
+        Assert.AreEqual("custom", series.imageSource);
+        Assert.IsTrue(series.customImageId > 0);
+        Assert.IsTrue(await programmeService.UpdateAsync(programme.ProgrammeId, new Programme { Title = "Renamed", GenreId = genreId, DurationMinutes = 40 }));
+        Assert.IsTrue(await seriesService.UpdateAsync(series.SeriesId, new Series { SeriesName = "Renamed" }));
+        await using var database = new TvScheduleContext(options);
+        Assert.AreEqual(2, await database.customArtworkRecords.CountAsync());
+        Assert.AreEqual(programme.customImageId, (await database.Programmes.SingleAsync()).customImageId);
+        Assert.AreEqual(series.customImageId, (await database.SeriesList.SingleAsync()).customImageId);
+        var stored = await new customArtworkService(options, session).getAsync(programme.customImageId!.Value);
+        CollectionAssert.AreEqual(bytes, stored!.imageData);
+    }
+
+    [TestMethod]
+    public async Task customImageCanBeReplacedAndRestoredToDefault()
+    {
+        var options = createOptions();
+        int genreId = await addGenreAsync(options);
+        var session = createSession(UserRole.Admin);
+        var service = new ProgrammeService(options);
+        var seriesService = new SeriesService(options);
+        var programme = await service.AddAsync(new Programme { Title = "Manual", GenreId = genreId, DurationMinutes = 40 });
+        var series = await seriesService.AddAsync(new Series { SeriesName = "Manual", primaryGenreId = genreId });
+        var changes = new Programme { Title = "Manual", GenreId = genreId, DurationMinutes = 40 };
+        var seriesChanges = new Series { SeriesName = "Manual", primaryGenreId = genreId };
+        Assert.IsTrue(await service.UpdateAsync(programme.ProgrammeId, changes, true, validJpeg(), session));
+        Assert.IsTrue(await seriesService.UpdateAsync(series.SeriesId, seriesChanges, true, false, validJpeg(), session));
+        await service.RefreshAsync();
+        await seriesService.RefreshAsync();
+        Assert.AreEqual("custom", (await service.GetByIdAsync(programme.ProgrammeId))!.imageSource);
+        Assert.AreEqual("custom", (await seriesService.GetByIdAsync(series.SeriesId))!.imageSource);
+        changes.imageSource = "default";
+        changes.imagePath = "drama";
+        seriesChanges.imageSource = "default";
+        seriesChanges.imagePath = "drama";
+        Assert.IsTrue(await service.UpdateAsync(programme.ProgrammeId, changes, true));
+        Assert.IsTrue(await seriesService.UpdateAsync(series.SeriesId, seriesChanges, true));
+        await service.RefreshAsync();
+        await seriesService.RefreshAsync();
+        Assert.IsNull((await service.GetByIdAsync(programme.ProgrammeId))!.customImageId);
+        Assert.IsNull((await seriesService.GetByIdAsync(series.SeriesId))!.customImageId);
+        await using var database = new TvScheduleContext(options);
+        Assert.AreEqual(2, await database.customArtworkRecords.CountAsync());
+    }
+
+    [TestMethod]
+    public async Task failedUploadOrInvalidRecordDoesNotStoreUnattachedImage()
+    {
+        var options = createOptions();
+        int genreId = await addGenreAsync(options);
+        var service = new ProgrammeService(options);
+        var scheduler = createSession(UserRole.Scheduler);
+        var viewer = createSession(UserRole.Viewer);
+        var record = new Programme { Title = "Manual", GenreId = genreId, DurationMinutes = 40 };
+        await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(async () => await service.AddAsync(record, validJpeg(), viewer));
+        await Assert.ThrowsExactlyAsync<ArgumentException>(async () => await service.AddAsync(record, new byte[] { 255, 216, 255, 217 }, scheduler));
+        record.GenreId = 999;
+        await Assert.ThrowsExactlyAsync<ArgumentException>(async () => await service.AddAsync(record, validJpeg(), scheduler));
+        await using var database = new TvScheduleContext(options);
+        Assert.AreEqual(0, await database.customArtworkRecords.CountAsync());
+        Assert.AreEqual(0, await database.Programmes.CountAsync());
+    }
+
+    [TestMethod]
+    public void imageDimensionsAreCheckedBeforeDecoding()
+    {
+        Assert.AreEqual((2, 2), artworkImageInfo.getDimensions(validJpeg()));
+        byte[] png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2ZkAAAAASUVORK5CYII=");
+        Assert.AreEqual((1, 1), artworkImageInfo.getDimensions(png));
+        png[16] = 127;
+        Assert.ThrowsExactly<ArgumentException>(() => artworkImageInfo.getDimensions(png));
+        Assert.ThrowsExactly<ArgumentException>(() => artworkImageInfo.getDimensions(new byte[] { 255, 216, 255, 217 }));
+    }
+
+    private static byte[] validJpeg()
+    {
+        return Convert.FromBase64String("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAACAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDzKiiivoD58//Z");
+    }
+
     private static AuthenticationService createSession(UserRole role)
     {
         var session = new AuthenticationService(new artworkTestRepository(new User(1, "artwork", passwordHash, role)));

@@ -261,6 +261,30 @@ public class tmdbAdminCatalogueTests
         Assert.IsNull((await verification.Programmes.SingleAsync(item => item.Title == "Manual")).imagePath);
     }
 
+    [TestMethod]
+    public async Task refreshMissingGenreEvenWhenSeriesArtworkAlreadyExists()
+    {
+        using countingHandler handler = new countingHandler();
+        using HttpClient http = createClient(handler);
+        var options = createOptions();
+        var service = new tmdbAdminCatalogueService(createSession(UserRole.Admin), options, new TmdbApiClient(http, "test-token"));
+        await using (var database = new TvScheduleContext(options))
+        {
+            database.SeriesList.Add(new Series { SeriesName = "Existing", ExternalId = 600, ExternalSource = "tmdb", imageSource = "default", imagePath = "general" });
+            await database.SaveChangesAsync();
+        }
+        var result = await service.refreshMissingArtworkAsync();
+        Assert.AreEqual(1, result.seriesGenresUpdated);
+        Assert.AreEqual(0, result.seriesUpdated);
+        int requestCount = handler.requests;
+        Assert.AreEqual(0, (await service.refreshMissingArtworkAsync()).seriesGenresUpdated);
+        Assert.AreEqual(requestCount, handler.requests);
+        await using var verification = new TvScheduleContext(options);
+        Series series = await verification.SeriesList.SingleAsync();
+        Assert.AreEqual("general", series.imagePath);
+        Assert.AreEqual((await verification.Genres.SingleAsync()).GenreId, series.primaryGenreId);
+    }
+
     private static DbContextOptions<TvScheduleContext> createOptions()
     {
         return new DbContextOptionsBuilder<TvScheduleContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
@@ -310,6 +334,10 @@ public class tmdbAdminCatalogueTests
             if (includeArtwork)
             {
                 json = json.Insert(1, "\"backdrop_path\":\"/provider-backdrop.jpg\",");
+            }
+            if (request.RequestUri!.AbsolutePath.EndsWith("/tv/600", StringComparison.Ordinal))
+            {
+                json = """{"id":600,"name":"Example series","backdrop_path":"/series.jpg","genres":[{"id":18,"name":"Drama"}]}""";
             }
             if (request.RequestUri!.AbsolutePath.EndsWith("/authentication", StringComparison.Ordinal))
             {

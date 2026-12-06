@@ -52,6 +52,8 @@ INSERT dbo.seed_history VALUES ('previous-import');");
             Assert.AreEqual(1, await scalarAsync(database, "SELECT COUNT(*) FROM dbo.seed_history"));
             Assert.AreEqual(2, await scalarAsync(database, "SELECT COUNT(*) FROM dbo.programs WHERE image_source IS NULL AND image_path IS NULL AND custom_image_id IS NULL"));
             await executeAsync(database, "UPDATE dbo.programs SET image_source = 'tmdb', image_path = '/example.jpg' WHERE program_id = 2");
+            Assert.AreEqual(1, await scalarAsync(database, "SELECT COUNT(*) FROM dbo.series WHERE series_id = 2 AND primary_genre_id = 1"));
+            Assert.AreEqual(1, await scalarAsync(database, "SELECT COUNT(*) FROM dbo.series WHERE series_id = 1 AND primary_genre_id IS NULL"));
             await executeAsync(database, "UPDATE dbo.series SET primary_genre_id = 1 WHERE series_id = 1");
             await Assert.ThrowsExactlyAsync<SqlException>(async () => await executeAsync(database,
                 "UPDATE dbo.programs SET image_source = 'custom', image_path = NULL, custom_image_id = 999 WHERE program_id = 1"));
@@ -61,7 +63,7 @@ INSERT dbo.seed_history VALUES ('previous-import');");
                 "UPDATE dbo.series SET primary_genre_id = 999 WHERE series_id = 1"));
             await executeAsync(database, upgrade);
             Assert.AreEqual(1, await scalarAsync(database, "SELECT COUNT(*) FROM dbo.programs WHERE image_path = '/example.jpg'"));
-            Assert.AreEqual(1, await scalarAsync(database, "SELECT COUNT(*) FROM dbo.series WHERE primary_genre_id = 1"));
+            Assert.AreEqual(2, await scalarAsync(database, "SELECT COUNT(*) FROM dbo.series WHERE primary_genre_id = 1"));
         }
         finally
         {

@@ -50,7 +50,7 @@ public sealed partial class catalogueManagerForm
             return;
         }
         if (!Feedback.Confirm(this, "Refresh missing artwork?",
-            "Retrieve missing TMDB artwork references for existing imported records? Custom artwork and existing schedules will be preserved.",
+            "Retrieve missing TMDB artwork references and primary genres for existing imported records? Custom artwork, assigned genres and schedules will be preserved.",
             "Refresh", false))
         {
             return;
@@ -60,7 +60,7 @@ public sealed partial class catalogueManagerForm
         {
             tmdbArtworkRefreshResult result = await service.refreshMissingArtworkAsync(progress, token);
             resultBox.Text = $"Artwork refresh complete. Movies: {result.moviesUpdated}; series: {result.seriesUpdated}; " +
-                $"episodes: {result.episodesUpdated}. Unavailable: {result.unavailable}; changed or removed: {result.changedOrRemoved}.";
+                $"episodes: {result.episodesUpdated}; series genres: {result.seriesGenresUpdated}. Unavailable: {result.unavailable}; changed or removed: {result.changedOrRemoved}.";
         });
     }
 

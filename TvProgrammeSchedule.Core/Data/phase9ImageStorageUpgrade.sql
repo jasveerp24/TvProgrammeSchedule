@@ -64,6 +64,18 @@ BEGIN TRY
     EXEC(N'ALTER TABLE dbo.programs WITH CHECK CHECK CONSTRAINT CK_programs_artwork');
     IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.programs') AND name = 'IX_programs_custom_image_id')
         EXEC(N'CREATE INDEX IX_programs_custom_image_id ON dbo.programs(custom_image_id)');
+    EXEC(N';WITH unanimousGenres AS
+(
+    SELECT series_id, MIN(genre_id) AS genre_id
+    FROM dbo.programs
+    WHERE series_id IS NOT NULL
+    GROUP BY series_id
+    HAVING COUNT(DISTINCT genre_id) = 1
+)
+UPDATE s SET primary_genre_id = g.genre_id
+FROM dbo.series AS s
+JOIN unanimousGenres AS g ON g.series_id = s.series_id
+WHERE s.primary_genre_id IS NULL AND s.external_source = ''tmdb'';');
     COMMIT TRANSACTION;
     PRINT 'Phase 9.2 image storage upgrade complete. Existing rows preserved.';
 END TRY

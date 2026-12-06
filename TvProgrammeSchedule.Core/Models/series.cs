@@ -24,6 +24,7 @@ public class Series
     public string? imageSource { get; set; }
     public string? imagePath { get; set; }
     public int? customImageId { get; set; }
+    internal customArtwork? attachedArtwork { get; set; }
     public int? primaryGenreId { get; set; }
     public Genre? primaryGenre { get; set; }
 
