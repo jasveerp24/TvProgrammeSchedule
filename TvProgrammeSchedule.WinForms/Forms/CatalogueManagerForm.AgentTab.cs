@@ -14,14 +14,16 @@ public sealed partial class CatalogueManagerForm
     private const string bothChoice = "Both";
 
     private readonly ComboBox contentType = Ui.Combo(bothChoice, movieChoice, seriesChoice);
-    private readonly ComboBox movieGenre = Ui.Combo();
-    private readonly ComboBox seriesGenre = Ui.Combo();
+    private readonly GenrePicker movieGenre = new GenrePicker();
+    private readonly GenrePicker seriesGenre = new GenrePicker();
     private readonly ComboBox yearFrom = Ui.Combo();
     private readonly ComboBox yearTo = Ui.Combo();
     private readonly NumericUpDown movieCount = new NumericUpDown { Minimum = 0, Maximum = AgentImportRequestValidator.maximumMovies, Value = 20 };
     private readonly NumericUpDown seriesCount = new NumericUpDown { Minimum = 0, Maximum = AgentImportRequestValidator.maximumSeries, Value = 5 };
     private readonly NumericUpDown episodesPerSeries = new NumericUpDown { Minimum = 1, Maximum = AgentImportRequestValidator.maximumEpisodesPerSeries, Value = 6 };
     private readonly TextBox description = Ui.TextBox("e.g. Spider-Man, Japanese anime, rating 7+");
+    private readonly TextBox wishBox = Ui.TextBox("e.g. 10 anime films rated 7+");
+    private readonly Button fillFormButton = Ui.Button("Fill form", false);
     private readonly Button suggestGenreButton = Ui.Button("Apply suggested genre", false);
     private readonly Label geminiLabel = Ui.Label("", 8, false);
     private readonly Label proposalStats = Ui.Label("No proposal yet", 9, true);
@@ -58,24 +60,6 @@ public sealed partial class CatalogueManagerForm
     private readonly AgentRunLog runLog = new AgentRunLog(AgentRunLog.defaultFilePath());
     private AgentRunRecord? currentRun;   // the run waiting for Approve, Adjust or Cancel
 
-    // A genre in a drop-down: TMDB ID 0 means all genres.
-    private sealed class GenreChoice
-    {
-        public int id { get; }
-        public string name { get; }
-
-        public GenreChoice(int id, string name)
-        {
-            this.id = id;
-            this.name = name;
-        }
-
-        public override string ToString()
-        {
-            return name;
-        }
-    }
-
     private Control buildAgentTab()
     {
         Panel workspace = Ui.Card();
@@ -108,18 +92,12 @@ public sealed partial class CatalogueManagerForm
         workspace.Resize += delegate { arrange(); };
         arrange();
 
-        movieGenre.Items.Add(new GenreChoice(0, "All genres"));
-        movieGenre.SelectedIndex = 0;
-        seriesGenre.Items.Add(new GenreChoice(0, "All genres"));
-        seriesGenre.SelectedIndex = 0;
-        int lastYear = DateTime.Today.Year;
-        for (int year = AgentImportRequestValidator.firstYear; year <= lastYear; year++)
+        for (int year = AgentImportRequestValidator.firstYear; year <= DateTime.Today.Year; year++)
         {
             yearFrom.Items.Add(year);
             yearTo.Items.Add(year);
         }
-        yearFrom.SelectedItem = Math.Max(AgentImportRequestValidator.firstYear, lastYear - 5);
-        yearTo.SelectedItem = lastYear;
+        resetCriteria();
         description.MaxLength = AgentImportRequestValidator.maximumDescriptionLength;
 
         contentType.SelectedIndexChanged += delegate { updateAgentButtons(); };
@@ -142,13 +120,38 @@ public sealed partial class CatalogueManagerForm
         Panel card = new Panel { BackColor = Color.White, Margin = Padding.Empty };
         createLightHeading(card, "Import criteria", "Choose the content to discover.", "sliders-horizontal");
         description.Multiline = true;
-        description.ScrollBars = ScrollBars.Vertical;
+        description.ScrollBars = ScrollBars.None;
         description.Height = 48;
         applyButtonIcon(runWithoutAiButton, "play", "blue");
 
+        // The AI turns this message into the form below; leftover details go in the description.
+        wishBox.MaxLength = AgentImportRequestValidator.maximumDescriptionLength;
+        int top = Ui.FieldRow(card, 58, ("What do you wish to import?", wishBox));
+        Control wishShell = card.Controls[card.Controls.Count - 1];
+        applyButtonIcon(fillFormButton, "sparkles", "blue");
+        card.Controls.Add(fillFormButton);
+        void arrangeWish()
+        {
+            const int buttonWidth = 112;
+            wishShell.Width = Math.Max(60, card.ClientSize.Width - 28 - buttonWidth - 8);
+            fillFormButton.SetBounds(wishShell.Right + 8, wishShell.Top, buttonWidth, wishShell.Height);
+        }
+        card.Resize += delegate { arrangeWish(); };
+        arrangeWish();
+        fillFormButton.Click += async delegate { await fillFormFromWishAsync(); };
+        wishBox.KeyDown += async (sender, args) =>
+        {
+            if (args.KeyCode == Keys.Enter)
+            {
+                args.SuppressKeyPress = true;
+                await fillFormFromWishAsync();
+            }
+        };
+        int shift = top - 58;
+
         Label typeLabel = Ui.Label("Content type", 8, true);
         typeLabel.ForeColor = Ui.LabelInk;
-        typeLabel.Location = new Point(16, 58);
+        typeLabel.Location = new Point(16, 58 + shift);
         card.Controls.Add(typeLabel);
         contentType.Visible = false;
         card.Controls.Add(contentType);
@@ -166,15 +169,15 @@ public sealed partial class CatalogueManagerForm
             int width = Math.Max(1, (card.ClientSize.Width - 40) / 3);
             for (int index = 0; index < contentButtons.Count; index++)
             {
-                contentButtons[index].SetBounds(14 + index * (width + 6), 77, width, 30);
+                contentButtons[index].SetBounds(14 + index * (width + 6), 77 + shift, width, 30);
             }
         }
         card.Resize += delegate { arrangeTypes(); };
         arrangeTypes();
 
-        int y = 113;
+        int y = 113 + shift;
         y = Ui.FieldRow(card, y, ("From year", yearFrom), ("To year", yearTo));
-        y = Ui.FieldRow(card, y, ("Movie genre", movieGenre), ("Series genre", seriesGenre));
+        y = Ui.FieldRow(card, y, ("Movie genres", movieGenre), ("Series genres", seriesGenre));
         y = Ui.FieldRow(card, y, ("Movies (0–200)", movieCount), ("Series (0–30)", seriesCount), ("Episodes/series", episodesPerSeries));
         episodesPerSeries.AccessibleDescription = "Episodes per series, 1 to 12";
         Panel instructionsDivider = new Panel { BackColor = Ui.Border, Height = 1, Location = new Point(14, y + 1) };
@@ -184,13 +187,13 @@ public sealed partial class CatalogueManagerForm
         y += 10;
         PictureBox aiIcon = new PictureBox { Image = Ui.SmallIcon("sparkles", "blue", 14), Size = new Size(16, 16), SizeMode = PictureBoxSizeMode.CenterImage, Location = new Point(14, y + 1) };
         card.Controls.Add(aiIcon);
-        y = Ui.FieldRow(card, y, ("     AI instructions (optional, max 300)", description));
+        y = Ui.FieldRow(card, y, ("     Additional details (optional, max 300)", description));
         aiIcon.BringToFront();
         y = Ui.ButtonRow(card, y + 3, runAgentButton, runWithoutAiButton);
         geminiLabel.ForeColor = Ui.Muted;
         geminiLabel.AutoSize = false;
-        geminiLabel.AutoEllipsis = false;
-        geminiLabel.SetBounds(14, y - 3, Math.Max(1, card.ClientSize.Width - 28), 49);
+        geminiLabel.AutoEllipsis = true;
+        geminiLabel.SetBounds(14, y - 3, Math.Max(1, card.ClientSize.Width - 28), 20);
         geminiLabel.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         card.Controls.Add(geminiLabel);
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GEMINI_API_KEY")))
@@ -199,32 +202,33 @@ public sealed partial class CatalogueManagerForm
         }
         else
         {
-            geminiLabel.Text = "AI: rating, votes, language and one title/theme/collection/company match, anime, Netflix TV or US G/PG movies. Without AI ignores instructions.";
+            geminiLabel.Text = "The AI reads the details above. Run without AI ignores them.";
         }
-        suggestGenreButton.SetBounds(14, y + 48, Math.Max(1, card.ClientSize.Width - 28), 30);
+        // The genre suggestion takes the hint line's place while it is shown.
+        suggestGenreButton.SetBounds(14, y - 3, Math.Max(1, card.ClientSize.Width - 28), 30);
         suggestGenreButton.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         suggestGenreButton.Visible = false;
         applyButtonIcon(suggestGenreButton, "sparkles", "blue");
         card.Controls.Add(suggestGenreButton);
         suggestGenreButton.Click += delegate
         {
-            foreach ((ComboBox list, GenreChoice genre) suggestion in getGenreSuggestions())
+            foreach ((GenrePicker list, (int id, string name) genre) suggestion in getGenreSuggestions())
             {
-                suggestion.list.SelectedItem = suggestion.genre;
+                suggestion.list.select(new[] { suggestion.genre.id });
             }
             updateGenreSuggestion();
         };
         description.TextChanged += delegate { updateGenreSuggestion(); };
-        movieGenre.SelectedIndexChanged += delegate { updateGenreSuggestion(); };
-        seriesGenre.SelectedIndexChanged += delegate { updateGenreSuggestion(); };
-        criteriaHeight = y + 84;
+        movieGenre.SelectionChanged += delegate { updateGenreSuggestion(); };
+        seriesGenre.SelectionChanged += delegate { updateGenreSuggestion(); };
+        criteriaHeight = y + 28;
         return card;
     }
 
     // Genre choices remain explicit. Never silently override the administrator's selection.
-    private List<(ComboBox list, GenreChoice genre)> getGenreSuggestions()
+    private List<(GenrePicker list, (int id, string name) genre)> getGenreSuggestions()
     {
-        List<(ComboBox list, GenreChoice genre)> suggestions = new();
+        List<(GenrePicker list, (int id, string name) genre)> suggestions = new();
         string instructions = description.Text.Trim();
         string suggestedName = instructions;
         if (System.Text.RegularExpressions.Regex.IsMatch(instructions, @"\banime\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
@@ -236,12 +240,12 @@ public sealed partial class CatalogueManagerForm
             suggestedName = instructions.Substring(6).Split(',', ';')[0].Trim();
         }
         string choice = contentType.SelectedItem as string ?? bothChoice;
-        void addSuggestion(ComboBox list)
+        void addSuggestion(GenrePicker list)
         {
-            if (list.SelectedItem is not GenreChoice selected || selected.id != 0) return;
-            foreach (object item in list.Items)
+            if (list.selectedIds.Count != 0) return;
+            foreach ((int id, string name) genre in list.allChoices)
             {
-                if (item is GenreChoice genre && genre.id > 0 && string.Equals(genre.name, suggestedName, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(genre.name, suggestedName, StringComparison.OrdinalIgnoreCase))
                 {
                     suggestions.Add((list, genre));
                     break;
@@ -256,9 +260,10 @@ public sealed partial class CatalogueManagerForm
     private void updateGenreSuggestion()
     {
         if (IsDisposed || suggestGenreButton.IsDisposed) return;
-        List<(ComboBox list, GenreChoice genre)> suggestions = getGenreSuggestions();
+        List<(GenrePicker list, (int id, string name) genre)> suggestions = getGenreSuggestions();
         bool available = description.Enabled && currentProposal == null && operationCancellation == null && suggestions.Count > 0;
         suggestGenreButton.Visible = available;
+        geminiLabel.Visible = !available;
         suggestGenreButton.Enabled = available;
         if (available)
         {
@@ -563,15 +568,17 @@ public sealed partial class CatalogueManagerForm
         }
     }
 
-    private static void fillGenres(ComboBox list, List<TmdbGenre> genres)
+    private static void fillGenres(GenrePicker list, List<TmdbGenre> genres)
     {
+        List<(int id, string name)> choices = new List<(int id, string name)>();
         foreach (TmdbGenre genre in genres.OrderBy(item => item.name))
         {
             if (genre.id > 0 && !string.IsNullOrWhiteSpace(genre.name))
             {
-                list.Items.Add(new GenreChoice(genre.id, genre.name));
+                choices.Add((genre.id, genre.name));
             }
         }
+        list.setChoices(choices);
     }
 
     private AgentImportRequest readCriteria()
@@ -599,15 +606,116 @@ public sealed partial class CatalogueManagerForm
         if (request.contentType != "tv")
         {
             request.movieCount = (int)movieCount.Value;
-            request.movieGenreId = ((GenreChoice)movieGenre.SelectedItem!).id;
+            request.movieGenreIds = movieGenre.selectedIds;
         }
         if (request.contentType != "movie")
         {
             request.seriesCount = (int)seriesCount.Value;
-            request.seriesGenreId = ((GenreChoice)seriesGenre.SelectedItem!).id;
+            request.seriesGenreIds = seriesGenre.selectedIds;
             request.episodesPerSeries = (int)episodesPerSeries.Value;
         }
         return request;
+    }
+
+    // Asks the AI to fill the form from "What do you wish to import?". Nothing is imported.
+    private async Task fillFormFromWishAsync()
+    {
+        if (operationCancellation != null || !fillFormButton.Enabled)
+        {
+            return;
+        }
+        string wish = wishBox.Text.Trim();
+        if (wish.Length == 0)
+        {
+            Feedback.Warning("Type what you wish to import first.");
+            return;
+        }
+        // The current values, including the counts of a type that is not selected.
+        AgentImportRequest current = readCriteria();
+        current.movieGenreIds = movieGenre.selectedIds;
+        current.seriesGenreIds = seriesGenre.selectedIds;
+        current.movieCount = (int)movieCount.Value;
+        current.seriesCount = (int)seriesCount.Value;
+        current.episodesPerSeries = (int)episodesPerSeries.Value;
+        await runOperationAsync("Filling the form from your message...", async (token, progress) =>
+        {
+            AgentImportRequest? filled;
+            try
+            {
+                filled = await createAgent().fillFormAsync(wish, current, genresIn(movieGenre), genresIn(seriesGenre), token);
+            }
+            catch (InvalidOperationException error)
+            {
+                reportOperationFailure("AI request failed", error.Message);
+                return;
+            }
+            catch (TimeoutException error)
+            {
+                reportOperationFailure("AI request timed out", error.Message);
+                return;
+            }
+            if (filled == null)
+            {
+                reportOperationFailure("Form not filled", "The AI could not fill the form from that message. Try rewording it, or fill the form yourself.");
+                return;
+            }
+            applyFilledForm(filled);
+            resultBox.Text = "Form filled from your message. Check it, then run the agent.";
+        });
+    }
+
+    private static List<TmdbGenre> genresIn(GenrePicker list)
+    {
+        List<TmdbGenre> genres = new List<TmdbGenre>();
+        foreach ((int id, string name) genre in list.allChoices)
+        {
+            genres.Add(new TmdbGenre { id = genre.id, name = genre.name });
+        }
+        return genres;
+    }
+
+    // The form's starting values; also used to clear it after an import.
+    private void resetCriteria()
+    {
+        int lastYear = DateTime.Today.Year;
+        contentType.SelectedItem = bothChoice;
+        yearFrom.SelectedItem = Math.Max(AgentImportRequestValidator.firstYear, lastYear - 5);
+        yearTo.SelectedItem = lastYear;
+        movieCount.Value = 20;
+        seriesCount.Value = 5;
+        episodesPerSeries.Value = 6;
+        movieGenre.select(Array.Empty<int>());
+        seriesGenre.select(Array.Empty<int>());
+        wishBox.Text = "";
+        description.Text = "";
+    }
+
+    private void applyFilledForm(AgentImportRequest form)
+    {
+        string choice = bothChoice;
+        if (form.contentType == "movie")
+        {
+            choice = movieChoice;
+        }
+        else if (form.contentType == "tv")
+        {
+            choice = seriesChoice;
+        }
+        contentType.SelectedItem = choice;
+        yearFrom.SelectedItem = form.yearFrom;
+        yearTo.SelectedItem = form.yearTo;
+        if (form.contentType != "tv")
+        {
+            movieCount.Value = form.movieCount;
+            movieGenre.select(form.movieGenreIds);
+        }
+        if (form.contentType != "movie")
+        {
+            seriesCount.Value = form.seriesCount;
+            episodesPerSeries.Value = form.episodesPerSeries;
+            seriesGenre.select(form.seriesGenreIds);
+        }
+        description.Text = form.description;
     }
 
     private CatalogueAgentService createAgent()
@@ -743,13 +851,13 @@ public sealed partial class CatalogueManagerForm
             $"{request.episodesPerSeries} episodes ({proposal.seriesCount * request.episodesPerSeries} episodes), " +
             $"{request.yearFrom}-{request.yearTo}.");
         lines.Add("Form criteria: selected content type, years, genre choices and quantity limits.");
-        if (request.movieCount > 0 && movieGenre.SelectedItem is GenreChoice chosenMovieGenre)
+        if (request.movieCount > 0)
         {
-            lines.Add("Movie genre: " + chosenMovieGenre.name + ".");
+            lines.Add("Movie genres: " + movieGenre.Text + ".");
         }
-        if (request.seriesCount > 0 && seriesGenre.SelectedItem is GenreChoice chosenSeriesGenre)
+        if (request.seriesCount > 0)
         {
-            lines.Add("Series genre: " + chosenSeriesGenre.name + ".");
+            lines.Add("Series genres: " + seriesGenre.Text + ".");
         }
         lines.Add("");
         List<string> filters = new List<string>();
@@ -771,7 +879,17 @@ public sealed partial class CatalogueManagerForm
             if (proposal.matchKind == "anime") match = "Animation (approximate anime)";
             else if (proposal.matchKind == "family") match = "US G/PG certification (movies only)";
             else if (proposal.matchKind == "network") match = "Netflix TV network (not proof of original production)";
+            else if (proposal.matchKind == "cast" && proposal.matchText.Contains('|')) match = "with any of: " + proposal.matchText.Replace("|", ",");
+            else if (proposal.matchKind == "cast") match = "with all of: " + proposal.matchText;
             filters.Add(match);
+        }
+        if (proposal.seasonNumbers.Count == 1)
+        {
+            filters.Add($"season {proposal.seasonNumbers[0]} only");
+        }
+        else if (proposal.seasonNumbers.Count > 1)
+        {
+            filters.Add("seasons " + string.Join(", ", proposal.seasonNumbers) + " only");
         }
         if (filters.Count == 0)
         {
@@ -853,6 +971,7 @@ public sealed partial class CatalogueManagerForm
                 run.approvedTitles = AgentTitleList.describe(proposal.preview);
             }
             clearProposal(done);
+            resetCriteria();
             resultBox.Text = done;
             try
             {
@@ -955,6 +1074,9 @@ public sealed partial class CatalogueManagerForm
         yearFrom.Enabled = idle;
         yearTo.Enabled = idle;
         description.Enabled = idle;
+        string geminiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY") ?? "";
+        wishBox.Enabled = idle;
+        fillFormButton.Enabled = idle && geminiKey.Trim().Length > 0;
         bool canImport = idle && tokenConfigured && !tokenRejected;
         runAgentButton.Enabled = canImport && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GEMINI_API_KEY"));
         runWithoutAiButton.Enabled = canImport;
@@ -971,6 +1093,8 @@ public sealed partial class CatalogueManagerForm
             seriesCount.Enabled = false;
             episodesPerSeries.Enabled = false;
             description.Enabled = false;
+            wishBox.Enabled = false;
+            fillFormButton.Enabled = false;
             runAgentButton.Enabled = false;
             runWithoutAiButton.Enabled = false;
         }

@@ -54,6 +54,7 @@ public class CatalogueAgentServiceTests
         public CancellationTokenSource? cancellationSource;
         public int calls;
         public ChatHistory? seenHistory;
+        public KernelArguments? fillArguments;
 
         public IReadOnlyDictionary<string, object?> Attributes { get; } =
             new Dictionary<string, object?>();
@@ -102,6 +103,10 @@ public class CatalogueAgentServiceTests
                     invocation.Result = await kernel.InvokeAsync(tool, invocation.Arguments, cancellationToken);
                 });
                 throw new HttpOperationException(HttpStatusCode.ServiceUnavailable, null, "unavailable", null);
+            }
+            if (fillArguments != null && kernel != null)
+            {
+                await kernel.InvokeAsync("form", "fill_form", fillArguments, cancellationToken);
             }
             if (proposes && kernel != null)
             {
@@ -205,8 +210,8 @@ public class CatalogueAgentServiceTests
             contentType = "both",
             yearFrom = 2018,
             yearTo = 2020,
-            movieGenreId = 35,
-            seriesGenreId = 18,
+            movieGenreIds = new List<int> { 35 },
+            seriesGenreIds = new List<int> { 18 },
             movieCount = 50,
             seriesCount = 5,
             episodesPerSeries = 6,
@@ -463,6 +468,75 @@ public class CatalogueAgentServiceTests
         }
     }
 
+    private static AgentImportRequest currentForm()
+    {
+        return new AgentImportRequest
+        {
+            contentType = "both", yearFrom = 2021, yearTo = 2026, movieGenreIds = new List<int>(), seriesGenreIds = new List<int>(),
+            movieCount = 20, seriesCount = 5, episodesPerSeries = 6, description = ""
+        };
+    }
+
+    private static readonly List<TmdbGenre> movieGenreList = new List<TmdbGenre>
+    {
+        new TmdbGenre { id = 16, name = "Animation" }, new TmdbGenre { id = 35, name = "Comedy" }
+    };
+
+    private static readonly List<TmdbGenre> seriesGenreList = new List<TmdbGenre>
+    {
+        new TmdbGenre { id = 16, name = "Animation" }, new TmdbGenre { id = 18, name = "Drama" }
+    };
+
+    [TestMethod]
+    public async Task fillChangesMentionedFieldsAndKeepsTheRest()
+    {
+        FakeChat chat = new FakeChat { proposes = false };
+        chat.fillArguments = new KernelArguments
+        {
+            ["contentType"] = "movie", ["movieGenreIds"] = new[] { 16 }, ["movieCount"] = 15,
+            ["description"] = "anime, rating 7+"
+        };
+        CatalogueAgentService agent = newAgent(signIn(UserRole.Admin), chat);
+
+        AgentImportRequest? filled = await agent.fillFormAsync("15 anime films rated 7+", currentForm(),
+            movieGenreList, seriesGenreList, CancellationToken.None);
+
+        Assert.IsNotNull(filled);
+        Assert.AreEqual("movie", filled.contentType);
+        CollectionAssert.AreEqual(new List<int> { 16 }, filled.movieGenreIds);
+        Assert.AreEqual(15, filled.movieCount);
+        Assert.AreEqual(0, filled.seriesCount);
+        Assert.AreEqual(2021, filled.yearFrom);
+        Assert.AreEqual(2026, filled.yearTo);
+        Assert.AreEqual("anime, rating 7+", filled.description);
+    }
+
+    [TestMethod]
+    public async Task fillRejectsGenresAndCountsTheFormCannotHold()
+    {
+        FakeChat chat = new FakeChat { proposes = false };
+        chat.fillArguments = new KernelArguments { ["movieGenreIds"] = new[] { 999 } };
+        AgentImportRequest? unknownGenre = await newAgent(signIn(UserRole.Admin), chat).fillFormAsync(
+            "sci-fi", currentForm(), movieGenreList, seriesGenreList, CancellationToken.None);
+        Assert.IsNull(unknownGenre);
+
+        chat.fillArguments = new KernelArguments { ["movieCount"] = 500 };
+        AgentImportRequest? tooMany = await newAgent(signIn(UserRole.Admin), chat).fillFormAsync(
+            "500 movies", currentForm(), movieGenreList, seriesGenreList, CancellationToken.None);
+        Assert.IsNull(tooMany);
+    }
+
+    [TestMethod]
+    public async Task emptyWishIsRefusedBeforeGeminiIsCalled()
+    {
+        FakeChat chat = new FakeChat { proposes = false };
+        CatalogueAgentService agent = newAgent(signIn(UserRole.Admin), chat);
+
+        await Assert.ThrowsExactlyAsync<ArgumentException>(() => agent.fillFormAsync(" ", currentForm(),
+            movieGenreList, seriesGenreList, CancellationToken.None));
+        Assert.AreEqual(0, chat.calls);
+    }
+
     private static AgentImportRequest movieRequest(string description)
     {
         return new AgentImportRequest
@@ -470,7 +544,7 @@ public class CatalogueAgentServiceTests
             contentType = "movie",
             yearFrom = 2018,
             yearTo = 2020,
-            movieGenreId = 35,
+            movieGenreIds = new List<int> { 35 },
             movieCount = 20,
             description = description
         };

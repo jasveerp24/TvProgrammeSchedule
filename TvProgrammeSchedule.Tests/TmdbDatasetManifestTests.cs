@@ -59,7 +59,7 @@ public class TmdbDatasetManifestTests
     public void invalidManifestDateIsRejected()
     {
         TmdbDatasetManifest manifest = createManifest();
-        manifest.minimumDate = "2014-12-31";
+        manifest.minimumDate = "2009-12-31";
 
         Assert.ThrowsExactly<InvalidDataException>(() =>
             TmdbDatasetManifestService.validateManifest(manifest));
@@ -111,6 +111,23 @@ public class TmdbDatasetManifestTests
         CollectionAssert.Contains(handler.requestedPaths, "/3/movie/400?language=en-US");
         CollectionAssert.Contains(handler.requestedPaths, "/3/tv/600?language=en-US");
         CollectionAssert.Contains(handler.requestedPaths, "/3/tv/600/season/1?language=en-US");
+    }
+
+    [TestMethod]
+    public async Task seriesThatStartedBeforeTheRangeImportsItsEpisodesInTheRange()
+    {
+        using ManifestMessageHandler handler = new ManifestMessageHandler(false);
+        using HttpClient httpClient = new HttpClient(handler);
+        httpClient.BaseAddress = new Uri("https://api.themoviedb.org/3/");
+        TmdbDatasetManifestService service = new TmdbDatasetManifestService(new TmdbApiClient(httpClient, "test-token"));
+        TmdbDatasetManifest manifest = createManifest();
+        // The series began in 2019; its chosen episode aired in 2021, inside the range.
+        manifest.minimumDate = "2020-01-01";
+
+        TmdbDatasetPreview result = await service.buildPreviewAsync(manifest);
+
+        Assert.AreEqual(1, result.series.Count);
+        Assert.AreEqual(400, result.series[0].episodes[0].id);
     }
 
     [TestMethod]

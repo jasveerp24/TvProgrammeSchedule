@@ -8,8 +8,8 @@ public class AgentImportRequest
     public string contentType { get; set; } = "both";   // "movie", "tv" or "both"
     public int yearFrom { get; set; }
     public int yearTo { get; set; }
-    public int movieGenreId { get; set; }        // 0 = all genres
-    public int seriesGenreId { get; set; }       // 0 = all genres
+    public List<int> movieGenreIds { get; set; } = new();    // any of these genres; empty = all genres
+    public List<int> seriesGenreIds { get; set; } = new();   // any of these genres; empty = all genres
     public int movieCount { get; set; }          // 0-200
     public int seriesCount { get; set; }         // 0-30
     public int episodesPerSeries { get; set; }   // 1-12
@@ -27,6 +27,7 @@ public class AgentImportProposal
     public string notApplied { get; set; } = string.Empty;   // shown to the admin
     public string matchKind { get; set; } = string.Empty;
     public string matchText { get; set; } = string.Empty;
+    public List<int> seasonNumbers { get; set; } = new();   // empty = any season; [1, 3] = seasons 1 and 3 only
     public int suggestedYearFrom { get; set; }   // 0 = no suggestion
     public int suggestedYearTo { get; set; }
     public string explanation { get; set; } = string.Empty;
@@ -43,7 +44,7 @@ public class AgentImportProposal
 // Checks the form in C# before anything is sent to Gemini.
 public static class AgentImportRequestValidator
 {
-    public const int firstYear = 2015;
+    public const int firstYear = 2010;
     public const int maximumMovies = 200;
     public const int maximumSeries = 30;
     public const int maximumEpisodesPerSeries = 12;
@@ -104,14 +105,19 @@ public static class AgentImportRequestValidator
             return "TV series are not selected, so the number of series must be 0.";
         }
 
-        if (request.movieGenreId < 0 || request.seriesGenreId < 0)
+        if (!validGenres(request.movieGenreIds) || !validGenres(request.seriesGenreIds))
         {
-            return "Choose a genre from the list.";
+            return "Choose genres from the list.";
         }
         if (request.description != null && request.description.Length > maximumDescriptionLength)
         {
             return $"The description can be at most {maximumDescriptionLength} characters.";
         }
         return null;
+    }
+
+    private static bool validGenres(List<int>? genreIds)
+    {
+        return genreIds != null && genreIds.All(id => id > 0) && genreIds.Distinct().Count() == genreIds.Count;
     }
 }

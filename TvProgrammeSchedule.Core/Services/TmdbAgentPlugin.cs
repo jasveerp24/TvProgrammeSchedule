@@ -11,6 +11,8 @@ public class TmdbAgentPlugin
 {
     // 3 pages of 20 titles: enough for an estimate at 1 request per page.
     private const int pagesToCheck = 3;
+    private const int maximumLanguages = 5;
+    private const int maximumSeasons = 20;
 
     private readonly AgentImportRequest request;
     private readonly TmdbApiClient apiClient;
@@ -40,20 +42,19 @@ public class TmdbAgentPlugin
         [Description("Either 'movie' or 'tv'")] string type,
         [Description("First release year")] int yearFrom,
         [Description("Last release year")] int yearTo,
-        [Description("TMDB genre ID from the form, or 0 for all genres")] int genreId,
         [Description("Minimum TMDB rating from 0 to 10, or 0 for none")]
         double minimumRating,
         [Description("Minimum number of TMDB votes, or 0 for none")] int minimumVotes,
-        [Description("Two-letter language code such as 'en', or empty for any")]
+        [Description("Original language codes separated by commas, such as 'en' or 'ja,ko' (any of them), or empty for any")]
         string language,
         CancellationToken cancellationToken = default,
-        [Description("Optional match type: title, keyword, collection, company, network, anime or family; empty for none")] string matchKind = "",
-        [Description("Exact phrase from the instructions to match; Netflix for network, anime for anime, family-friendly for family")] string matchText = "")
+        [Description("Optional match type: title, cast, keyword, collection, company, network, anime or family; empty for none")] string matchKind = "",
+        [Description("Exact phrase from the instructions to match; Netflix for network, anime for anime, family-friendly for family; for cast the names joined by ', ' (all of them) or ' | ' (any of them)")] string matchText = "")
     {
         string? problem = checkFilters(minimumRating, minimumVotes, language);
         if (problem == null)
         {
-            problem = checkSearch(type, yearFrom, yearTo, genreId);
+            problem = checkSearch(type, yearFrom, yearTo);
         }
         if (problem != null)
         {
@@ -67,6 +68,8 @@ public class TmdbAgentPlugin
             if (yearFrom != request.yearFrom || yearTo != request.yearTo)
                 return "Rejected: advanced matching must use the form's year range.";
         }
+        // The form's ticked genres always apply; Gemini cannot change them.
+        IReadOnlyCollection<int> genreId = formGenres(type);
         problem = checkMatch(matchKind, matchText, type, genreId);
         if (problem != null) return "Rejected: " + problem;
         TmdbDiscoveryFilters filters = new TmdbDiscoveryFilters
@@ -95,47 +98,53 @@ public class TmdbAgentPlugin
         int newCount = 0;
         HashSet<int> sampledIds = new();
 
-        for (int page = 1; page <= pagesToCheck; page++)
+        // Each language is counted separately and the counts are added up.
+        foreach (TmdbDiscoveryFilters part in filters.byLanguage())
         {
-            List<int> ids = new List<int>();
-            int totalPages;
-            if (type == "movie")
+            int partTotal = 0;
+            for (int page = 1; page <= pagesToCheck; page++)
             {
-                TmdbDiscoveryPage<TmdbMovieSummary> result = await apiClient.discoverMoviesAsync(
-                    firstDate, lastDate, page, genreId, cancellationToken, filters);
-                total = result.totalResults;
-                totalPages = result.totalPages;
-                foreach (TmdbMovieSummary movie in result.results)
+                List<int> ids = new List<int>();
+                int totalPages;
+                if (type == "movie")
                 {
-                    ids.Add(movie.id);
+                    TmdbDiscoveryPage<TmdbMovieSummary> result = await apiClient.discoverMoviesAsync(
+                        firstDate, lastDate, page, genreId, cancellationToken, part);
+                    partTotal = result.totalResults;
+                    totalPages = result.totalPages;
+                    foreach (TmdbMovieSummary movie in result.results)
+                    {
+                        ids.Add(movie.id);
+                    }
                 }
-            }
-            else
-            {
-                TmdbDiscoveryPage<TmdbSeriesSummary> result = await apiClient.discoverSeriesAsync(
-                    firstDate, lastDate, page, genreId, cancellationToken, filters);
-                total = result.totalResults;
-                totalPages = result.totalPages;
-                foreach (TmdbSeriesSummary series in result.results)
+                else
                 {
-                    ids.Add(series.id);
+                    TmdbDiscoveryPage<TmdbSeriesSummary> result = await apiClient.discoverSeriesAsync(
+                        firstDate, lastDate, page, genreId, cancellationToken, part);
+                    partTotal = result.totalResults;
+                    totalPages = result.totalPages;
+                    foreach (TmdbSeriesSummary series in result.results)
+                    {
+                        ids.Add(series.id);
+                    }
                 }
-            }
 
-            foreach (int id in ids)
-            {
-                if (filters.hasMatch && !sampledIds.Add(id)) continue;
-                checkedCount++;
-                if ((type == "movie" && !existingMovieIds.Contains(id)) ||
-                    (type == "tv" && !existingSeriesIds.Contains(id)))
+                foreach (int id in ids)
                 {
-                    newCount++;
+                    if (filters.hasMatch && !sampledIds.Add(id)) continue;
+                    checkedCount++;
+                    if ((type == "movie" && !existingMovieIds.Contains(id)) ||
+                        (type == "tv" && !existingSeriesIds.Contains(id)))
+                    {
+                        newCount++;
+                    }
+                }
+                if (page >= totalPages)
+                {
+                    break;
                 }
             }
-            if (page >= totalPages)
-            {
-                break;
-            }
+            total += partTotal;
         }
 
         if (filters.hasMatch)
@@ -173,7 +182,8 @@ public class TmdbAgentPlugin
         [Description("Suggested last year if too few titles were found, or 0")]
         int suggestedYearTo = 0,
         [Description("Same optional match type used for the availability checks")] string matchKind = "",
-        [Description("Same exact match phrase used for the availability checks")] string matchText = "")
+        [Description("Same exact match phrase used for the availability checks")] string matchText = "",
+        [Description("The seasons the description asks for (season 1 of Loki means [1]; seasons 2 to 4 means [2,3,4]), or empty for any")] int[]? seasonNumbers = null)
     {
         if (movieCount < 0 || movieCount > request.movieCount ||
             seriesCount < 0 || seriesCount > request.seriesCount)
@@ -185,6 +195,12 @@ public class TmdbAgentPlugin
         if (problem != null)
         {
             return Task.FromResult("Rejected: " + problem);
+        }
+        List<int> seasons = (seasonNumbers ?? Array.Empty<int>()).Distinct().OrderBy(number => number).ToList();
+        if (seasons.Any(number => number < 1 || number > 999) || seasons.Count > maximumSeasons ||
+            (seasons.Count > 0 && seriesCount == 0))
+        {
+            return Task.FromResult($"Rejected: seasons need at least one series, at most {maximumSeasons} of them, each from 1 to 999.");
         }
 
         if (matchKind == null || matchText == null) return Task.FromResult("Rejected: match criteria cannot be null.");
@@ -212,6 +228,7 @@ public class TmdbAgentPlugin
             notApplied = notApplied,
             matchKind = matchKind,
             matchText = matchText,
+            seasonNumbers = seasons,
             suggestedYearFrom = suggestedYearFrom,
             suggestedYearTo = suggestedYearTo
         };
@@ -230,35 +247,36 @@ public class TmdbAgentPlugin
         return sameFilters && match.newCount >= requested;
     }
 
-    private string? checkMatch(string kind, string text, string type, int genreId)
+    private IReadOnlyCollection<int> formGenres(string type)
+    {
+        if (type == "movie")
+        {
+            return request.movieGenreIds;
+        }
+        return request.seriesGenreIds;
+    }
+
+    private string? checkMatch(string kind, string text, string type, IReadOnlyCollection<int> genreId)
     {
         string? problem = TmdbMatchCriteria.validate(kind, text, type, genreId);
         if (problem != null) return problem;
         string instructions = TmdbMatchCriteria.normalise(request.description);
-        if (kind.Length > 0 && !instructions.Contains(TmdbMatchCriteria.normalise(text), StringComparison.Ordinal))
+        // Actors are joined with ',' or '|' here but with 'and'/'or' in the instructions, so each name is checked.
+        List<string> phrases = new List<string> { text };
+        if (kind == "cast") phrases = TmdbMatchCriteria.castNames(text).names;
+        if (kind.Length > 0 && phrases.Any(phrase => !instructions.Contains(TmdbMatchCriteria.normalise(phrase), StringComparison.Ordinal)))
             return "The match phrase must occur in the administrator's instructions.";
         return null;
     }
 
     // Returns null when the search matches the form, otherwise the reason for Gemini.
-    private string? checkSearch(string type, int yearFrom, int yearTo, int genreId)
+    private string? checkSearch(string type, int yearFrom, int yearTo)
     {
-        int formGenreId;
-        if (type == "movie" && request.contentType != "tv")
-        {
-            formGenreId = request.movieGenreId;
-        }
-        else if (type == "tv" && request.contentType != "movie")
-        {
-            formGenreId = request.seriesGenreId;
-        }
-        else
+        bool inForm = (type == "movie" && request.contentType != "tv") ||
+            (type == "tv" && request.contentType != "movie");
+        if (!inForm)
         {
             return "type must be 'movie' or 'tv' and be part of the form.";
-        }
-        if (genreId != formGenreId)
-        {
-            return $"genreId must be {formGenreId}, the genre chosen in the form.";
         }
         int firstYear = TmdbDateLimits.firstDate.Year;
         int lastYear = TmdbDateLimits.lastDate.Year;
@@ -281,10 +299,15 @@ public class TmdbAgentPlugin
         {
             return "minimum votes cannot be negative.";
         }
-        if (language == null || (language.Length != 0 && (language.Length != 2 ||
-            !char.IsAsciiLetterLower(language[0]) || !char.IsAsciiLetterLower(language[1]))))
+        if (language == null)
         {
-            return "language must be a two-letter lowercase code such as 'en'.";
+            return "language must be two-letter lowercase codes such as 'en' or 'ja,ko'.";
+        }
+        string[] codes = language.Split(',', StringSplitOptions.TrimEntries);
+        if (language.Length != 0 && (codes.Length > maximumLanguages || codes.Distinct().Count() != codes.Length ||
+            codes.Any(code => code.Length != 2 || !char.IsAsciiLetterLower(code[0]) || !char.IsAsciiLetterLower(code[1]))))
+        {
+            return $"language must be up to {maximumLanguages} different two-letter lowercase codes such as 'en' or 'ja,ko'.";
         }
         return null;
     }
