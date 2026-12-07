@@ -1,4 +1,5 @@
 using System;
+using TvProgrammeSchedule.WinForms.Artwork;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -16,25 +17,26 @@ namespace TvProgrammeSchedule.WinForms.Forms
     {
         private static readonly Color NavyRaised = Color.FromArgb(24, 48, 81);
         private static readonly Color NavyText = Color.FromArgb(163, 185, 215);
-        private readonly Panel onAir = new roundedSurfacePanel();
+        private readonly Panel onAir = new RoundedSurfacePanel();
         private readonly Label onAirTime = Ui.Label("", 9, false);
         private readonly TableLayoutPanel nowTiles = new TableLayoutPanel();
         private readonly Label nowEmpty = Ui.roundedLabel("Loading today's schedule...", 10, false);
         private readonly Label onAirSummary = Ui.Label("", 9, false);
         private readonly DayStrip dayStrip = new DayStrip();
-        private readonly ToolTip hints = preferencesService.createToolTip();
+        private readonly ToolTip hints = PreferencesService.createToolTip();
         // One service for the page, instead of a new one on every 30-second check
         private readonly ScheduleService scheduleService;
+        private readonly ArtworkImageService imageService;
         private bool loadingOnAir;
         private bool hasLiveBroadcast;
         private bool scheduleAvailable;
         private DateTime loadedDay;
         private DateTime lastRequestedDay;
         private List<Schedule> todaysSchedules = new List<Schedule>();
-        private readonly List<broadcastTile> displayedTiles = new List<broadcastTile>();
+        private readonly List<BroadcastTile> displayedTiles = new List<BroadcastTile>();
         private readonly System.Windows.Forms.Timer badgeTimer = new System.Windows.Forms.Timer { Interval = 50 };
         private readonly System.Diagnostics.Stopwatch badgeClock = new System.Diagnostics.Stopwatch();
-        private readonly glowAnimation liveDot = new glowAnimation(null, Color.FromArgb(148, 163, 184),
+        private readonly GlowAnimation liveDot = new GlowAnimation(null, Color.FromArgb(148, 163, 184),
             ColorTranslator.FromHtml("#EF4444"), 10, 2000, 0, true);
         private readonly Label airHeading = Ui.Label("Checking schedule", 13, true);
 
@@ -43,6 +45,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             Permissions.Require(Permissions.CanView(authentication));
             scheduleService = new ScheduleService(options);
+            imageService = new ArtworkImageService(new CustomArtworkService(options, authentication));
             Disposed += delegate { hints.Dispose(); };
             var user = authentication.CurrentUser!;
             BackColor = Ui.Background;
@@ -134,7 +137,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 var rule = rules[index];
                 string status = "Restricted access";
                 if (rule.allowed) status = "Access granted";
-                cardHoverAnimation card = new(rule.title, status, rule.iconName, rule.allowed, Color.White);
+                CardHoverAnimation card = new(rule.title, status, rule.iconName, rule.allowed, Color.White);
                 card.AccessibleDescription = rule.explanation;
                 hints.SetToolTip(card, rule.explanation + " — " + status);
                 grid.Controls.Add(card, index % 3, index / 3);
@@ -175,7 +178,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             onAirSummary.Height = 17;
             onAir.Controls.Add(onAirSummary);
             airHeading.SizeChanged += delegate { alignAirHeader(); };
-            onAirTime.Text = preferencesService.formatTime(DateTime.Now, true);
+            onAirTime.Text = PreferencesService.formatTime(DateTime.Now, true);
             alignAirHeader();
 
             Button go = Ui.IconButton("Open TV Schedule", "arrow-right", false, "white");
@@ -215,7 +218,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             timelineTitle.Location = new Point(20, 173);
             onAir.Controls.Add(timelineTitle);
             string legendText = "Blue = Scheduled";
-            if (preferencesService.account.showCurrentTimeMarker) legendText += "   ·   Red = Now";
+            if (PreferencesService.account.showCurrentTimeMarker) legendText += "   ·   Red = Now";
             Label timelineLegend = Ui.Label(legendText, 8, false);
             timelineLegend.ForeColor = NavyText;
             onAir.Controls.Add(timelineLegend);
@@ -241,7 +244,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             clock.Tick += async delegate
             {
                 DateTime now = DateTime.Now;
-                onAirTime.Text = preferencesService.formatTime(now, true);
+                onAirTime.Text = PreferencesService.formatTime(now, true);
                 dayStrip.Invalidate();
                 if (scheduleAvailable && loadedDay == now.Date)
                 {
@@ -257,7 +260,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             badgeTimer.Tick += delegate
             {
                 float intensity = (float)((1 - Math.Cos(badgeClock.Elapsed.TotalMilliseconds / 2000 * Math.PI * 2)) / 2);
-                foreach (broadcastTile tile in displayedTiles) tile.setPulse(intensity);
+                foreach (BroadcastTile tile in displayedTiles) tile.setPulse(intensity);
             };
             VisibleChanged += delegate { updateAirGlow(); };
             clock.Start();
@@ -310,7 +313,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 airHeading.Text = "Status unavailable";
                 onAirSummary.Text = "Schedule unavailable";
             }
-            finally { loadingOnAir = false; }
+            finally
+            {
+                loadingOnAir = false;
+            }
         }
 
         private void clearSchedule(string message)
@@ -362,13 +368,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     for (int index = 0; index < selected.Count; index++)
                     {
                         nowTiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / selected.Count));
-                        broadcastTile tile = new broadcastTile(selected[index], index < live.Count);
+                        BroadcastTile tile = new BroadcastTile(selected[index], index < live.Count, imageService);
                         if (index == selected.Count - 1) tile.Margin = Padding.Empty;
                         displayedTiles.Add(tile);
-                        nowTiles.Controls.Add(new hoverCardHost(tile, 3, 280, Ui.Navy), index, 0);
+                        nowTiles.Controls.Add(new HoverCardHost(tile, 3, 280, Ui.Navy), index, 0);
                     }
                 }
-                finally { nowTiles.ResumeLayout(); }
+                finally
+                {
+                    nowTiles.ResumeLayout();
+                }
                 nowTiles.Visible = selected.Count > 0;
                 nowEmpty.Visible = selected.Count == 0;
                 if (selected.Count == 0)
@@ -384,7 +393,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
                 updateAirStatus(live.Count > 0, upcoming.Count > 0);
             }
-            foreach (broadcastTile tile in displayedTiles) tile.updateTime(now);
+            foreach (BroadcastTile tile in displayedTiles) tile.updateTime(now);
         }
 
         private void alignAirHeader()
@@ -418,7 +427,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (IsDisposed || Disposing || liveDot.IsDisposed) return;
             Form? dashboard = TopLevelControl as Form;
             bool minimized = dashboard != null && dashboard.WindowState == FormWindowState.Minimized;
-            if (hasLiveBroadcast && Visible && !minimized && preferencesService.animationsEnabled)
+            if (hasLiveBroadcast && Visible && !minimized && PreferencesService.animationsEnabled)
             {
                 liveDot.start();
                 if (!badgeTimer.Enabled)
@@ -432,17 +441,17 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 liveDot.stop();
                 badgeTimer.Stop();
                 badgeClock.Reset();
-                foreach (broadcastTile tile in displayedTiles)
+                foreach (BroadcastTile tile in displayedTiles)
                 {
                     if (!tile.IsDisposed) tile.setPulse(0);
                 }
             }
         }
 
-        private sealed class broadcastTile : roundedSurfacePanel
+        private sealed class BroadcastTile : RoundedSurfacePanel
         {
             private readonly Schedule schedule;
-            private readonly PictureBox channelIcon;
+            private readonly BroadcastArtworkSurface channelIcon;
             private readonly Label channel;
             private readonly Label programme;
             private readonly Label genre;
@@ -453,7 +462,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             public int scheduleId => schedule.ScheduleId;
             public bool isLive { get; }
 
-            public broadcastTile(Schedule schedule, bool live)
+            public BroadcastTile(Schedule schedule, bool live, ArtworkImageService imageService)
             {
                 this.schedule = schedule;
                 isLive = live;
@@ -461,19 +470,17 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Margin = new Padding(0, 0, 8, 0);
                 BackColor = NavyRaised;
                 Ui.RoundCorners(this, 10);
-                channelIcon = new roundedSurfacePictureBox
+                channelIcon = new BroadcastArtworkSurface(imageService, "clapperboard", "blue")
                 {
-                    Image = Ui.SmallIcon("radio-tower", "white", 24),
-                    SizeMode = PictureBoxSizeMode.CenterImage,
-                    BackColor = Color.FromArgb(40, 67, 102),
-                    Size = new Size(36, 36),
+                    BackColor = Color.Transparent,
+                    Size = new Size(88, 54),
                     Location = new Point(12, 34)
                 };
-                Ui.RoundCorners(channelIcon, 8);
+                channelIcon.setProgramme(schedule.Programme);
                 channel = createLabel((schedule.Channel?.ChannelNum.ToString() ?? "") + "  " + (schedule.Channel?.Name ?? "Channel"), 8, true, NavyText);
                 programme = createLabel(schedule.Programme?.Title ?? "Untitled programme", 12, true, Color.White);
                 genre = createLabel(schedule.Programme?.Genre?.Name ?? "Genre not specified", 8, false, NavyText);
-                slot = createLabel(preferencesService.formatTime(schedule.StartsAt) + "–" + preferencesService.formatTime(schedule.EndsAt), 8, false, NavyText);
+                slot = createLabel(PreferencesService.formatTime(schedule.StartsAt) + "–" + PreferencesService.formatTime(schedule.EndsAt), 8, false, NavyText);
                 remaining = createLabel("", 9, true, Color.White);
                 remaining.TextAlign = ContentAlignment.MiddleRight;
                 string badgeText = "Next";
@@ -508,26 +515,35 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 int width = Math.Max(0, ClientSize.Width - 24);
                 badge.Location = new Point(Math.Max(12, ClientSize.Width - badge.Width - 12), 7);
                 channel.SetBounds(12, 8, Math.Max(0, badge.Left - 17), 18);
-                bool wide = width >= 440;
-                channelIcon.Visible = wide;
+                bool wide = width >= 510;
+                bool showArtwork = width >= 275;
+                if (PreferencesService.account.timeFormat == "12" && width < 350) showArtwork = false;
+                channelIcon.Visible = showArtwork;
+                int textLeft = 12;
+                if (showArtwork)
+                {
+                    channelIcon.SetBounds(12, 31, 88, 56);
+                    textLeft = 110;
+                }
+                int textWidth = Math.Max(0, ClientSize.Width - textLeft - 12);
                 if (wide)
                 {
-                    int detailsWidth = Math.Max(0, width - 212);
-                    programme.SetBounds(58, 28, detailsWidth, 24);
-                    genre.SetBounds(58, 52, detailsWidth, 18);
-                    slot.SetBounds(58, 73, detailsWidth, 19);
+                    int detailsWidth = Math.Max(0, textWidth - 174);
+                    programme.SetBounds(textLeft, 28, detailsWidth, 24);
+                    genre.SetBounds(textLeft, 52, detailsWidth, 18);
+                    slot.SetBounds(textLeft, 73, detailsWidth, 19);
                     remaining.Font = Ui.SharedFont("Segoe UI", 15, FontStyle.Bold);
                     remaining.SetBounds(ClientSize.Width - 174, 39, 162, 34);
                 }
                 else
                 {
-                    programme.SetBounds(12, 28, width, 24);
-                    genre.SetBounds(12, 52, width, 18);
-                    int slotWidth = Math.Max(0, width * 44 / 100);
-                    if (preferencesService.account.timeFormat == "12") slotWidth = Math.Max(0, width * 60 / 100);
-                    slot.SetBounds(12, 73, slotWidth, 19);
+                    programme.SetBounds(textLeft, 28, textWidth, 24);
+                    genre.SetBounds(textLeft, 52, textWidth, 18);
+                    int slotWidth = Math.Max(0, textWidth * 44 / 100);
+                    if (PreferencesService.account.timeFormat == "12") slotWidth = Math.Max(0, textWidth * 60 / 100);
+                    slot.SetBounds(textLeft, 73, slotWidth, 19);
                     remaining.Font = Ui.SharedFont("Segoe UI", 8, FontStyle.Bold);
-                    remaining.SetBounds(12 + slotWidth, 71, Math.Max(0, width - slotWidth), 22);
+                    remaining.SetBounds(textLeft + slotWidth, 71, Math.Max(0, textWidth - slotWidth), 22);
                 }
                 meter.SetBounds(12, 97, width, 5);
             }
@@ -571,7 +587,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private static readonly Font HourFont = new Font("Segoe UI", 7);
         private List<Schedule> slots = new List<Schedule>();
         private DateTime day = DateTime.Today;
-        private readonly ToolTip slotHint = preferencesService.createToolTip();
+        private readonly ToolTip slotHint = PreferencesService.createToolTip();
         private string currentHint = "";
 
         public DayStrip()
@@ -604,7 +620,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            if (!preferencesService.account.showTooltips)
+            if (!PreferencesService.account.showTooltips)
             {
                 hideHint();
                 return;
@@ -619,7 +635,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     {
                         string title = slot.Programme?.Title ?? "Untitled programme";
                         string channel = slot.Channel?.Name ?? "Channel";
-                        string times = preferencesService.formatTime(slot.StartsAt) + "–" + preferencesService.formatTime(slot.EndsAt);
+                        string times = PreferencesService.formatTime(slot.StartsAt) + "–" + PreferencesService.formatTime(slot.EndsAt);
                         if (slot.StartsAt.Date != slot.EndsAt.Date) times += " (overnight)";
                         matches.Add(title + " · " + channel + " · " + times);
                     }
@@ -677,7 +693,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     }
                 e.Graphics.ResetClip();
             }
-            if (preferencesService.account.showCurrentTimeMarker)
+            if (PreferencesService.account.showCurrentTimeMarker)
             {
                 int now = bar.X + (int)(bar.Width * DateTime.Now.TimeOfDay.TotalMinutes / day);
                 using (Pen line = new Pen(Ui.currentTimeRed, 2))
@@ -691,11 +707,21 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 // The strip ends at the last minute of the day, not the next day's 00:00
                 DateTime labelTime = DateTime.Today.AddHours(hour);
                 if (hour == 24) labelTime = DateTime.Today.AddHours(24).AddMinutes(-1);
-                string label = preferencesService.formatTime(labelTime);
+                string label = PreferencesService.formatTime(labelTime);
                 int x = bar.X + bar.Width * hour / 24;
-                TextFormatFlags align = hour == 0 ? TextFormatFlags.Left : hour == 24 ? TextFormatFlags.Right : TextFormatFlags.HorizontalCenter;
-                Rectangle area = hour == 0 ? new Rectangle(x, 15, 60, 14)
-                    : hour == 24 ? new Rectangle(x - 60, 15, 60, 14) : new Rectangle(x - 30, 15, 60, 14);
+                // The first and last labels sit inside the bar; the rest are centred on their hour.
+                TextFormatFlags align = TextFormatFlags.HorizontalCenter;
+                Rectangle area = new Rectangle(x - 30, 15, 60, 14);
+                if (hour == 0)
+                {
+                    align = TextFormatFlags.Left;
+                    area = new Rectangle(x, 15, 60, 14);
+                }
+                else if (hour == 24)
+                {
+                    align = TextFormatFlags.Right;
+                    area = new Rectangle(x - 60, 15, 60, 14);
+                }
                 TextRenderer.DrawText(e.Graphics, label, HourFont, area, HourText, align | TextFormatFlags.NoPrefix);
             }
         }
@@ -730,14 +756,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (Width < 2 || Height < 2) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             Color badgeColour = fill;
-            if (live) badgeColour = uiMotion.blend(fill, Color.FromArgb(185, 28, 28), pulse);
+            if (live) badgeColour = UiMotion.blend(fill, Color.FromArgb(185, 28, 28), pulse);
             using (SolidBrush brush = new SolidBrush(badgeColour))
             using (GraphicsPath path = Ui.RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), Height / 2))
                 e.Graphics.FillPath(brush, path);
             Rectangle textArea = ClientRectangle;
             if (live)
             {
-                using SolidBrush dot = new SolidBrush(uiMotion.blend(Color.FromArgb(230, 180, 180), Color.White, pulse));
+                using SolidBrush dot = new SolidBrush(UiMotion.blend(Color.FromArgb(230, 180, 180), Color.White, pulse));
                 e.Graphics.FillEllipse(dot, 7, (Height - 5) / 2, 5, 5);
                 textArea.X += 10;
                 textArea.Width = Math.Max(0, textArea.Width - 10);

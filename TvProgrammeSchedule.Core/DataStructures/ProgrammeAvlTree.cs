@@ -180,6 +180,9 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 Description = programme.Description,
                 AudienceRating = programme.AudienceRating,
                 VoteCount = programme.VoteCount,
+                imageSource = programme.imageSource,
+                imagePath = programme.imagePath,
+                customImageId = programme.customImageId,
                 GenreId = programme.GenreId,
                 SeriesId = programme.SeriesId,
                 EpisodeNumber = programme.EpisodeNumber,
@@ -216,7 +219,11 @@ namespace TvProgrammeSchedule.Core.DataStructures
                     ExternalId = series.ExternalId,
                     OriginalFirstAirDate = series.OriginalFirstAirDate,
                     AudienceRating = series.AudienceRating,
-                    VoteCount = series.VoteCount
+                    VoteCount = series.VoteCount,
+                    imageSource = series.imageSource,
+                    imagePath = series.imagePath,
+                    customImageId = series.customImageId,
+                    primaryGenreId = series.primaryGenreId
                 };
             }
 

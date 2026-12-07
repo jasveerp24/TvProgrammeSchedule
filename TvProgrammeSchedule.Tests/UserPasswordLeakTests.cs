@@ -14,7 +14,7 @@ namespace TvProgrammeSchedule.Tests
     // Users we get back should always have an empty password.
     // Only the database keeps the real password hash, so signing in still works.
     [TestClass]
-    public class userPasswordLeakTests
+    public class UserPasswordLeakTests
     {
         private const string adminPassword = "AdminPass#1";
         private const string davePassword = "DavePass#1";

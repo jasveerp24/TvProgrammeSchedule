@@ -22,16 +22,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly ToolStripStatusLabel statusText = new ToolStripStatusLabel("Workspace ready");
         private readonly ToolStripStatusLabel clockText = new ToolStripStatusLabel();
         private readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 1000 };
-        private readonly ToolTip hints = preferencesService.createToolTip();
+        private readonly ToolTip hints = PreferencesService.createToolTip();
         private StatusStrip? statusBar;
-        private accountMenu? accountButton;
+        private AccountMenu? accountButton;
         private const int sidebarWidth = 218;
         private Panel brandPanel = null!;
 
         public DashboardForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> databaseOptions)
         {
             InitializeComponent();
-            applicationIcon.apply(this);
+            ApplicationIcon.apply(this);
             Permissions.Require(Permissions.CanView(currentUser));
             session = currentUser;
             options = databaseOptions ?? throw new ArgumentNullException(nameof(databaseOptions));
@@ -46,9 +46,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             BackColor = Ui.Background;
             Font = new Font("Segoe UI", 10);
             BuildLayout();
-            ShowPage(preferencesService.account.defaultLandingPage);
-            clock.Tick += delegate { clockText.Text = preferencesService.formatDateTime(DateTime.Now, "ddd d MMM yyyy"); };
-            clockText.Text = preferencesService.formatDateTime(DateTime.Now, "ddd d MMM yyyy");
+            ShowPage(PreferencesService.account.defaultLandingPage);
+            clock.Tick += delegate { clockText.Text = PreferencesService.formatDateTime(DateTime.Now, "ddd d MMM yyyy"); };
+            clockText.Text = PreferencesService.formatDateTime(DateTime.Now, "ddd d MMM yyyy");
             clock.Start();
             // LoginForm signs the session out when this dialog closes, however it was closed
             FormClosed += delegate
@@ -82,7 +82,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             sidebar.Controls.Add(sidebarRows);
 
             brandPanel = new Panel { Dock = DockStyle.Fill, Cursor = Cursors.Hand, BackColor = Ui.Navy };
-            PictureBox logo = new roundedSurfacePictureBox { Image = Ui.SmallIcon("tv", "white", 26), SizeMode = PictureBoxSizeMode.CenterImage,
+            PictureBox logo = new RoundedSurfacePictureBox { Image = Ui.SmallIcon("tv", "white", 26), SizeMode = PictureBoxSizeMode.CenterImage,
                 BackColor = Ui.Blue, Size = new Size(40, 40), Location = new Point(14, 20) };
             Ui.RoundCorners(logo, 9);
             Label brand = Ui.Label("ChannelGuru", 12, true);
@@ -175,7 +175,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             workspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             shell.Controls.Add(workspace, 1, 0);
             Panel topBar = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, BackColor = Ui.Background };
-            accountMenu account = new accountMenu(displayName, FormatRole(session.CurrentUser!.Role),
+            AccountMenu account = new AccountMenu(displayName, FormatRole(session.CurrentUser!.Role),
                 delegate { ShowPage("profile"); }, delegate { ShowPage("settings"); }, Logout);
             accountButton = account;
             account.Anchor = AnchorStyles.Top | AnchorStyles.Right;
@@ -195,7 +195,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             statusText.ForeColor = Ui.Muted;
             statusText.Image = Ui.SmallIcon("info", "muted", 15);
             statusText.ToolTipText = "Signed-in workspace. This indicator does not monitor the database connection.";
-            status.ShowItemToolTips = preferencesService.account.showTooltips;
+            status.ShowItemToolTips = PreferencesService.account.showTooltips;
             statusBar = status;
             status.Items.Add(statusText);
             status.Items.Add(new ToolStripStatusLabel { Spring = true });
@@ -208,9 +208,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private void AddNav(Panel area, string caption, string icon, string page, ref int y)
         {
-            Button button;
-            if (page == "catalogue") button = new popupNavigationButton();
-            else button = new pageNavigationButton();
+            Button button = new PageNavigationButton();
             button.Text = "  " + caption;
             button.AccessibleName = caption;
             button.Image = Ui.SmallIcon(icon, "white", 21);
@@ -229,10 +227,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
             button.UseVisualStyleBackColor = false;
             button.FlatAppearance.BorderSize = 0;
             button.FlatAppearance.MouseOverBackColor = Color.FromArgb(34, 75, 126);
-            if (button is popupNavigationButton)
-            {
-                hints.SetToolTip(button, "Open " + caption + " dialog");
-            }
             // The normal navigation control draws its own rounded focus and selection indicators.
             button.Click += delegate
             {
@@ -252,17 +246,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             // The page remains protected even if a caller bypasses the sidebar.
             if (page == "users" && !Permissions.CanManageUsers(session)) return;
 
-            if (page == "catalogue")
+            if (page == "catalogue" && !Permissions.CanManageUsers(session)) return;
+            if (pageHost.Controls.Count > 0 && pageHost.Controls[0] is CatalogueManagerForm manager)
             {
-                if (!Permissions.CanManageUsers(session)) return;
-                using catalogueManagerForm manager = new catalogueManagerForm(session, options);
-                showSidebarPopup(manager, page);
-                if (manager.catalogueChanged)
+                if (page == "catalogue" || !manager.tryLeave(this))
                 {
-                    // Recreate the active page so its services read the committed catalogue.
-                    ShowPage("programmes");
+                    return;
                 }
-                return;
             }
             Form control;
             switch (page)
@@ -274,9 +264,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 case "series": control = new SeriesForm(session, options, OpenProgramme); break;
                 case "channels": control = new ChannelForm(session, options); break;
                 case "profile": control = new MyProfileForm(session, options); break;
-                case "credits": control = new aboutCreditsForm(); break;
-                case "settings": control = new settingsForm(applyPreferences); break;
+                case "credits": control = new AboutCreditsForm(); break;
+                case "settings": control = new SettingsForm(applyPreferences); break;
                 case "users": control = new AdminManagementForm(session, options); break;
+                case "catalogue": control = new CatalogueManagerForm(session, options); break;
                 default: return;
             }
 
@@ -293,7 +284,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             control.Show();
             foreach (Button button in menuButtons)
             {
-                if (button is pageNavigationButton navigation)
+                if (button is PageNavigationButton navigation)
                 {
                     navigation.setSelected((button.Tag as string) == page);
                 }
@@ -309,6 +300,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             else if (page == "credits") pageTitle = "About / Credits";
             else if (page == "users") pageTitle = "User Management";
             else if (page == "settings") pageTitle = "Settings";
+            else if (page == "catalogue") pageTitle = "Catalogue Manager";
             accountButton?.setProfileSelected(page == "profile");
             statusText.Text = pageTitle + " workspace";
             if (page == "welcome") statusText.Text = "Welcome to ChannelGuru";
@@ -316,33 +308,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private void applyPreferences()
         {
-            hints.Active = preferencesService.account.showTooltips;
-            if (statusBar != null) statusBar.ShowItemToolTips = preferencesService.account.showTooltips;
-            clockText.Text = preferencesService.formatDateTime(DateTime.Now, "ddd d MMM yyyy");
+            hints.Active = PreferencesService.account.showTooltips;
+            if (statusBar != null) statusBar.ShowItemToolTips = PreferencesService.account.showTooltips;
+            clockText.Text = PreferencesService.formatDateTime(DateTime.Now, "ddd d MMM yyyy");
             foreach (Button button in menuButtons) button.Invalidate();
             statusText.Text = "Preferences saved on this computer";
-        }
-
-        private void showSidebarPopup(Form dialog, string page)
-        {
-            popupNavigationButton? shortcut = null;
-            foreach (Button button in menuButtons)
-            {
-                if (button is popupNavigationButton popup && (string?)popup.Tag == page)
-                {
-                    shortcut = popup;
-                    break;
-                }
-            }
-            shortcut?.setPopupOpen(true);
-            try
-            {
-                dialog.ShowDialog(this);
-            }
-            finally
-            {
-                if (shortcut != null && !shortcut.IsDisposed) shortcut.setPopupOpen(false);
-            }
         }
 
         // Used by the Series page: opens Programmes with one of the series' episodes already selected
@@ -377,8 +347,21 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 return;
             }
 
+            if (pageHost.Controls.Count > 0 && pageHost.Controls[0] is CatalogueManagerForm activeManager && activeManager.isBusy)
+            {
+                activeManager.tryLeave(this);
+                e.Cancel = true;
+                return;
+            }
+
             // Use the same confirmation for the window close button and Log Out.
             if (!Feedback.ConfirmLogout(this))
+            {
+                e.Cancel = true;
+                DialogResult = DialogResult.None;
+                return;
+            }
+            if (pageHost.Controls.Count > 0 && pageHost.Controls[0] is CatalogueManagerForm manager && !manager.tryLeave(this))
             {
                 e.Cancel = true;
                 DialogResult = DialogResult.None;

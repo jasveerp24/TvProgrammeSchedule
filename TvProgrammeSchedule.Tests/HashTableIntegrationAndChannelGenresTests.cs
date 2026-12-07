@@ -153,8 +153,14 @@ public class HashTableIntegrationAndChannelGenresTests
         await service.GetAllAsync();
         failure.Reject = true;
         bool failed = false;
-        try { await service.UpdateAsync(channel.ChannelId, "Not saved", 2, "UTC+0"); }
-        catch (DbUpdateException) { failed = true; }
+        try
+        {
+            await service.UpdateAsync(channel.ChannelId, "Not saved", 2, "UTC+0");
+        }
+        catch (DbUpdateException)
+        {
+            failed = true;
+        }
         Assert.IsTrue(failed);
         Assert.AreEqual("News", (await service.GetByIdAsync(channel.ChannelId))!.Name);
     }
@@ -193,8 +199,14 @@ public class HashTableIntegrationAndChannelGenresTests
         foreach (var ids in new[] { new[] { 999 }, new[] { 1, 1 }, new[] { -1 } })
         {
             bool failed = false;
-            try { await service.SaveWithGenresAsync(0, "Rejected", 1, "UTC+0", ids, admin); }
-            catch (ArgumentException) { failed = true; }
+            try
+            {
+                await service.SaveWithGenresAsync(0, "Rejected", 1, "UTC+0", ids, admin);
+            }
+            catch (ArgumentException)
+            {
+                failed = true;
+            }
             Assert.IsTrue(failed);
         }
         using var db = new TvScheduleContext(options);
@@ -210,15 +222,27 @@ public class HashTableIntegrationAndChannelGenresTests
         {
             var authentication = Login(role);
             bool failed = false;
-            try { await service.SaveWithGenresAsync(0, "Denied", 1, "UTC+0", Array.Empty<int>(), authentication); }
-            catch (UnauthorizedAccessException) { failed = true; }
+            try
+            {
+                await service.SaveWithGenresAsync(0, "Denied", 1, "UTC+0", Array.Empty<int>(), authentication);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                failed = true;
+            }
             Assert.IsTrue(failed);
         }
         var admin = Login(UserRole.Admin);
         admin.Logout();
         bool loggedOutFailed = false;
-        try { await service.SaveWithGenresAsync(0, "Denied", 1, "UTC+0", Array.Empty<int>(), admin); }
-        catch (UnauthorizedAccessException) { loggedOutFailed = true; }
+        try
+        {
+            await service.SaveWithGenresAsync(0, "Denied", 1, "UTC+0", Array.Empty<int>(), admin);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            loggedOutFailed = true;
+        }
         Assert.IsTrue(loggedOutFailed);
     }
 
@@ -281,8 +305,14 @@ public class HashTableIntegrationAndChannelGenresTests
             await db.SaveChangesAsync();
         }
         bool failed = false;
-        try { await service.RefreshAsync(); }
-        catch (ArgumentException) { failed = true; }
+        try
+        {
+            await service.RefreshAsync();
+        }
+        catch (ArgumentException)
+        {
+            failed = true;
+        }
         Assert.IsTrue(failed);
         Assert.AreEqual("News", (await service.GetByIdAsync(channel.ChannelId))!.Name);
         Assert.AreEqual(1, (await service.GetAllAsync()).Count);
@@ -420,7 +450,10 @@ public class HashTableIntegrationAndChannelGenresTests
             await channels.SaveWithGenresAsync(channel.ChannelId, "Unsaved", 1, "UTC+0",
                 Array.Empty<int>(), admin);
         }
-        catch (DbUpdateException) { failed = true; }
+        catch (DbUpdateException)
+        {
+            failed = true;
+        }
         Assert.IsTrue(failed);
         Assert.AreEqual("News", (await channels.GetByIdAsync(channel.ChannelId))!.Name);
         Assert.AreEqual(1, (await channels.GetGenresAsync(channel.ChannelId)).Count);

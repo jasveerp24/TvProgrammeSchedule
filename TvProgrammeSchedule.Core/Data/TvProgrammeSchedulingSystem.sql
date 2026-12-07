@@ -29,6 +29,14 @@ CREATE TABLE dbo.genres (
     description varchar(255) NULL
 );
 
+CREATE TABLE dbo.custom_artwork (
+    image_id int IDENTITY PRIMARY KEY,
+    image_data varbinary(max) NOT NULL,
+    content_type varchar(50) NOT NULL,
+    created_at_utc datetime2(7) NOT NULL,
+    CONSTRAINT CK_custom_artwork_data CHECK (DATALENGTH(image_data) BETWEEN 1 AND 5242880 AND content_type IN ('image/jpeg', 'image/png'))
+);
+
 -- start_date/end_date = the supplier's licence window; "active" is calculated from it, not stored
 CREATE TABLE dbo.series (
     series_id   int IDENTITY PRIMARY KEY,
@@ -41,6 +49,18 @@ CREATE TABLE dbo.series (
     original_first_air_date date NULL,
     audience_rating decimal(4,2) NULL,
     vote_count int NULL,
+    image_source varchar(20) COLLATE Latin1_General_100_BIN2 NULL,
+    image_path nvarchar(300) NULL,
+    custom_image_id int NULL,
+    primary_genre_id int NULL,
+    CONSTRAINT FK_series_custom_artwork FOREIGN KEY (custom_image_id) REFERENCES dbo.custom_artwork(image_id),
+    CONSTRAINT FK_series_primary_genre FOREIGN KEY (primary_genre_id) REFERENCES dbo.genres(genre_id),
+    CONSTRAINT CK_series_artwork CHECK (
+        (image_source IS NULL AND image_path IS NULL AND custom_image_id IS NULL) OR
+        (image_source IS NOT NULL AND image_source = 'tmdb' AND image_path IS NOT NULL AND LEN(image_path) > 1 AND LEFT(image_path, 1) = '/' AND custom_image_id IS NULL) OR
+        (image_source IS NOT NULL AND image_source = 'default' AND image_path IS NOT NULL AND LEN(image_path) > 0 AND LEFT(image_path, 1) <> '/' AND custom_image_id IS NULL) OR
+        (image_source IS NOT NULL AND image_source = 'custom' AND image_path IS NULL AND custom_image_id IS NOT NULL AND custom_image_id > 0)
+    ),
     CONSTRAINT CK_series_audience_rating CHECK (
         (vote_count IS NULL OR vote_count >= 0) AND
         (audience_rating IS NULL OR (audience_rating BETWEEN 0 AND 10 AND vote_count IS NOT NULL AND vote_count > 0))
@@ -52,6 +72,8 @@ CREATE TABLE dbo.series (
     ),
     CONSTRAINT CK_series_dates CHECK (start_date IS NULL OR end_date IS NULL OR end_date >= start_date)
 );
+CREATE INDEX IX_series_custom_image_id ON dbo.series(custom_image_id);
+CREATE INDEX IX_series_primary_genre_id ON dbo.series(primary_genre_id);
 
 -- Prevent a provider's series being imported twice.
 CREATE UNIQUE INDEX UQ_series_external_identity
@@ -84,6 +106,16 @@ CREATE TABLE dbo.programs (
     original_release_date date NULL,
     audience_rating decimal(4,2) NULL,
     vote_count int NULL,
+    image_source varchar(20) COLLATE Latin1_General_100_BIN2 NULL,
+    image_path nvarchar(300) NULL,
+    custom_image_id int NULL,
+    CONSTRAINT FK_programs_custom_artwork FOREIGN KEY (custom_image_id) REFERENCES dbo.custom_artwork(image_id),
+    CONSTRAINT CK_programs_artwork CHECK (
+        (image_source IS NULL AND image_path IS NULL AND custom_image_id IS NULL) OR
+        (image_source IS NOT NULL AND image_source = 'tmdb' AND image_path IS NOT NULL AND LEN(image_path) > 1 AND LEFT(image_path, 1) = '/' AND custom_image_id IS NULL) OR
+        (image_source IS NOT NULL AND image_source = 'default' AND image_path IS NOT NULL AND LEN(image_path) > 0 AND LEFT(image_path, 1) <> '/' AND custom_image_id IS NULL) OR
+        (image_source IS NOT NULL AND image_source = 'custom' AND image_path IS NULL AND custom_image_id IS NOT NULL AND custom_image_id > 0)
+    ),
     CONSTRAINT CK_programs_audience_rating CHECK (
         (vote_count IS NULL OR vote_count >= 0) AND
         (audience_rating IS NULL OR (audience_rating BETWEEN 0 AND 10 AND vote_count IS NOT NULL AND vote_count > 0))
@@ -97,6 +129,7 @@ CREATE TABLE dbo.programs (
     CONSTRAINT CK_programs_numbers         CHECK (episode_number >= 1 AND season_number >= 1),
     CONSTRAINT CK_programs_film_no_episode CHECK (series_id IS NOT NULL OR (episode_number IS NULL AND season_number IS NULL))
 );
+CREATE INDEX IX_programs_custom_image_id ON dbo.programs(custom_image_id);
 -- Movie IDs and episode IDs belong to different TMDB namespaces.
 -- A programme with no series is a film; otherwise it is an episode.
 CREATE UNIQUE INDEX UQ_programs_external_movies

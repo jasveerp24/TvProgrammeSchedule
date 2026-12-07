@@ -26,7 +26,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label profileRole = Ui.roundedLabel("", 10, false);
         private readonly Label message = Ui.Label("", 9, false);
         private readonly Label currentHint = Ui.Label("", 9, false);
-        private readonly passwordRequirementDisplay passwordHint = new();
+        private readonly PasswordRequirementDisplay passwordHint = new();
         private readonly Label confirmationHint = Ui.Label("", 9, false);
 
         public MyProfileForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
@@ -62,8 +62,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel heading = new Panel { Dock = DockStyle.Fill };
             Button refresh = Ui.RefreshButton(async delegate
             {
-                try { await userService.RefreshAsync(); await LoadMyProfileAsync(); }
-                catch (Exception error) { Feedback.Error(error); }
+                try
+                {
+                    await userService.RefreshAsync();
+                    await LoadMyProfileAsync();
+                }
+                catch (Exception error)
+                {
+                    Feedback.Error(error);
+                }
             });
             refresh.Size = new Size(36, 36);
             heading.Controls.Add(refresh);
@@ -97,7 +104,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             profileCard.Dock = DockStyle.Fill;
             profileCard.Margin = new Padding(0, 0, 14, 0);
             columns.Controls.Add(profileCard, 0, 0);
-            Panel portrait = new roundedSurfacePanel { BackColor = Ui.PaleBlue, Size = new Size(90, 90), Location = new Point(0, 18) };
+            Panel portrait = new RoundedSurfacePanel { BackColor = Ui.PaleBlue, Size = new Size(90, 90), Location = new Point(0, 18) };
             Ui.RoundCorners(portrait, 45);
             PictureBox image = new PictureBox { Size = new Size(51, 51), Image = Ui.SmallIcon("user", "blue", 51), SizeMode = PictureBoxSizeMode.CenterImage };
             portrait.Controls.Add(image);
@@ -281,7 +288,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 box.AccessibleName = label;
                 box.PlaceholderText = label;
                 if (label == "Confirm new password") box.PlaceholderText = "Repeat password";
-                authInputStyle shell = new authInputStyle(box, "lock", authInputStyle.createPasswordToggle(box))
+                AuthInputStyle shell = new AuthInputStyle(box, "lock", AuthInputStyle.createPasswordToggle(box))
                 {
                     Location = new Point(0, 22), Height = 42
                 };
@@ -295,7 +302,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             box.BackColor = Ui.Surface;
             box.Font = Ui.SharedFont("Segoe UI", 10, FontStyle.Bold);
             box.TabStop = false;
-            Panel valueCard = new roundedSurfacePanel { BackColor = Ui.Surface, Location = new Point(0, 23), Height = 39 };
+            Panel valueCard = new RoundedSurfacePanel { BackColor = Ui.Surface, Location = new Point(0, 23), Height = 39 };
             Ui.RoundCorners(valueCard, 7);
             box.Location = new Point(10, 10);
             valueCard.Controls.Add(box);
@@ -380,7 +387,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private static void setPasswordBorder(TextBox box, bool invalid)
         {
-            if (box.Parent is authInputStyle shell)
+            if (box.Parent is AuthInputStyle shell)
             {
                 shell.Tag = invalid;
                 shell.Invalidate();
@@ -422,7 +429,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 profileRole.Text = roleText;
                 (profileRole.BackColor, profileRole.ForeColor) = Ui.roleColours(roleText);
             }
-            catch (Exception error) { Feedback.Error(error); }
+            catch (Exception error)
+            {
+                Feedback.Error(error);
+            }
         }
 
         private async void ChangePassword(object? sender, EventArgs e)
@@ -468,9 +478,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 message.ForeColor = Ui.Red;
                 Feedback.Error(error);
                 if (IsDisposed) return;
-                if (currentHint.ForeColor == Ui.Red && currentPasswordBox.Parent is authInputStyle currentShell) currentShell.shakeInvalid();
-                if (passwordHint.ForeColor == Ui.Red && newPasswordBox.Parent is authInputStyle newShell) newShell.shakeInvalid();
-                if (confirmationHint.ForeColor == Ui.Red && confirmPasswordBox.Parent is authInputStyle confirmationShell) confirmationShell.shakeInvalid();
+                if (currentHint.ForeColor == Ui.Red && currentPasswordBox.Parent is AuthInputStyle currentShell) currentShell.shakeInvalid();
+                if (passwordHint.ForeColor == Ui.Red && newPasswordBox.Parent is AuthInputStyle newShell) newShell.shakeInvalid();
+                if (confirmationHint.ForeColor == Ui.Red && confirmPasswordBox.Parent is AuthInputStyle confirmationShell) confirmationShell.shakeInvalid();
             }
             finally
             {

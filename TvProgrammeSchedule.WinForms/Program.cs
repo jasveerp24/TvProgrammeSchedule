@@ -12,7 +12,7 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
-        envFile.load(AppContext.BaseDirectory);
+        EnvFile.load(AppContext.BaseDirectory);
         ApplicationConfiguration.Initialize();
 
         IConfigurationRoot configuration = new ConfigurationBuilder()
@@ -43,12 +43,28 @@ internal static class Program
             .UseSqlServer(connectionString)
             .Options;
 
+        try
+        {
+            if (!ArtworkSchema.isReadyAsync(options).GetAwaiter().GetResult())
+            {
+                MessageBox.Show("This database needs the Sprint 6 image storage upgrade. Apply Phase9ImageStorageUpgrade.sql in SSMS before starting ChannelGuru.",
+                    "Database upgrade required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+        }
+        catch (System.Data.Common.DbException)
+        {
+            MessageBox.Show("Unable to verify the database schema. Check your database connection and permissions.",
+                "Database error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
         // Hash any password still saved as plain text (e.g. a user inserted by hand in SSMS).
         // Rows already hashed are skipped, so this is safe on every start.
         // It runs in the background so the login window opens at once; the login button waits for it.
         Task passwordUpgrade = Task.Run(() => new UserService(options).UpgradeLegacyPasswordsAsync());
 
-        preferencesService.initialize(connectionString);
+        PreferencesService.initialize(connectionString);
         Application.Run(new LoginForm(options, passwordUpgrade));
     }
 }
