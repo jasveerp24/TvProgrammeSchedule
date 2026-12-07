@@ -496,7 +496,49 @@ namespace TvProgrammeSchedule.WinForms.Forms
             };
             combo.Items.AddRange(choices);
             if (combo.Items.Count > 0) combo.SelectedIndex = 0;
+            LimitDropDown(combo);
             return combo;
+        }
+
+        public const int MaximumDropDownRows = 10;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool RedrawWindow(IntPtr window, IntPtr area, IntPtr region, uint flags);
+
+        // Paints what scrolling uncovers straight away, instead of after the next batch of
+        // scroll steps, so fast scrolling does not show colours drawing out of step.
+        public static void PaintPromptlyWhenScrolled(Control root)
+        {
+            foreach (Control child in root.Controls)
+            {
+                PaintPromptlyWhenScrolled(child);
+            }
+            if (root is ScrollableControl scrolling && scrolling.AutoScroll)
+            {
+                void paintNow(object? sender, EventArgs args)
+                {
+                    const uint updateNow = 0x0100, allChildren = 0x0080;
+                    if (scrolling.IsHandleCreated)
+                    {
+                        RedrawWindow(scrolling.Handle, IntPtr.Zero, IntPtr.Zero, updateNow | allChildren);
+                    }
+                }
+                scrolling.Scroll += paintNow;
+                scrolling.MouseWheel += paintNow;
+            }
+        }
+
+        // At most 10 rows, sized to the rows the list has when it opens; the rest are reached by scrolling.
+        // A short list fits below the box, so Windows opens it downwards.
+        public static void LimitDropDown(ComboBox combo)
+        {
+            combo.MaxDropDownItems = MaximumDropDownRows;
+            combo.IntegralHeight = false;
+            combo.DropDown += delegate
+            {
+                int rows = Math.Clamp(combo.Items.Count, 1, MaximumDropDownRows);
+                combo.DropDownHeight = combo.ItemHeight * rows + 2;
+            };
         }
 
         public static DataGridView Grid()
