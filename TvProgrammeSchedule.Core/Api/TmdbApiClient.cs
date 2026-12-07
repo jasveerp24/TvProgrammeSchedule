@@ -208,11 +208,19 @@ public class TmdbApiClient
 
             if (filters.matchKind == "title")
             {
-                string search = "search/movie?include_adult=false&language=en-US" +
-                    "&query=" + Uri.EscapeDataString(filters.matchText) + $"&page={page}";
-                var result = await getAsync<TmdbDiscoveryPage<TmdbMovieSummary>>(search, cancellationToken);
-                result.results = keepMatchingMovies(result.results, minimumDate, maximumDate, genreId, filters);
-                return result;
+                // Each named title is searched on its own and the pages are combined.
+                TmdbDiscoveryPage<TmdbMovieSummary> combined = new TmdbDiscoveryPage<TmdbMovieSummary> { page = page };
+                foreach (string name in TmdbMatchCriteria.titleNames(filters.matchText))
+                {
+                    string search = "search/movie?include_adult=false&language=en-US" +
+                        "&query=" + Uri.EscapeDataString(name) + $"&page={page}";
+                    var result = await getAsync<TmdbDiscoveryPage<TmdbMovieSummary>>(search, cancellationToken);
+                    combined.totalPages = Math.Max(combined.totalPages, result.totalPages);
+                    combined.totalResults += result.totalResults;
+                    combined.results.AddRange(result.results.Where(item => combined.results.All(other => other.id != item.id)));
+                }
+                combined.results = keepMatchingMovies(combined.results, minimumDate, maximumDate, genreId, filters);
+                return combined;
             }
         }
 
@@ -265,11 +273,18 @@ public class TmdbApiClient
 
             if (filters.matchKind == "title")
             {
-                string search = "search/tv?include_adult=false&language=en-US" +
-                    "&query=" + Uri.EscapeDataString(filters.matchText) + $"&page={page}";
-                var result = await getAsync<TmdbDiscoveryPage<TmdbSeriesSummary>>(search, cancellationToken);
-                result.results = keepMatchingSeries(result.results, minimumDate, maximumDate, genreId, filters);
-                return result;
+                TmdbDiscoveryPage<TmdbSeriesSummary> combined = new TmdbDiscoveryPage<TmdbSeriesSummary> { page = page };
+                foreach (string name in TmdbMatchCriteria.titleNames(filters.matchText))
+                {
+                    string search = "search/tv?include_adult=false&language=en-US" +
+                        "&query=" + Uri.EscapeDataString(name) + $"&page={page}";
+                    var result = await getAsync<TmdbDiscoveryPage<TmdbSeriesSummary>>(search, cancellationToken);
+                    combined.totalPages = Math.Max(combined.totalPages, result.totalPages);
+                    combined.totalResults += result.totalResults;
+                    combined.results.AddRange(result.results.Where(item => combined.results.All(other => other.id != item.id)));
+                }
+                combined.results = keepMatchingSeries(combined.results, minimumDate, maximumDate, genreId, filters);
+                return combined;
             }
         }
 
@@ -517,6 +532,19 @@ public class TmdbApiClient
             else kept = kept.Concat(shows.Where(show => kept.All(other => other.id != show.id))).ToList();
         }
         filters.castSeries = (kept ?? new List<TmdbSeriesSummary>()).OrderByDescending(show => show.voteCount ?? 0).ToList();
+    }
+
+    // A movie collection whose name is the query ("Deadpool" finds "Deadpool Collection"), or null.
+    public async Task<(string name, List<TmdbMovieSummary> movies)?> findCollectionAsync(string query, CancellationToken token = default)
+    {
+        string expected = TmdbMatchCriteria.normalise(query);
+        var found = await getAsync<TmdbDiscoveryPage<TmdbNamedMatch>>(
+            "search/collection?query=" + Uri.EscapeDataString(query) + "&page=1", token);
+        TmdbNamedMatch? match = found.results.FirstOrDefault(item => item.id > 0 &&
+            (TmdbMatchCriteria.normalise(item.name) == expected || TmdbMatchCriteria.normalise(item.name) == expected + "collection"));
+        if (match == null) return null;
+        var collection = await getAsync<TmdbCollectionMatch>($"collection/{match.id}?language=en-US", token);
+        return (match.name ?? query, collection.parts);
     }
 
     private sealed class TmdbCastCredits

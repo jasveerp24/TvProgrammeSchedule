@@ -43,6 +43,12 @@ internal static class TmdbMatchCriteria
             return "Use a specific search phrase, up to 100 characters.";
         if (kind != "title" && kind != "keyword" && kind != "collection" && kind != "company" && kind != "network" && kind != "family" && kind != "anime" && kind != "cast")
             return "Unsupported match type.";
+        if (kind == "title")
+        {
+            List<string> titles = titleNames(text);
+            if (titles.Count < 1 || titles.Count > 5 || titles.Any(name => normalise(name).Length == 0))
+                return "Name one to five titles, joined with ' | '.";
+        }
         if (kind == "cast")
         {
             if (text.Contains('|') && (text.Contains(',') || text.Contains('&')))
@@ -70,7 +76,7 @@ internal static class TmdbMatchCriteria
 
     internal static bool matchesSeries(TmdbSeriesSummary item, DateOnly first, DateOnly last, IReadOnlyCollection<int> genreId, TmdbDiscoveryFilters filters)
     {
-        if (namedSeries(filters))
+        if (namedTitle(filters))
         {
             first = DateOnly.MinValue;
             last = DateOnly.MaxValue;
@@ -79,14 +85,36 @@ internal static class TmdbMatchCriteria
             && (filters.matchKind != "title" || titleMatches(item.name, item.originalName, filters.matchText));
     }
 
-    // A series named by title is kept whenever it started: the years then choose its episodes
-    // (Haikyu!! began in 2014, but season 3 aired in 2016).
-    internal static bool namedSeries(TmdbDiscoveryFilters? filters)
+    // A title named by the administrator: a series is kept whenever it started, because the years then
+    // choose its episodes (Haikyu!! began in 2014, season 3 aired in 2016), and any of its genres may
+    // match the ticked ones (One Piece is Action & Adventure first, Animation third).
+    internal static bool namedTitle(TmdbDiscoveryFilters? filters)
     {
         return filters != null && filters.matchKind == "title";
     }
 
+    // Normally the title's main (first) genre must be one of the ticked genres; a named title may match on any of its genres.
+    internal static bool genreFits(IReadOnlyList<int> titleGenres, IReadOnlyCollection<int> wanted, bool anyGenre)
+    {
+        if (wanted.Count == 0) return true;
+        if (titleGenres.Count == 0) return false;
+        if (anyGenre) return titleGenres.Any(wanted.Contains);
+        return wanted.Contains(titleGenres[0]);
+    }
+
+    // Several named titles are joined with '|' ("Naruto | One Piece"); commas and '&' stay part of a title.
+    internal static List<string> titleNames(string text)
+    {
+        return text.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
     private static bool titleMatches(string? title, string? originalTitle, string text)
+    {
+        return titleNames(text).Any(name => titleMatchesOne(title, originalTitle, name));
+    }
+
+    private static bool titleMatchesOne(string? title, string? originalTitle, string text)
     {
         string query = words(text);
         if (query.Length == 0) return false;
@@ -112,7 +140,7 @@ internal static class TmdbMatchCriteria
         bool validDate = DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture,
             DateTimeStyles.None, out DateOnly parsed);
         if (!validDate || parsed < first || parsed > last) return false;
-        if (genres == null || genres.Count == 0 || (genreId.Count > 0 && !genreId.Contains(genres[0]))) return false;
+        if (genres == null || genres.Count == 0 || !genreFits(genres, genreId, namedTitle(filters))) return false;
         if (filters.matchKind == "anime" && !genres.Contains(16)) return false;
         List<string> languages = filters.languageCodes;
         if (languages.Count > 0 && !languages.Contains(language ?? string.Empty, StringComparer.OrdinalIgnoreCase)) return false;

@@ -47,6 +47,14 @@ public sealed class AgentFormFillPlugin
         StringBuilder found = new StringBuilder();
         if (type != "tv")
         {
+            // "All Deadpool movies" is answered by the Deadpool Collection, with every film in it.
+            var collection = await titles.findCollectionAsync(name, cancellationToken);
+            if (collection != null)
+            {
+                found.AppendLine("Collection: " + collection.Value.name + ", " + collection.Value.movies.Count + " movies: " +
+                    string.Join("; ", collection.Value.movies.OrderBy(movie => movie.releaseDate)
+                        .Select(movie => movie.title + " (" + yearOf(movie.releaseDate) + ")")) + ".");
+            }
             TmdbDiscoveryPage<TmdbMovieSummary> movies = await titles.searchMoviesAsync(name, cancellationToken);
             foreach (TmdbMovieSummary movie in movies.results.Where(item => !item.adult).Take(maximumLookupResults))
             {
