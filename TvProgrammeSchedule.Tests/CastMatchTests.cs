@@ -32,6 +32,8 @@ public class CastMatchTests
                 json = "{\"page\":1,\"results\":[{\"id\":2,\"name\":\"Bob Actor\"}]}";
             else if (path == "/3/search/tv" && query.Contains("Haikyu"))
                 json = "{\"page\":1,\"total_pages\":1,\"results\":[{\"id\":60863,\"name\":\"Haikyu!!\",\"first_air_date\":\"2014-04-06\",\"genre_ids\":[16]}]}";
+            else if (path == "/3/search/tv" && query.Contains("One Piece"))
+                json = "{\"page\":1,\"total_pages\":1,\"results\":[{\"id\":37854,\"name\":\"One Piece\",\"first_air_date\":\"1999-10-20\",\"genre_ids\":[10759,35,16],\"vote_average\":8.7,\"vote_count\":5600}]}";
             else if (path == "/3/person/1/tv_credits")
                 json = "{\"cast\":[" + show(10, 18) + "," + show(11, 18) + "]}";
             else if (path == "/3/person/2/tv_credits")
@@ -98,6 +100,29 @@ public class CastMatchTests
             new TmdbDiscoveryFilters { matchKind = "title", matchText = "Haikyu!!" });
 
         CollectionAssert.AreEqual(new[] { 60863 }, found.results.Select(item => item.id).ToArray());
+    }
+
+    [TestMethod]
+    public async Task aNamedSeriesMatchesOnAnyOfItsGenres()
+    {
+        TmdbApiClient client = newClient(new CastHandler());
+
+        // One Piece is Action & Adventure first and Animation third; Animation is ticked.
+        TmdbDiscoveryPage<TmdbSeriesSummary> found = await client.discoverSeriesAsync(
+            first, last, 1, new[] { 16 }, CancellationToken.None,
+            new TmdbDiscoveryFilters { matchKind = "title", matchText = "One Piece", minimumRating = 8, minimumVotes = 100 });
+
+        CollectionAssert.AreEqual(new[] { 37854 }, found.results.Select(item => item.id).ToArray());
+    }
+
+    [TestMethod]
+    public void onlyANamedTitleMayMatchOnASecondGenre()
+    {
+        List<int> onePiece = new List<int> { 10759, 35, 16 };
+
+        Assert.IsTrue(TmdbMatchCriteria.genreFits(onePiece, new[] { 16 }, true));
+        Assert.IsFalse(TmdbMatchCriteria.genreFits(onePiece, new[] { 16 }, false));
+        Assert.IsTrue(TmdbMatchCriteria.genreFits(onePiece, Array.Empty<int>(), false));
     }
 
     [TestMethod]
