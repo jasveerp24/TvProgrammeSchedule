@@ -33,7 +33,11 @@ internal sealed class CatalogueCardView : Panel
     private readonly Button deleteButton = Ui.Button("Delete selected", false);
     private readonly Button previous = Ui.Button("Previous", false);
     private readonly Button next = Ui.Button("Next", false);
-    private readonly Label pageLabel = Ui.Label("", 9, false);
+    private readonly Label pageLabel = Ui.Label("Page", 9, false);
+    // Type a page number and press Enter to jump straight to it.
+    private readonly TextBox pageBox = new TextBox { TextAlign = HorizontalAlignment.Center, MaxLength = 4 };
+    private readonly InputShell pageShell;
+    private readonly Label pageTotal = Ui.Label("", 9, false);
     private readonly Label countLabel = Ui.Label("", 9, false);
     private readonly Label empty = new Label();
     private readonly ToolTip tips = PreferencesService.createToolTip();
@@ -75,8 +79,31 @@ internal sealed class CatalogueCardView : Panel
         next.SetBounds(0, 4, 65, 32);
         pageLabel.AutoSize = false;
         pageLabel.ForeColor = Ui.Muted;
-        pageLabel.TextAlign = ContentAlignment.MiddleCenter;
-        footer.Controls.AddRange(new Control[] { previous, next, pageLabel });
+        pageLabel.TextAlign = ContentAlignment.MiddleRight;
+        pageTotal.AutoSize = false;
+        pageTotal.ForeColor = Ui.Muted;
+        pageTotal.TextAlign = ContentAlignment.MiddleLeft;
+        pageBox.Font = Ui.SharedFont("Segoe UI", 9);
+        pageBox.AccessibleName = "Page number";
+        pageBox.KeyDown += delegate(object? sender, KeyEventArgs args)
+        {
+            if (args.KeyCode == Keys.Enter)
+            {
+                args.SuppressKeyPress = true;
+                goToTypedPage();
+            }
+        };
+        pageBox.KeyPress += delegate(object? sender, KeyPressEventArgs args)
+        {
+            if (!char.IsDigit(args.KeyChar) && !char.IsControl(args.KeyChar))
+            {
+                args.Handled = true;
+            }
+        };
+        pageBox.Leave += delegate { goToTypedPage(); };
+        // The same rounded frame as the form fields, smaller to suit the pager.
+        pageShell = new InputShell(pageBox) { Height = 28 };
+        footer.Controls.AddRange(new Control[] { previous, next, pageLabel, pageShell, pageTotal });
         tableHost.Dock = DockStyle.Fill;
         tableHost.Padding = new Padding(5);
         tableHost.Controls.Add(grid);
@@ -243,6 +270,17 @@ internal sealed class CatalogueCardView : Panel
         updateStatus();
     }
 
+    private void goToTypedPage()
+    {
+        if (int.TryParse(pageBox.Text, out int typed))
+        {
+            changePage(Math.Clamp(typed, 1, lastPage() + 1) - 1);
+        }
+        // Shows the real page again after a jump, an out-of-range number or an empty box.
+        updateStatus();
+        pageBox.SelectAll();
+    }
+
     private void updateView()
     {
         cards.Visible = cardsActive;
@@ -280,7 +318,9 @@ internal sealed class CatalogueCardView : Panel
     private void updateStatus()
     {
         countLabel.Text = records.Count + " " + recordName;
-        pageLabel.Text = "Page " + (pageIndex + 1) + " of " + (lastPage() + 1);
+        pageBox.Text = (pageIndex + 1).ToString();
+        pageBox.Enabled = !loading && lastPage() > 0;
+        pageTotal.Text = "of " + (lastPage() + 1);
         previous.Enabled = pageIndex > 0 && !loading;
         next.Enabled = pageIndex < lastPage() && !loading;
         deleteButton.Visible = canEdit && cardsActive;
@@ -313,7 +353,11 @@ internal sealed class CatalogueCardView : Panel
     private void arrangeFooter()
     {
         next.Left = Math.Max(previous.Right + 8, footer.ClientSize.Width - next.Width);
-        pageLabel.SetBounds(previous.Right + 4, 4, Math.Max(0, next.Left - previous.Right - 8), 32);
+        // "Page [ 15 ] of 27", centred between Previous and Next.
+        int middle = (previous.Right + next.Left) / 2;
+        pageShell.SetBounds(middle - 23, 6, 46, 28);
+        pageLabel.SetBounds(previous.Right + 4, 4, Math.Max(0, pageShell.Left - previous.Right - 10), 32);
+        pageTotal.SetBounds(pageShell.Right + 6, 4, Math.Max(0, next.Left - pageShell.Right - 10), 32);
     }
 
     private void rebuildCards()

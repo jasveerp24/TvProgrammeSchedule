@@ -282,6 +282,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             control.Dock = DockStyle.Fill;
             pageHost.Controls.Add(control);
             control.Show();
+            Ui.PaintPromptlyWhenScrolled(control);
             foreach (Button button in menuButtons)
             {
                 if (button is PageNavigationButton navigation)

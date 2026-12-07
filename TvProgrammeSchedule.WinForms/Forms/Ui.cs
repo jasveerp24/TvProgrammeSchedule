@@ -496,7 +496,49 @@ namespace TvProgrammeSchedule.WinForms.Forms
             };
             combo.Items.AddRange(choices);
             if (combo.Items.Count > 0) combo.SelectedIndex = 0;
+            LimitDropDown(combo);
             return combo;
+        }
+
+        public const int MaximumDropDownRows = 10;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool RedrawWindow(IntPtr window, IntPtr area, IntPtr region, uint flags);
+
+        // Paints what scrolling uncovers straight away, instead of after the next batch of
+        // scroll steps, so fast scrolling does not show colours drawing out of step.
+        public static void PaintPromptlyWhenScrolled(Control root)
+        {
+            foreach (Control child in root.Controls)
+            {
+                PaintPromptlyWhenScrolled(child);
+            }
+            if (root is ScrollableControl scrolling && scrolling.AutoScroll)
+            {
+                void paintNow(object? sender, EventArgs args)
+                {
+                    const uint updateNow = 0x0100, allChildren = 0x0080;
+                    if (scrolling.IsHandleCreated)
+                    {
+                        RedrawWindow(scrolling.Handle, IntPtr.Zero, IntPtr.Zero, updateNow | allChildren);
+                    }
+                }
+                scrolling.Scroll += paintNow;
+                scrolling.MouseWheel += paintNow;
+            }
+        }
+
+        // At most 10 rows, sized to the rows the list has when it opens; the rest are reached by scrolling.
+        // A short list fits below the box, so Windows opens it downwards.
+        public static void LimitDropDown(ComboBox combo)
+        {
+            combo.MaxDropDownItems = MaximumDropDownRows;
+            combo.IntegralHeight = false;
+            combo.DropDown += delegate
+            {
+                int rows = Math.Clamp(combo.Items.Count, 1, MaximumDropDownRows);
+                combo.DropDownHeight = combo.ItemHeight * rows + 2;
+            };
         }
 
         public static DataGridView Grid()
@@ -886,7 +928,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return control;
         }
 
-        internal static EditorTransition createPinnedEditorPanel(Panel card, Panel body, Label title, string icon)
+        // actions (Save, Clear) stay pinned to the bottom of the card; everything between the header and them scrolls.
+        internal static EditorTransition createPinnedEditorPanel(Panel card, Panel body, Label title, string icon, params Button[] actions)
         {
             card.Padding = Padding.Empty;
             card.Controls.Add(title);
@@ -898,13 +941,32 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Controls.Add(bodyScroller);
             header.bar.BringToFront();
 
-            // Only the fields scroll; keep the header and rounded outer card stationary.
+            Panel? actionBar = null;
+            if (actions.Length > 0)
+            {
+                actionBar = new Panel { BackColor = Surface, Width = Math.Max(150, card.ClientSize.Width - 2) };
+                // A thin line shows where the scrolling fields end.
+                actionBar.Paint += (sender, e) =>
+                {
+                    using Pen line = new Pen(Border);
+                    e.Graphics.DrawLine(line, 14, 0, actionBar.Width - 15, 0);
+                };
+                actionBar.Height = ButtonRow(actionBar, 10, actions) - 4;
+                card.Controls.Add(actionBar);
+            }
+
+            // Only the fields scroll; keep the header, the actions and the rounded outer card stationary.
             void arrangeBody()
             {
                 int bottomInset = Math.Max(10, (int)Math.Ceiling(10 * card.DeviceDpi / 96f));
                 int top = header.bar.Bottom;
-                bodyScroller.SetBounds(1, top, Math.Max(0, card.ClientSize.Width - 2),
-                    Math.Max(0, card.ClientSize.Height - top - bottomInset));
+                int bottom = card.ClientSize.Height - bottomInset;
+                if (actionBar != null)
+                {
+                    bottom = card.ClientSize.Height - bottomInset - actionBar.Height;
+                    actionBar.SetBounds(1, bottom, Math.Max(0, card.ClientSize.Width - 2), actionBar.Height);
+                }
+                bodyScroller.SetBounds(1, top, Math.Max(0, card.ClientSize.Width - 2), Math.Max(0, bottom - top));
             }
 
             card.Resize += delegate { arrangeBody(); };

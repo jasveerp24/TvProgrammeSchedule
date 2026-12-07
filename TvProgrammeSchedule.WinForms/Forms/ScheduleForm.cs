@@ -665,7 +665,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private readonly List<Programme> programmeList;
         private readonly List<ListChoice> programmeChoices = new List<ListChoice>();
-        private const int maximumVisibleProgrammes = 10;
         private readonly Label endLabel = Ui.Label("End time (from duration)", 9, false);
 
         public BroadcastDialog(List<Channel> channels, List<Programme> programmes, DateTime initialDate, Schedule? existing)
@@ -857,8 +856,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             programme.DropDownStyle = ComboBoxStyle.DropDown;
             programme.AutoCompleteMode = AutoCompleteMode.None;
-            programme.MaxDropDownItems = maximumVisibleProgrammes;
-            programme.DropDownHeight = listHeight(programme.Items.Count);
             programme.TextUpdate += delegate { filterProgrammes(); };
             programme.Leave += delegate { pickTypedProgramme(); };
         }
@@ -876,7 +873,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
             programme.Items.Clear();
             programme.Items.AddRange(matches.ToArray());
             programme.EndUpdate();
-            programme.DropDownHeight = listHeight(matches.Count);
             programme.DroppedDown = matches.Count > 0;
             // Clearing the list also clears the box, so put the typed text back.
             programme.Text = typed;
@@ -884,13 +880,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
             // An open list hides the mouse pointer.
             Cursor.Current = Cursors.Default;
             ShowEndTime();
-        }
-
-        // At most 10 rows are shown; the rest are reached with the scroll bar.
-        private int listHeight(int rows)
-        {
-            int shown = Math.Clamp(rows, 1, maximumVisibleProgrammes);
-            return programme.ItemHeight * shown + 2;
         }
 
         // Leaving the box with one match, or an exact title, picks it.

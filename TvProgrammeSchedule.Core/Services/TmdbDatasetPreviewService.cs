@@ -272,7 +272,7 @@ public class TmdbDatasetPreviewService
         List<(DateOnly startDate, DateOnly endDate)> periods = new();
         DateOnly[] starts =
         {
-            new DateOnly(2015, 1, 1), new DateOnly(2019, 1, 1), new DateOnly(2023, 1, 1)
+            TmdbDateLimits.firstDate, new DateOnly(2019, 1, 1), new DateOnly(2023, 1, 1)
         };
         DateOnly[] ends =
         {
@@ -382,7 +382,7 @@ public class TmdbDatasetPreviewService
             options.minimumDate > options.maximumDate)
         {
             throw new ArgumentException(
-                $"The preview date range must be between 2015 and {TmdbDateLimits.lastDate.Year}.");
+                $"The preview date range must be between {TmdbDateLimits.firstDate.Year} and {TmdbDateLimits.lastDate.Year}.");
         }
 
         if (options.maximumMovies < 1 || options.maximumMovies > 200 ||

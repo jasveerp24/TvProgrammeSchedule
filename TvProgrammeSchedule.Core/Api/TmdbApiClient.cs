@@ -173,8 +173,16 @@ public class TmdbApiClient
     }
 
     // genreId 0 means all genres.
-    public async Task<TmdbDiscoveryPage<TmdbMovieSummary>> discoverMoviesAsync(
+    public Task<TmdbDiscoveryPage<TmdbMovieSummary>> discoverMoviesAsync(
         DateOnly minimumDate, DateOnly maximumDate, int page, int genreId,
+        CancellationToken cancellationToken = default, TmdbDiscoveryFilters? filters = null)
+    {
+        return discoverMoviesAsync(minimumDate, maximumDate, page, genreList(genreId), cancellationToken, filters);
+    }
+
+    // Titles whose main genre is any of genreIds; an empty list means all genres.
+    public async Task<TmdbDiscoveryPage<TmdbMovieSummary>> discoverMoviesAsync(
+        DateOnly minimumDate, DateOnly maximumDate, int page, IReadOnlyCollection<int> genreId,
         CancellationToken cancellationToken = default, TmdbDiscoveryFilters? filters = null)
     {
         validateDiscovery(minimumDate, maximumDate, page, genreId);
@@ -223,8 +231,16 @@ public class TmdbApiClient
     }
 
     // genreId 0 means all genres.
-    public async Task<TmdbDiscoveryPage<TmdbSeriesSummary>> discoverSeriesAsync(
+    public Task<TmdbDiscoveryPage<TmdbSeriesSummary>> discoverSeriesAsync(
         DateOnly minimumDate, DateOnly maximumDate, int page, int genreId,
+        CancellationToken cancellationToken = default, TmdbDiscoveryFilters? filters = null)
+    {
+        return discoverSeriesAsync(minimumDate, maximumDate, page, genreList(genreId), cancellationToken, filters);
+    }
+
+    // Series whose main genre is any of genreIds; an empty list means all genres.
+    public async Task<TmdbDiscoveryPage<TmdbSeriesSummary>> discoverSeriesAsync(
+        DateOnly minimumDate, DateOnly maximumDate, int page, IReadOnlyCollection<int> genreId,
         CancellationToken cancellationToken = default, TmdbDiscoveryFilters? filters = null)
     {
         validateDiscovery(minimumDate, maximumDate, page, genreId);
@@ -234,7 +250,20 @@ public class TmdbApiClient
         {
             await resolveMatchAsync(filters!, "tv", genreId, cancellationToken);
 
-            if (filters!.matchKind == "title")
+            if (filters!.matchKind == "cast")
+            {
+                // A person's series are a fixed list, so they are paged here like a collection.
+                List<TmdbSeriesSummary> matching = keepMatchingSeries(filters.castSeries!, minimumDate, maximumDate, genreId, filters);
+                return new TmdbDiscoveryPage<TmdbSeriesSummary>
+                {
+                    page = page,
+                    totalPages = Math.Max(1, (matching.Count + 19) / 20),
+                    totalResults = matching.Count,
+                    results = matching.Skip((page - 1) * 20).Take(20).ToList()
+                };
+            }
+
+            if (filters.matchKind == "title")
             {
                 string search = "search/tv?include_adult=false&language=en-US" +
                     "&query=" + Uri.EscapeDataString(filters.matchText) + $"&page={page}";
@@ -260,13 +289,13 @@ public class TmdbApiClient
     }
 
     private static List<TmdbMovieSummary> keepMatchingMovies(List<TmdbMovieSummary> movies,
-        DateOnly minimumDate, DateOnly maximumDate, int genreId, TmdbDiscoveryFilters filters)
+        DateOnly minimumDate, DateOnly maximumDate, IReadOnlyCollection<int> genreId, TmdbDiscoveryFilters filters)
     {
         return movies.Where(movie => TmdbMatchCriteria.matchesMovie(movie, minimumDate, maximumDate, genreId, filters)).ToList();
     }
 
     private static List<TmdbSeriesSummary> keepMatchingSeries(List<TmdbSeriesSummary> series,
-        DateOnly minimumDate, DateOnly maximumDate, int genreId, TmdbDiscoveryFilters filters)
+        DateOnly minimumDate, DateOnly maximumDate, IReadOnlyCollection<int> genreId, TmdbDiscoveryFilters filters)
     {
         return series.Where(show => TmdbMatchCriteria.matchesSeries(show, minimumDate, maximumDate, genreId, filters)).ToList();
     }
@@ -297,6 +326,19 @@ public class TmdbApiClient
         return await getAsync<TmdbSeriesDetails>($"tv/{seriesId}?language=en-US", cancellationToken);
     }
 
+    // TMDB's own title search, used to look up a title the administrator names.
+    public async Task<TmdbDiscoveryPage<TmdbMovieSummary>> searchMoviesAsync(string query, CancellationToken cancellationToken = default)
+    {
+        return await getAsync<TmdbDiscoveryPage<TmdbMovieSummary>>(
+            "search/movie?query=" + Uri.EscapeDataString(query) + "&include_adult=false&language=en-US&page=1", cancellationToken);
+    }
+
+    public async Task<TmdbDiscoveryPage<TmdbSeriesSummary>> searchSeriesAsync(string query, CancellationToken cancellationToken = default)
+    {
+        return await getAsync<TmdbDiscoveryPage<TmdbSeriesSummary>>(
+            "search/tv?query=" + Uri.EscapeDataString(query) + "&include_adult=false&language=en-US&page=1", cancellationToken);
+    }
+
     public async Task<TmdbSeasonDetails> getSeasonDetailsAsync(
         int seriesId, int seasonNumber, CancellationToken cancellationToken = default)
     {
@@ -318,7 +360,21 @@ public class TmdbApiClient
         }
     }
 
-    private static void validateDiscovery(DateOnly minimumDate, DateOnly maximumDate, int page, int genreId)
+    // 0 means all genres, which is an empty list.
+    internal static IReadOnlyCollection<int> genreList(int genreId)
+    {
+        if (genreId < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(genreId));
+        }
+        if (genreId == 0)
+        {
+            return Array.Empty<int>();
+        }
+        return new[] { genreId };
+    }
+
+    private static void validateDiscovery(DateOnly minimumDate, DateOnly maximumDate, int page, IReadOnlyCollection<int> genreId)
     {
         if (minimumDate > maximumDate)
         {
@@ -330,18 +386,19 @@ public class TmdbApiClient
             throw new ArgumentOutOfRangeException(nameof(page));
         }
 
-        if (genreId < 0)
+        if (genreId == null || genreId.Any(id => id <= 0))
         {
             throw new ArgumentOutOfRangeException(nameof(genreId));
         }
     }
 
-    private static string buildFilterQuery(int genreId, TmdbDiscoveryFilters? filters)
+    private static string buildFilterQuery(IReadOnlyCollection<int> genreId, TmdbDiscoveryFilters? filters)
     {
         string query = string.Empty;
-        if (genreId > 0)
+        if (genreId.Count > 0)
         {
-            query += $"&with_genres={genreId}";
+            // TMDB reads "|" as "any of" these genres.
+            query += "&with_genres=" + Uri.EscapeDataString(string.Join("|", genreId));
         }
         if (filters == null)
         {
@@ -356,17 +413,18 @@ public class TmdbApiClient
         {
             query += $"&vote_count.gte={filters.minimumVotes}";
         }
-        if (filters.language.Length > 0)
+        // Several languages are searched separately (see byLanguage); results are still checked below.
+        if (filters.languageCodes.Count == 1)
         {
-            query += "&with_original_language=" + Uri.EscapeDataString(filters.language);
+            query += "&with_original_language=" + Uri.EscapeDataString(filters.language.Trim());
         }
         return query;
     }
 
-    private static int effectiveGenre(int genreId, TmdbDiscoveryFilters? filters)
+    private static IReadOnlyCollection<int> effectiveGenre(IReadOnlyCollection<int> genreId, TmdbDiscoveryFilters? filters)
     {
         // 16 is TMDB's Animation genre, used as an approximation for anime.
-        if (genreId == 0 && filters?.matchKind == "anime") return 16;
+        if (genreId.Count == 0 && filters?.matchKind == "anime") return new[] { 16 };
         return genreId;
     }
 
@@ -376,15 +434,27 @@ public class TmdbApiClient
         if (filters.matchKind == "keyword") return $"&with_keywords={filters.matchId}";
         if (filters.matchKind == "company") return $"&with_companies={filters.matchId}";
         if (filters.matchKind == "network") return $"&with_networks={filters.matchId}";
+        if (filters.matchKind == "cast" && filters.castIds != null)
+        {
+            // TMDB reads "," as all of these people and "|" as any of them.
+            string separator = "|";
+            if (TmdbMatchCriteria.castNames(filters.matchText).everyone) separator = ",";
+            return "&with_cast=" + Uri.EscapeDataString(string.Join(separator, filters.castIds));
+        }
         if (filters.matchKind == "family") return "&region=US&certification_country=US&certification.gte=G&certification.lte=PG";
         return string.Empty;
     }
 
-    internal async Task resolveMatchAsync(TmdbDiscoveryFilters filters, string type, int genreId, CancellationToken token)
+    internal async Task resolveMatchAsync(TmdbDiscoveryFilters filters, string type, IReadOnlyCollection<int> genreId, CancellationToken token)
     {
         string? problem = TmdbMatchCriteria.validate(filters.matchKind, filters.matchText, type, genreId);
         if (problem != null) throw new ArgumentException(problem);
         if (filters.matchKind == "title" || filters.matchKind == "family" || filters.matchKind == "anime" || !filters.hasMatch) return;
+        if (filters.matchKind == "cast")
+        {
+            await resolveCastAsync(filters, type, token);
+            return;
+        }
         if (filters.matchId > 0 && (filters.matchKind != "collection" || filters.collectionMovies != null)) return;
         if (filters.matchKind == "network")
         {
@@ -411,6 +481,48 @@ public class TmdbApiClient
             filters.collectionMovies = collection.parts;
         }
         filters.matchId = exact[0].id;
+    }
+
+    private async Task resolveCastAsync(TmdbDiscoveryFilters filters, string type, CancellationToken token)
+    {
+        (List<string> names, bool everyone) = TmdbMatchCriteria.castNames(filters.matchText);
+        if (filters.castIds == null)
+        {
+            List<int> ids = new();
+            foreach (string name in names)
+            {
+                var people = await getAsync<TmdbDiscoveryPage<TmdbNamedMatch>>(
+                    "search/person?include_adult=false&query=" + Uri.EscapeDataString(name) + "&page=1", token);
+                // TMDB lists the most popular person first, so a shared name picks the best-known one.
+                TmdbNamedMatch? person = people.results.FirstOrDefault(item => item.id > 0 &&
+                    TmdbMatchCriteria.normalise(item.name) == TmdbMatchCriteria.normalise(name));
+                if (person == null) throw new InvalidDataException("TMDB has no actor or actress called '" + name + "'.");
+                ids.Add(person.id);
+            }
+            filters.castIds = ids;
+        }
+        if (type != "tv" || filters.castSeries != null) return;
+
+        // TMDB's TV search has no cast filter, so the series come from each person's TV credits.
+        List<TmdbSeriesSummary>? kept = null;
+        foreach (int id in filters.castIds)
+        {
+            var credits = await getAsync<TmdbCastCredits>($"person/{id}/tv_credits?language=en-US", token);
+            // Talk and news shows are guest appearances, not acting roles.
+            List<TmdbSeriesSummary> shows = credits.cast
+                .Where(show => show.id > 0 && !show.genreIds.Contains(10767) && !show.genreIds.Contains(10763))
+                .GroupBy(show => show.id).Select(group => group.First()).ToList();
+            if (kept == null) kept = shows;
+            else if (everyone) kept = kept.Where(show => shows.Any(other => other.id == show.id)).ToList();
+            else kept = kept.Concat(shows.Where(show => kept.All(other => other.id != show.id))).ToList();
+        }
+        filters.castSeries = (kept ?? new List<TmdbSeriesSummary>()).OrderByDescending(show => show.voteCount ?? 0).ToList();
+    }
+
+    private sealed class TmdbCastCredits
+    {
+        public TmdbCastCredits() { }
+        public List<TmdbSeriesSummary> cast { get; set; } = new();
     }
 
     private sealed class TmdbNamedMatch
