@@ -118,7 +118,7 @@ public class TmdbAdvancedMatchTests
             contentType = "movie", yearFrom = 2022, yearTo = 2024, movieCount = 6, description = "Spider-Man"
         };
         TmdbAgentPlugin plugin = new(request, makeClient(http), new HashSet<int>(), new HashSet<int>());
-        string count = await plugin.countAvailableAsync("movie", 2022, 2024, 0, 0, 0, "", matchKind: "title", matchText: "Spider-Man");
+        string count = await plugin.countAvailableAsync("movie", 2022, 2024, 0, 0, "", matchKind: "title", matchText: "Spider-Man");
         StringAssert.Contains(count, "1 new matching titles");
         StringAssert.StartsWith(await plugin.proposeImportAsync(6, 0, matchKind: "title", matchText: "Spider-Man"), "Rejected");
         StringAssert.StartsWith(await plugin.proposeImportAsync(1, 0), "Rejected");

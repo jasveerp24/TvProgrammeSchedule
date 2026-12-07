@@ -20,14 +20,12 @@ internal static class CatalogueCardLayout
         return Math.Clamp(page, 0, lastPage(recordCount));
     }
 
-    internal static int columnCount(int availableWidth)
-    {
-        return Math.Clamp(availableWidth / 220, 1, 4);
-    }
+    // Always 3 cards per row, whatever the screen size or Windows display scale.
+    internal const int columnCount = 3;
 
     internal static int cardWidth(int availableWidth)
     {
-        return Math.Max(100, availableWidth / columnCount(availableWidth) - 8);
+        return Math.Max(100, availableWidth / columnCount - 8);
     }
 
     internal static int imageHeight(int width)

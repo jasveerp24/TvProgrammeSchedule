@@ -14,11 +14,12 @@ public class TmdbFullSelectionOptions
     public int firstPassPagesPerGenre { get; set; } = 2;
     public int maximumPagesPerGenre { get; set; } = 15;
     public int maximumSeasonsPerSeries { get; set; } = 8;
+    public List<int> seasonNumbers { get; set; } = new();   // empty = from the first season onwards; [1, 3] = only those seasons
 
-    // Step 9: one genre from the form (0 = the balanced genre mix), the
-    // description's filters, and TMDB IDs already in the database (fix A1).
-    public int movieGenreId { get; set; }
-    public int seriesGenreId { get; set; }
+    // Step 9: the genres ticked in the form (any of them; empty = the balanced genre mix),
+    // the description's filters, and TMDB IDs already in the database (fix A1).
+    public List<int> movieGenreIds { get; set; } = new();
+    public List<int> seriesGenreIds { get; set; } = new();
     public TmdbDiscoveryFilters filters { get; set; } = new();
     public HashSet<int> existingMovieIds { get; set; } = new();
     public HashSet<int> existingSeriesIds { get; set; } = new();
@@ -45,6 +46,7 @@ public class TmdbFullCatalogueSelectionService
     {
         public string name { get; }
         public int genreId { get; }
+        public TmdbDiscoveryFilters? filters { get; init; }   // set when several languages are searched one by one
         public int nextPage { get; set; } = 1;
         public int lastPage { get; set; } = 500;
 
@@ -53,6 +55,25 @@ public class TmdbFullCatalogueSelectionService
             this.name = name;
             this.genreId = genreId;
         }
+    }
+
+    // One cursor per genre and language, so several languages share the quota like several genres do.
+    private static List<GenreCursor> splitByLanguage(List<GenreCursor> cursors, TmdbDiscoveryFilters filters)
+    {
+        List<TmdbDiscoveryFilters> parts = filters.byLanguage();
+        if (parts.Count <= 1)
+        {
+            return cursors;
+        }
+        List<GenreCursor> split = new List<GenreCursor>();
+        foreach (GenreCursor cursor in cursors)
+        {
+            foreach (TmdbDiscoveryFilters part in parts)
+            {
+                split.Add(new GenreCursor(cursor.name + " (" + part.language + ")", cursor.genreId) { filters = part });
+            }
+        }
+        return split;
     }
 
     public TmdbFullCatalogueSelectionService(TmdbApiClient apiClient)
@@ -75,8 +96,8 @@ public class TmdbFullCatalogueSelectionService
         if (options.filters.hasMatch)
         {
             periods = new() { (options.minimumDate, options.maximumDate) };
-            if (options.movieTarget > 0) await apiClient.resolveMatchAsync(options.filters, "movie", options.movieGenreId, cancellationToken);
-            if (options.seriesTarget > 0) await apiClient.resolveMatchAsync(options.filters, "tv", options.seriesGenreId, cancellationToken);
+            if (options.movieTarget > 0) await apiClient.resolveMatchAsync(options.filters, "movie", options.movieGenreIds, cancellationToken);
+            if (options.seriesTarget > 0) await apiClient.resolveMatchAsync(options.filters, "tv", options.seriesGenreIds, cancellationToken);
         }
 
         Task<List<TmdbGenre>> movieGenresTask = apiClient.getMovieGenresAsync(cancellationToken);
@@ -116,7 +137,7 @@ public class TmdbFullCatalogueSelectionService
             options.minimumDate > options.maximumDate)
         {
             throw new ArgumentException(
-                $"Dates must be ordered and within 2015-{TmdbDateLimits.lastDate.Year}.");
+                $"Dates must be ordered and within {TmdbDateLimits.firstDate.Year}-{TmdbDateLimits.lastDate.Year}.");
         }
 
         // A target of 0 skips movies or series (fix A2), but not both.
@@ -143,7 +164,8 @@ public class TmdbFullCatalogueSelectionService
                 "Episodes must be evenly allocated across the selected series.");
         }
 
-        if (options.movieGenreId < 0 || options.seriesGenreId < 0 || options.filters == null ||
+        if (options.movieGenreIds == null || options.seriesGenreIds == null ||
+            options.movieGenreIds.Any(id => id <= 0) || options.seriesGenreIds.Any(id => id <= 0) || options.filters == null ||
             options.existingMovieIds == null || options.existingSeriesIds == null)
         {
             throw new ArgumentException("The genre, filter and existing-title options are not valid.");
@@ -175,14 +197,15 @@ public class TmdbFullCatalogueSelectionService
             int periodTarget = getQuota(options.movieTarget, periods.Count, periodIndex);
             int periodSelected = 0;
             List<GenreCursor> cursors;
-            if (options.filters.hasMatch && options.movieGenreId == 0)
+            if (options.filters.hasMatch && options.movieGenreIds.Count == 0)
             {
                 cursors = new() { new GenreCursor("Matching movies", 0) };
             }
             else
             {
-                cursors = createCursors(genres, movieCategories, periodIndex * 3, options.movieGenreId);
+                cursors = createCursors(genres, movieCategories, periodIndex * 3, options.movieGenreIds);
             }
+            cursors = splitByLanguage(cursors, options.filters);
 
             // First pass: distribute the period quota evenly across genres.
             for (int genreIndex = 0; genreIndex < cursors.Count; genreIndex++)
@@ -236,7 +259,7 @@ public class TmdbFullCatalogueSelectionService
             cancellationToken.ThrowIfCancellationRequested();
             TmdbDiscoveryPage<TmdbMovieSummary> response = await apiClient.discoverMoviesAsync(
                 period.startDate, period.endDate, cursor.nextPage, cursor.genreId, cancellationToken,
-                filters);
+                cursor.filters ?? filters);
             cursor.nextPage++;
             cursor.lastPage = Math.Max(0, Math.Min(500, response.totalPages));
 
@@ -298,14 +321,15 @@ public class TmdbFullCatalogueSelectionService
             int periodTarget = getQuota(options.seriesTarget, periods.Count, periodIndex);
             int periodSelected = 0;
             List<GenreCursor> cursors;
-            if (options.filters.hasMatch && options.seriesGenreId == 0)
+            if (options.filters.hasMatch && options.seriesGenreIds.Count == 0)
             {
                 cursors = new() { new GenreCursor("Matching series", 0) };
             }
             else
             {
-                cursors = createCursors(genres, seriesCategories, periodIndex * 2, options.seriesGenreId);
+                cursors = createCursors(genres, seriesCategories, periodIndex * 2, options.seriesGenreIds);
             }
+            cursors = splitByLanguage(cursors, options.filters);
 
             for (int genreIndex = 0; genreIndex < cursors.Count; genreIndex++)
             {
@@ -354,12 +378,19 @@ public class TmdbFullCatalogueSelectionService
         HashSet<int> selectedEpisodeIds, CancellationToken cancellationToken)
     {
         int added = 0;
+        DateOnly firstAired = period.startDate;
+        DateOnly lastAired = period.endDate;
+        if (TmdbMatchCriteria.namedSeries(cursor.filters ?? options.filters))
+        {
+            firstAired = DateOnly.MinValue;
+            lastAired = DateOnly.MaxValue;
+        }
         while (added < requested && cursor.nextPage <= maximumPage && cursor.nextPage <= cursor.lastPage)
         {
             cancellationToken.ThrowIfCancellationRequested();
             TmdbDiscoveryPage<TmdbSeriesSummary> response = await apiClient.discoverSeriesAsync(
                 period.startDate, period.endDate, cursor.nextPage, cursor.genreId, cancellationToken,
-                options.filters);
+                cursor.filters ?? options.filters);
             cursor.nextPage++;
             cursor.lastPage = Math.Max(0, Math.Min(500, response.totalPages));
 
@@ -372,14 +403,14 @@ public class TmdbFullCatalogueSelectionService
 
                 if (candidate.id <= 0 || candidate.genreIds == null || candidate.genreIds.Count == 0 ||
                     (cursor.genreId > 0 && candidate.genreIds[0] != cursor.genreId) ||
-                    !validDate(candidate.firstAirDate, period.startDate, period.endDate) ||
+                    !validDate(candidate.firstAirDate, firstAired, lastAired) ||
                     selectedIds.Contains(candidate.id) || !inspectedIds.Add(candidate.id))
                 {
                     continue;
                 }
 
                 TmdbSeriesDetails series = await apiClient.getSeriesDetailsAsync(candidate.id, cancellationToken);
-                if (!validSeries(series, period.startDate, period.endDate, cursor.genreId))
+                if (!validSeries(series, firstAired, lastAired, cursor.genreId))
                 {
                     continue;
                 }
@@ -415,7 +446,8 @@ public class TmdbFullCatalogueSelectionService
         int seasonsInspected = 0;
 
         foreach (TmdbSeasonSummary season in (series.seasons ?? new List<TmdbSeasonSummary>())
-            .Where(item => item.seasonNumber > 0 && item.episodeCount > 0)
+            .Where(item => item.seasonNumber > 0 && item.episodeCount > 0 &&
+                (options.seasonNumbers.Count == 0 || options.seasonNumbers.Contains(item.seasonNumber)))
             .OrderBy(item => item.seasonNumber))
         {
             if (episodes.Count >= episodeTarget || seasonsInspected >= options.maximumSeasonsPerSeries)
@@ -452,17 +484,22 @@ public class TmdbFullCatalogueSelectionService
     }
 
     private static List<GenreCursor> createCursors(
-        List<TmdbGenre> availableGenres, string[] desiredNames, int offset, int onlyGenreId)
+        List<TmdbGenre> availableGenres, string[] desiredNames, int offset, List<int> chosenGenreIds)
     {
         List<GenreCursor> cursors = new();
-        if (onlyGenreId > 0)
+        // Ticked genres share the quota; the starting genre rotates with the period, like the mix below.
+        for (int index = 0; index < chosenGenreIds.Count; index++)
         {
-            TmdbGenre? chosen = availableGenres.Find(item => item.id == onlyGenreId);
+            int genreId = chosenGenreIds[(index + offset) % chosenGenreIds.Count];
+            TmdbGenre? chosen = availableGenres.Find(item => item.id == genreId);
             if (chosen == null)
             {
-                throw new InvalidDataException($"TMDB does not list genre {onlyGenreId}.");
+                throw new InvalidDataException($"TMDB does not list genre {genreId}.");
             }
             cursors.Add(new GenreCursor(chosen.name ?? string.Empty, chosen.id));
+        }
+        if (cursors.Count > 0)
+        {
             return cursors;
         }
 
@@ -490,7 +527,7 @@ public class TmdbFullCatalogueSelectionService
     {
         (DateOnly startDate, DateOnly endDate)[] fixedPeriods =
         {
-            (new DateOnly(2015, 1, 1), new DateOnly(2018, 12, 31)),
+            (TmdbDateLimits.firstDate, new DateOnly(2018, 12, 31)),
             (new DateOnly(2019, 1, 1), new DateOnly(2022, 12, 31)),
             // shortcut: the last band grows each year; split it if it gets too wide.
             (new DateOnly(2023, 1, 1), TmdbDateLimits.lastDate)

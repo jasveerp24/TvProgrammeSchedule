@@ -16,6 +16,10 @@ internal sealed class ArtworkEditor : Panel
     private readonly Label status = Ui.Label("", 8, false);
     private readonly Button chooseImage = Ui.Button("Choose image", false);
     private readonly Button useDefault = Ui.Button("Use default", false);
+    private readonly Button toggle = Ui.Button("Show artwork", false);
+    private bool expanded;
+    private bool animating;
+    private readonly UiMotion motion;
     private readonly bool canEdit;
     private CancellationTokenSource? previewCancellation;
     private CancellationTokenSource? uploadCancellation;
@@ -38,9 +42,27 @@ internal sealed class ArtworkEditor : Panel
         {
             Height = 218;
         }
-        Label heading = Ui.Label("Artwork", 8, true);
-        heading.ForeColor = Ui.LabelInk;
-        heading.Location = new Point(2, 0);
+        // The artwork is hidden until the user asks for it, so the editor stays short.
+        toggle.AccessibleName = "Show or hide artwork";
+        motion = new UiMotion(this);
+        toggle.Click += delegate
+        {
+            expanded = !expanded;
+            // Slide open downwards or closed upwards; the controls below follow the height.
+            animating = true;
+            arrange();
+            int from = Height;
+            int to = targetHeight();
+            motion.start(220, fraction =>
+            {
+                Height = from + (int)Math.Round((to - from) * fraction);
+                if (fraction >= 1)
+                {
+                    animating = false;
+                    arrange();
+                }
+            }, smoothStep: true);
+        };
         preview.BackColor = Color.Transparent;
         preview.AccessibleName = "Artwork preview";
         preview.Location = new Point(0, 19);
@@ -50,10 +72,8 @@ internal sealed class ArtworkEditor : Panel
         status.ForeColor = Ui.Muted;
         status.Location = new Point(2, 152);
         status.Height = 20;
-        Controls.AddRange(new Control[] { heading, preview, status });
+        Controls.AddRange(new Control[] { toggle, preview, status });
         Controls.AddRange(new Control[] { chooseImage, useDefault });
-        chooseImage.Visible = canEdit;
-        useDefault.Visible = canEdit;
         if (canEdit)
         {
             chooseImage.Click += chooseAsync;
@@ -75,22 +95,45 @@ internal sealed class ArtworkEditor : Panel
     private void arrange()
     {
         int previewWidth = Math.Max(1, ClientSize.Width);
+        toggle.SetBounds(0, 0, previewWidth, 34);
+        if (expanded)
+        {
+            toggle.Text = "Hide artwork";
+        }
+        else
+        {
+            toggle.Text = "Show artwork";
+        }
+        // While sliding closed the details stay visible and are cut off by the shrinking height.
+        bool showDetails = expanded || animating;
+        preview.Visible = showDetails;
+        status.Visible = showDetails;
+        chooseImage.Visible = canEdit && showDetails;
+        useDefault.Visible = canEdit && showDetails;
         int previewHeight = Math.Max(56, (int)Math.Round(previewWidth * 9.0 / 16.0));
-        preview.SetBounds(0, 19, previewWidth, previewHeight);
+        preview.SetBounds(0, toggle.Bottom + 6, previewWidth, previewHeight);
         status.SetBounds(2, preview.Bottom + 5, Math.Max(1, previewWidth - 4), 20);
         int width = Math.Max(1, (previewWidth - 8) / 2);
         int buttonTop = status.Bottom + 4;
         chooseImage.SetBounds(0, buttonTop, width, 34);
         useDefault.SetBounds(width + 8, buttonTop, width, 34);
-        int requiredHeight = status.Bottom + 5;
+        if (!animating && Height != targetHeight())
+        {
+            Height = targetHeight();
+        }
+    }
+
+    private int targetHeight()
+    {
+        if (!expanded)
+        {
+            return toggle.Bottom;
+        }
         if (canEdit)
         {
-            requiredHeight = chooseImage.Bottom + 8;
+            return chooseImage.Bottom + 8;
         }
-        if (Height != requiredHeight)
-        {
-            Height = requiredHeight;
-        }
+        return status.Bottom + 5;
     }
 
     internal int addTo(Panel card, int y)

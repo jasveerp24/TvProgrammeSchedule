@@ -24,6 +24,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly TextBox description = Ui.TextBox("Description");
         private readonly Label editorTitle = Ui.Label("Genre details", 11, true);
         private readonly Label footer = Ui.Label("", 8, false);
+        private readonly ListBox channels = new ListBox();
+        private readonly Label channelsMessage = new Label { AutoSize = true };
+        private int channelsRequest;
         private List<Genre> allGenres = new List<Genre>();
         private int editingId;
         private EditorTransition editorMotion = null!;
@@ -98,22 +101,40 @@ namespace TvProgrammeSchedule.WinForms.Forms
             name.ReadOnly = !canEdit;
             description.ReadOnly = !canEdit;
 
-            int footerTop = y + 6;
+            // Read-only list of the channels that carry the selected genre.
+            channels.Height = 120;
+            channels.Font = new Font("Segoe UI", 9);
+            channels.IntegralHeight = false;
+            channelsMessage.ForeColor = Ui.Muted;
+            channelsMessage.BackColor = Color.White;
+            channelsMessage.MaximumSize = new Size(200, 0);
+            body.Controls.Add(channelsMessage);
+            int listTop = y + 6;
+            y = Ui.FieldRow(body, listTop, ("Channels showing this genre", channels));
+            channelsMessage.Location = new Point(58, listTop + 32);
+            PictureBox emptyIcon = new() { Image = Ui.SmallIcon("radio-tower", "blue", 22), Size = new Size(25, 25),
+                SizeMode = PictureBoxSizeMode.CenterImage, BackColor = Color.White, Location = new Point(27, listTop + 32) };
+            channelsMessage.TextChanged += delegate { emptyIcon.Visible = !string.IsNullOrEmpty(channelsMessage.Text); };
+            body.Controls.Add(emptyIcon);
+            emptyIcon.BringToFront();
+            channelsMessage.BringToFront();
+
+            footer.ForeColor = Ui.Muted;
+            footer.Location = new Point(14, y + 4);
+            footer.MaximumSize = new Size(230, 0);
+            body.Controls.Add(footer);
+            Panel editorCard = Ui.Card();
+            editorCard.Width = 260;
+            Button[] actions = Array.Empty<Button>();
             if (canEdit)
             {
                 Button save = Ui.IconButton("Save", "check", true, "white");
                 save.Click += Save;
                 Button clear = Ui.IconButton("Clear", "rotate-ccw", false, "muted");
                 clear.Click += delegate { startAdding(); };
-                footerTop = Ui.ButtonRow(body, y + 6, save, clear);
+                actions = new[] { save, clear };
             }
-            footer.ForeColor = Ui.Muted;
-            footer.Location = new Point(14, footerTop);
-            footer.MaximumSize = new Size(230, 0);
-            body.Controls.Add(footer);
-            Panel editorCard = Ui.Card();
-            editorCard.Width = 260;
-            editorMotion = Ui.createPinnedEditorPanel(editorCard, body, editorTitle, "tags");
+            editorMotion = Ui.createPinnedEditorPanel(editorCard, body, editorTitle, "tags", actions);
             return editorCard;
         }
 
@@ -192,6 +213,37 @@ namespace TvProgrammeSchedule.WinForms.Forms
             else editorMotion.setMode("Details", "Genre details");
             name.Text = genre.Name;
             description.Text = genre.Description ?? "";
+            _ = showChannelsAsync(genre.GenreId);
+        }
+
+        private async Task showChannelsAsync(int genreId)
+        {
+            int request = ++channelsRequest;
+            channels.Items.Clear();
+            if (genreId <= 0)
+            {
+                channelsMessage.Text = "Save the genre to see the channels that show it.";
+                return;
+            }
+            channelsMessage.Text = "Loading channels…";
+            try
+            {
+                List<Channel> found = await genreService.GetChannelsAsync(genreId);
+                // A newer selection has already replaced this one.
+                if (request != channelsRequest || IsDisposed) return;
+                foreach (Channel channel in found.OrderBy(item => item.ChannelNum))
+                {
+                    channels.Items.Add(channel.ChannelNum + "  " + channel.Name);
+                }
+                channelsMessage.Text = "";
+                if (found.Count == 0) channelsMessage.Text = "No channel shows this genre yet.";
+            }
+            catch (Exception)
+            {
+                // The list is only extra information, so a failure shows here instead of in a pop-up.
+                if (request != channelsRequest || IsDisposed) return;
+                channelsMessage.Text = "Channels could not be loaded.";
+            }
         }
 
         private void startAdding()
@@ -218,6 +270,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             else editorMotion.setMode("Details", "Genre details");
             name.Text = "";
             description.Text = "";
+            _ = showChannelsAsync(0);
         }
 
         private async void Save(object? sender, EventArgs e)

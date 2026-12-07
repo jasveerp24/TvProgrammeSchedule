@@ -21,12 +21,41 @@ public class TmdbDiscoveryFilters
 {
     public double minimumRating { get; set; }               // 0 = no minimum
     public int minimumVotes { get; set; }                   // 0 = no minimum
-    public string language { get; set; } = string.Empty;    // empty = any
+    public string language { get; set; } = string.Empty;    // empty = any; "ja,ko" = any of these
     public string matchKind { get; set; } = string.Empty;
     public string matchText { get; set; } = string.Empty;
     internal int matchId { get; set; }
     internal List<TmdbMovieSummary>? collectionMovies { get; set; }
+    internal List<int>? castIds { get; set; }                   // TMDB person IDs for matchKind "cast"
+    internal List<TmdbSeriesSummary>? castSeries { get; set; }  // series with those people, from their TV credits
     internal bool hasMatch => !string.IsNullOrEmpty(matchKind);
+
+    internal List<string> languageCodes
+    {
+        get { return language.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(); }
+    }
+
+    // TMDB documents one original language per search, so several languages are searched one at a time.
+    internal List<TmdbDiscoveryFilters> byLanguage()
+    {
+        List<string> codes = languageCodes;
+        if (codes.Count <= 1)
+        {
+            return new List<TmdbDiscoveryFilters> { this };
+        }
+        return codes.Select(code => new TmdbDiscoveryFilters
+        {
+            minimumRating = minimumRating,
+            minimumVotes = minimumVotes,
+            language = code,
+            matchKind = matchKind,
+            matchText = matchText,
+            matchId = matchId,
+            collectionMovies = collectionMovies,
+            castIds = castIds,
+            castSeries = castSeries
+        }).ToList();
+    }
 }
 
 public class TmdbMovieSummary
@@ -141,6 +170,9 @@ public class TmdbSeasonSummary
 
     [JsonPropertyName("episode_count")]
     public int episodeCount { get; set; }
+
+    [JsonPropertyName("air_date")]
+    public string? airDate { get; set; }
 }
 
 public class TmdbSeasonDetails

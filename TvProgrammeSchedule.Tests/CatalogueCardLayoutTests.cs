@@ -34,18 +34,16 @@ public class CatalogueCardLayoutTests
     }
 
     [TestMethod]
-    public void adaptiveCardsFitAvailableWidth()
+    public void threeCardsAlwaysFitAvailableWidth()
     {
-        Assert.AreEqual(1, CatalogueCardLayout.columnCount(219));
-        Assert.AreEqual(2, CatalogueCardLayout.columnCount(440));
-        Assert.AreEqual(3, CatalogueCardLayout.columnCount(660));
-        Assert.AreEqual(4, CatalogueCardLayout.columnCount(2000));
-        foreach (int width in new int[] { 120, 219, 440, 650, 660, 900, 1600 })
+        Assert.AreEqual(3, CatalogueCardLayout.columnCount);
+        foreach (int width in new int[] { 324, 440, 650, 660, 900, 1600, 2000 })
         {
-            int columns = CatalogueCardLayout.columnCount(width);
             int cardWidth = CatalogueCardLayout.cardWidth(width);
-            Assert.IsTrue((cardWidth + 8) * columns <= width);
+            Assert.IsTrue((cardWidth + 8) * CatalogueCardLayout.columnCount <= width);
         }
+        // Below that, cards keep a 100px minimum rather than becoming unreadable.
+        Assert.AreEqual(100, CatalogueCardLayout.cardWidth(120));
     }
 
     [TestMethod]

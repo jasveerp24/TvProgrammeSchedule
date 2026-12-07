@@ -143,7 +143,6 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 saveButton.Click += Save;
                 clearButton = Ui.IconButton("Clear", "rotate-ccw", false, "muted");
                 clearButton.Click += delegate { if (!loading && !saving) startAdding(); };
-                y = Ui.ButtonRow(body, y + 6, saveButton, clearButton);
             }
 
             // Divider separates the channel's own fields from the read-only list of today's broadcasts.
@@ -171,7 +170,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             emptyMessage.BringToFront();
             Panel editorCard = Ui.Card();
             editorCard.Width = 260;
-            editorMotion = Ui.createPinnedEditorPanel(editorCard, body, editorTitle, "radio-tower");
+            Button[] actions = Array.Empty<Button>();
+            if (saveButton != null && clearButton != null)
+            {
+                actions = new[] { saveButton, clearButton };
+            }
+            editorMotion = Ui.createPinnedEditorPanel(editorCard, body, editorTitle, "radio-tower", actions);
             return editorCard;
         }
 

@@ -244,6 +244,7 @@ internal sealed class SettingsForm : Form
             Font = Ui.SharedFont("Segoe UI", 10), Width = 158, BackColor = Ui.Surface, ForeColor = Ui.Ink
         };
         choice.Items.AddRange(labels);
+        Ui.LimitDropDown(choice);
         preferenceRow(section, title, description, choice);
         refreshControls.Add(() => { choice.SelectedIndex = Math.Max(0, Array.IndexOf(values, read())); });
         choice.SelectedIndexChanged += delegate { if (!updating && choice.SelectedIndex >= 0) write(values[choice.SelectedIndex]); };
