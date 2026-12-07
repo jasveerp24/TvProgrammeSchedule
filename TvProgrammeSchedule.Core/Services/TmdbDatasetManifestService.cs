@@ -179,8 +179,10 @@ public class TmdbDatasetManifestService
         DateOnly minimumDate, DateOnly maximumDate, CancellationToken cancellationToken)
     {
         TmdbSeriesDetails series = await apiClient.getSeriesDetailsAsync(selectedSeries.seriesId, cancellationToken);
+        // A named series may have started before the range (Haikyu!! in 2014 for season 3 in 2016);
+        // its episodes are still checked against the range below.
         if (series.id != selectedSeries.seriesId || series.adult || !validTitle(series.name) ||
-            !validDate(series.firstAirDate, minimumDate, maximumDate) ||
+            !validDate(series.firstAirDate, DateOnly.MinValue, maximumDate) ||
             series.genres == null || !series.genres.Any(genre =>
                 genre.id > 0 && !string.IsNullOrWhiteSpace(genre.name)))
         {
@@ -240,7 +242,7 @@ public class TmdbDatasetManifestService
             maximumDate > TmdbDateLimits.lastDate || minimumDate > maximumDate)
         {
             throw new InvalidDataException(
-                $"Dataset dates must be valid, ordered and within 2015-{TmdbDateLimits.lastDate.Year}.");
+                $"Dataset dates must be valid, ordered and within {TmdbDateLimits.firstDate.Year}-{TmdbDateLimits.lastDate.Year}.");
         }
 
         if (manifest.movieIds == null || manifest.series == null ||

@@ -86,8 +86,8 @@ public class CatalogueAgentManifestTests
             contentType = "both",
             yearFrom = 2018,
             yearTo = 2020,
-            movieGenreId = 35,
-            seriesGenreId = 18,
+            movieGenreIds = new List<int> { 35 },
+            seriesGenreIds = new List<int> { 18 },
             movieCount = 10,
             seriesCount = 2,
             episodesPerSeries = 3
@@ -111,7 +111,7 @@ public class CatalogueAgentManifestTests
 
         Assert.AreEqual(new DateOnly(2018, 1, 1), options.minimumDate);
         Assert.AreEqual(new DateOnly(2020, 12, 31), options.maximumDate);
-        Assert.AreEqual(35, options.movieGenreId);
+        CollectionAssert.AreEqual(new List<int> { 35 }, options.movieGenreIds);
         Assert.AreEqual(8, options.movieTarget);
         Assert.AreEqual(6, options.episodeTarget);
         Assert.AreEqual(3, options.maximumEpisodesPerSeries);

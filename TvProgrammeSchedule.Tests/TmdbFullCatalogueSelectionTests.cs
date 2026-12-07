@@ -180,7 +180,7 @@ public class TmdbFullCatalogueSelectionTests
         using HttpClient httpClient = createClient(handler);
         TmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient, "test-token"));
         TmdbFullSelectionOptions options = createOptions();
-        options.movieGenreId = 16;
+        options.movieGenreIds = new List<int> { 16 };
         options.filters = new TmdbDiscoveryFilters { minimumRating = 7, language = "en" };
 
         TmdbDatasetPreview preview = await service.buildFullPreviewAsync(options);
@@ -189,6 +189,57 @@ public class TmdbFullCatalogueSelectionTests
         Assert.IsFalse(handler.movieQueries.Contains("with_genres=28"));
         StringAssert.Contains(handler.movieQueries, "vote_average.gte=7");
         StringAssert.Contains(handler.movieQueries, "with_original_language=en");
+    }
+
+    [TestMethod]
+    public async Task severalLanguagesAreSearchedOneAtATime()
+    {
+        using SelectionMessageHandler handler = new SelectionMessageHandler();
+        using HttpClient httpClient = createClient(handler);
+        TmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient, "test-token"));
+        TmdbFullSelectionOptions options = createOptions();
+        options.filters = new TmdbDiscoveryFilters { language = "ja,ko" };
+        // Two movies per period, so both languages get a share of the quota.
+        options.movieTarget = 4;
+
+        // The fake TMDB has too few titles to fill the quota; only the searches matter here.
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(async () => await service.buildFullPreviewAsync(options));
+
+        StringAssert.Contains(handler.movieQueries, "with_original_language=ja");
+        StringAssert.Contains(handler.movieQueries, "with_original_language=ko");
+        Assert.IsFalse(handler.movieQueries.Contains("with_original_language=ja%2Cko"));
+    }
+
+    [TestMethod]
+    public async Task aChosenSeasonSkipsEveryOtherSeason()
+    {
+        using SelectionMessageHandler handler = new SelectionMessageHandler();
+        using HttpClient httpClient = createClient(handler);
+        TmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient, "test-token"));
+        TmdbFullSelectionOptions options = createOptions();
+        // The fake series only have season 1, so asking for seasons 2 and 3 finds no episodes.
+        options.seasonNumbers = new List<int> { 2, 3 };
+
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(async () => await service.buildFullPreviewAsync(options));
+
+        Assert.IsFalse(handler.paths.Contains("/season/1"));
+    }
+
+    [TestMethod]
+    public async Task severalTickedGenresShareTheQuota()
+    {
+        using SelectionMessageHandler handler = new SelectionMessageHandler();
+        using HttpClient httpClient = createClient(handler);
+        TmdbFullCatalogueSelectionService service = new(new TmdbApiClient(httpClient, "test-token"));
+        TmdbFullSelectionOptions options = createOptions();
+        options.movieGenreIds = new List<int> { 28, 16 };
+
+        TmdbDatasetPreview preview = await service.buildFullPreviewAsync(options);
+
+        // One Action and one Animation title: both ticked genres are searched.
+        CollectionAssert.AreEquivalent(new[] { 101, 201 }, preview.movies.Select(item => item.id).ToArray());
+        StringAssert.Contains(handler.movieQueries, "with_genres=28");
+        StringAssert.Contains(handler.movieQueries, "with_genres=16");
     }
 
     [TestMethod]
@@ -259,6 +310,7 @@ public class TmdbFullCatalogueSelectionTests
         public bool missingSecondEpisode { get; set; }
         public bool useGenreFallback { get; set; }
         public string movieQueries { get; private set; } = string.Empty;
+        public string paths { get; private set; } = string.Empty;
 
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
@@ -269,6 +321,7 @@ public class TmdbFullCatalogueSelectionTests
             }
 
             string path = request.RequestUri!.AbsolutePath;
+            paths += path + " ";
             string query = request.RequestUri.Query;
             string json;
 

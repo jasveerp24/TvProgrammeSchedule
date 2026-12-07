@@ -396,7 +396,8 @@ public class TmdbCatalogueImportService
     {
         return series != null && series.id > 0 && !series.adult &&
             !string.IsNullOrWhiteSpace(series.name) &&
-            validDate(series.firstAirDate, minimumDate, maximumDate);
+            // Only the episodes must fall in the range; a named series may have started earlier.
+            validDate(series.firstAirDate, DateOnly.MinValue, maximumDate);
     }
 
     private static bool isValidEpisode(TmdbEpisode episode, DateOnly minimumDate, DateOnly maximumDate)

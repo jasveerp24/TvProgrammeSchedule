@@ -1,4 +1,5 @@
-﻿using System;
+﻿using System.Collections.Generic;
+using System;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using TvProgrammeSchedule.Core.Services;
 
@@ -14,8 +15,8 @@ public class AgentImportRequestValidatorTests
             contentType = "both",
             yearFrom = 2018,
             yearTo = 2020,
-            movieGenreId = 35,
-            seriesGenreId = 18,
+            movieGenreIds = new List<int> { 35 },
+            seriesGenreIds = new List<int> { 18 },
             movieCount = 50,
             seriesCount = 5,
             episodesPerSeries = 6,
@@ -49,7 +50,7 @@ public class AgentImportRequestValidatorTests
         Assert.IsNotNull(AgentImportRequestValidator.validate(request));
 
         request = validBoth();
-        request.yearFrom = 2014;
+        request.yearFrom = 2009;
         Assert.IsNotNull(AgentImportRequestValidator.validate(request));
 
         request = validBoth();
@@ -94,8 +95,16 @@ public class AgentImportRequestValidatorTests
         Assert.IsNotNull(AgentImportRequestValidator.validate(request));
 
         request = validBoth();
-        request.movieGenreId = -1;
+        request.movieGenreIds = new List<int> { -1 };
         Assert.IsNotNull(AgentImportRequestValidator.validate(request));
+
+        request = validBoth();
+        request.seriesGenreIds = new List<int> { 18, 18 };
+        Assert.IsNotNull(AgentImportRequestValidator.validate(request));
+
+        request = validBoth();
+        request.movieGenreIds = new List<int> { 35, 18, 16 };
+        Assert.IsNull(AgentImportRequestValidator.validate(request));
 
         request = validBoth();
         request.description = new string('a', 301);
