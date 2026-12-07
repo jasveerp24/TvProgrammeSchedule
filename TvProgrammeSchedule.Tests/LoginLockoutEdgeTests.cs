@@ -11,10 +11,10 @@ namespace TvProgrammeSchedulingSystem.Tests.Security
 {
     // More tests for the 3-tries login timeout
     [TestClass]
-    public class loginLockoutEdgeTests
+    public class LoginLockoutEdgeTests
     {
         // A pretend user database, so these tests do not need SQL Server
-        private class fakeUserRepository : IUserRepository
+        private class FakeUserRepository : IUserRepository
         {
             private Dictionary<string, User> users = new Dictionary<string, User>();
 
@@ -41,7 +41,7 @@ namespace TvProgrammeSchedulingSystem.Tests.Security
         [TestInitialize]
         public void setUp()
         {
-            fakeUserRepository repository = new fakeUserRepository();
+            FakeUserRepository repository = new FakeUserRepository();
             repository.add(new User(1, "admin", PasswordHasher.HashPassword("admin123"), UserRole.Admin));
 
             service = new AuthenticationService(repository, () => now);

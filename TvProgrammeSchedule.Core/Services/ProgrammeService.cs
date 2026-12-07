@@ -81,9 +81,15 @@ public class ProgrammeService
         return cache.GetByIdAsync(id);
     }
 
-    public async Task<Programme> AddAsync(Programme programme)
+    public async Task<Programme> AddAsync(Programme programme, byte[]? customImageData = null, AuthenticationService? artworkSession = null)
     {
         Validate(programme);
+        ArtworkReferences.validate(programme.imageSource, programme.imagePath, programme.customImageId);
+        CustomArtwork? attachment = null;
+        if (customImageData != null)
+        {
+            attachment = CustomArtworkService.prepareAttachment(customImageData, artworkSession);
+        }
 
         if (programme.ProgrammeId != 0)
         {
@@ -95,24 +101,59 @@ public class ProgrammeService
             await using var db = new TvScheduleContext(_options);
 
             await CheckParentsExistAsync(db, programme);
+            await ArtworkReferences.checkCustomImageExistsAsync(db, programme.customImageId);
             await CheckEpisodeIsFreeAsync(db, programme, 0);
 
             // Save scalar values only so EF does not insert related entities.
             Programme newProgramme = new Programme();
             ApplyChanges(newProgramme, programme);
+            applyArtwork(newProgramme, programme);
+            if (attachment != null)
+            {
+                newProgramme.imageSource = "custom";
+                newProgramme.imagePath = null;
+                newProgramme.customImageId = null;
+                newProgramme.attachedArtwork = attachment;
+            }
+            else if (newProgramme.imageSource == null && programme.ExternalSource == null)
+            {
+                newProgramme.imageSource = "default";
+                newProgramme.imagePath = await GenreArtwork.getKeyAsync(db, newProgramme.GenreId);
+            }
             db.Programmes.Add(newProgramme);
+            if (attachment != null)
+            {
+                Permissions.Require(Permissions.CanManageProgrammes(artworkSession!));
+            }
             await SaveAsync(db);
 
             programme.ProgrammeId = newProgramme.ProgrammeId;
+            applyArtwork(programme, newProgramme);
             await PutSavedProgrammeAsync(db, newProgramme.ProgrammeId);
 
             return programme;
         });
     }
 
-    public async Task<bool> UpdateAsync(int id, Programme changes)
+    // Existing editors omit artwork; only an explicit artwork edit replaces it.
+    public async Task<bool> UpdateAsync(int id, Programme changes, bool updateArtwork = false,
+        byte[]? customImageData = null, AuthenticationService? artworkSession = null)
     {
         Validate(changes);
+        if (updateArtwork)
+        {
+            ArtworkReferences.validate(changes.imageSource, changes.imagePath, changes.customImageId);
+        }
+
+        CustomArtwork? attachment = null;
+        if (customImageData != null)
+        {
+            if (!updateArtwork)
+            {
+                throw new ArgumentException("An upload requires an artwork update.");
+            }
+            attachment = CustomArtworkService.prepareAttachment(customImageData, artworkSession);
+        }
 
         if (id <= 0)
         {
@@ -145,14 +186,37 @@ public class ProgrammeService
                         await CheckBroadcastsFitSeriesAsync(db, id, changes.SeriesId.Value);
                     }
 
+                    bool genreChanged = programme.GenreId != changes.GenreId;
+                    int? oldImageId = programme.customImageId;
                     bool durationChanged = programme.DurationMinutes != changes.DurationMinutes;
                     ApplyChanges(programme, changes);
+                    if (updateArtwork)
+                    {
+                        await ArtworkReferences.checkCustomImageExistsAsync(db, changes.customImageId);
+                        applyArtwork(programme, changes);
+                        if (attachment != null)
+                        {
+                            programme.imageSource = "custom";
+                            programme.imagePath = null;
+                            programme.customImageId = null;
+                            programme.attachedArtwork = attachment;
+                        }
+                        await ArtworkReferences.deleteImageIfUnusedAsync(db, oldImageId, programme.customImageId);
+                    }
+                    else if (genreChanged && programme.imageSource == "default")
+                    {
+                        programme.imagePath = await GenreArtwork.getKeyAsync(db, programme.GenreId);
+                    }
 
                     if (durationChanged)
                     {
                         await RecalculateBroadcastEndTimesAsync(db, programme);
                     }
 
+                    if (attachment != null)
+                    {
+                        Permissions.Require(Permissions.CanManageProgrammes(artworkSession!));
+                    }
                     await SaveAsync(db);
                 }
 
@@ -201,6 +265,7 @@ public class ProgrammeService
                             "This programme is in the schedule. Remove its broadcasts before deleting it.");
                     }
 
+                    await ArtworkReferences.deleteImageIfUnusedAsync(db, programme.customImageId, null);
                     db.Programmes.Remove(programme);
                     await SaveAsync(db, deleting: true);
                 }
@@ -341,6 +406,13 @@ public class ProgrammeService
         programme.EpisodeNumber = changes.EpisodeNumber;
         programme.SeasonNumber = changes.SeasonNumber;
         programme.DurationMinutes = changes.DurationMinutes;
+    }
+
+    private static void applyArtwork(Programme programme, Programme changes)
+    {
+        programme.imageSource = changes.imageSource;
+        programme.imagePath = changes.imagePath;
+        programme.customImageId = changes.customImageId;
     }
 
     private static async Task CheckParentsExistAsync(TvScheduleContext db, Programme programme)

@@ -16,7 +16,7 @@ namespace TvProgrammeSchedule.Tests
     // Tests that the Users page stays fast while a new user is being created.
     // Most tests pause a save half way, so they can do things "during" the save.
     [TestClass]
-    public class userPageResponsivenessTests
+    public class UserPageResponsivenessTests
     {
         private const string testPassword = "Secret#123";
 
@@ -27,7 +27,7 @@ namespace TvProgrammeSchedule.Tests
         private static string savedHash = PasswordHasher.HashPassword(testPassword);
 
         // Makes a new empty test database in memory that uses our pausing save
-        private static DbContextOptions<TvScheduleContext> makeTestDatabase(pausingSave pause)
+        private static DbContextOptions<TvScheduleContext> makeTestDatabase(PausingSave pause)
         {
             string databaseName = Guid.NewGuid().ToString();
 
@@ -67,7 +67,7 @@ namespace TvProgrammeSchedule.Tests
         }
 
         // Starts adding "newuser" and waits until its save is paused half way
-        private static async Task<Task<UserRecord>> startPausedAdd(UserService service, pausingSave pause)
+        private static async Task<Task<UserRecord>> startPausedAdd(UserService service, PausingSave pause)
         {
             pause.pauseNextSave = true;
 
@@ -83,7 +83,7 @@ namespace TvProgrammeSchedule.Tests
         [Description("The Users page loads in under 200 ms while a new user is being saved")]
         public async Task usersPageLoadsUnder200msDuringUserCreation()
         {
-            pausingSave pause = new pausingSave();
+            PausingSave pause = new PausingSave();
             DbContextOptions<TvScheduleContext> options = makeTestDatabase(pause);
             await addTwoUsers(options);
             UserService service = new UserService(options);
@@ -128,7 +128,7 @@ namespace TvProgrammeSchedule.Tests
         [Description("Reading a user and the sign-in lookup do not wait for a save")]
         public async Task otherReadsDoNotWaitDuringUserCreation()
         {
-            pausingSave pause = new pausingSave();
+            PausingSave pause = new PausingSave();
             DbContextOptions<TvScheduleContext> options = makeTestDatabase(pause);
             await addTwoUsers(options);
             UserService service = new UserService(options);
@@ -169,7 +169,7 @@ namespace TvProgrammeSchedule.Tests
         [Description("Another change waits for the save to finish")]
         public async Task otherChangesWaitUntilTheSaveFinishes()
         {
-            pausingSave pause = new pausingSave();
+            PausingSave pause = new PausingSave();
             DbContextOptions<TvScheduleContext> options = makeTestDatabase(pause);
             await addTwoUsers(options);
             UserService service = new UserService(options);
@@ -199,7 +199,7 @@ namespace TvProgrammeSchedule.Tests
         [Description("Other changes do not wait while a new password is being hashed")]
         public async Task otherChangesDoNotWaitForPasswordHashing()
         {
-            pausingSave pause = new pausingSave();
+            PausingSave pause = new PausingSave();
             DbContextOptions<TvScheduleContext> options = makeTestDatabase(pause);
             await addTwoUsers(options);
                         UserService service = new UserService(options);
@@ -241,7 +241,7 @@ namespace TvProgrammeSchedule.Tests
         [Description("A new user shows on the Users page straight away, without pressing Refresh")]
         public async Task cacheShowsNewUserAfterSaveWithoutRefresh()
         {
-            pausingSave pause = new pausingSave();
+            PausingSave pause = new PausingSave();
             DbContextOptions<TvScheduleContext> options = makeTestDatabase(pause);
             await addTwoUsers(options);
             UserService service = new UserService(options);
@@ -277,7 +277,7 @@ namespace TvProgrammeSchedule.Tests
 
         // This pauses the next database save half way.
         // While it is paused the service is "busy saving", so the tests can check what still works.
-        private class pausingSave : SaveChangesInterceptor
+        private class PausingSave : SaveChangesInterceptor
         {
             public bool pauseNextSave = false;
 

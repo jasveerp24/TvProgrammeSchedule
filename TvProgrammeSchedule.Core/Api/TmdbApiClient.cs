@@ -9,9 +9,9 @@ public class TmdbApiClient
     private readonly HttpClient httpClient;
     private readonly string? accessToken;
     private readonly object validationGate = new object();
-    private Task<tmdbTokenValidationResult>? validationTask;
+    private Task<TmdbTokenValidationResult>? validationTask;
     private bool retryValidation;
-    private tmdbTokenValidationResult? lastValidationResult;
+    private TmdbTokenValidationResult? lastValidationResult;
     private readonly SemaphoreSlim requestSlots = new SemaphoreSlim(4, 4);
     private readonly object dispatchGate = new object();
     private readonly CancellationTokenSource invalidTokenCancellation = new();
@@ -47,16 +47,16 @@ public class TmdbApiClient
         return null;
     }
 
-    public Task<tmdbTokenValidationResult> ValidateTokenAsync(CancellationToken cancellationToken = default)
+    public Task<TmdbTokenValidationResult> ValidateTokenAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        Task<tmdbTokenValidationResult> sharedTask;
+        Task<TmdbTokenValidationResult> sharedTask;
         lock (validationGate)
         {
             if (tokenRejected)
             {
                 if (validationTask != null && (!validationTask.IsCompleted ||
-                    lastValidationResult?.status == tmdbTokenStatus.invalid))
+                    lastValidationResult?.status == TmdbTokenStatus.invalid))
                 {
                     return validationTask.WaitAsync(cancellationToken);
                 }
@@ -75,23 +75,23 @@ public class TmdbApiClient
         return sharedTask.WaitAsync(cancellationToken);
     }
 
-    private async Task<tmdbTokenValidationResult> checkTokenAsync()
+    private async Task<TmdbTokenValidationResult> checkTokenAsync()
     {
-        tmdbTokenValidationResult result = await requestValidationAsync().ConfigureAwait(false);
+        TmdbTokenValidationResult result = await requestValidationAsync().ConfigureAwait(false);
         lock (validationGate)
         {
             lastValidationResult = result;
-            retryValidation = result.status == tmdbTokenStatus.unavailable ||
-                result.status == tmdbTokenStatus.rateLimited;
+            retryValidation = result.status == TmdbTokenStatus.unavailable ||
+                result.status == TmdbTokenStatus.rateLimited;
         }
         return result;
     }
 
-    private async Task<tmdbTokenValidationResult> requestValidationAsync()
+    private async Task<TmdbTokenValidationResult> requestValidationAsync()
     {
         if (string.IsNullOrWhiteSpace(accessToken))
         {
-            return new tmdbTokenValidationResult(tmdbTokenStatus.missing,
+            return new TmdbTokenValidationResult(TmdbTokenStatus.missing,
                 "TMDB_READ_ACCESS_TOKEN is missing. Configure your local token and retry.");
         }
 
@@ -99,7 +99,7 @@ public class TmdbApiClient
             character == '-' || character == '.' || character == '_' || character == '~' ||
             character == '+' || character == '/' || character == '=')))
         {
-            return new tmdbTokenValidationResult(tmdbTokenStatus.invalid,
+            return new TmdbTokenValidationResult(TmdbTokenStatus.invalid,
                 "The configured TMDB access token has an invalid format.");
         }
 
@@ -108,37 +108,37 @@ public class TmdbApiClient
             using HttpResponseMessage response = await sendWithRetryAsync("authentication", CancellationToken.None).ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
             {
-                return new tmdbTokenValidationResult(tmdbTokenStatus.valid, "TMDB authentication successful.");
+                return new TmdbTokenValidationResult(TmdbTokenStatus.valid, "TMDB authentication successful.");
             }
             else if (response.StatusCode == HttpStatusCode.Unauthorized || response.StatusCode == HttpStatusCode.Forbidden)
             {
-                return new tmdbTokenValidationResult(tmdbTokenStatus.invalid,
+                return new TmdbTokenValidationResult(TmdbTokenStatus.invalid,
                     "TMDB rejected the configured access token. Check your API Read Access Token.", response.StatusCode);
             }
             else if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
-                return new tmdbTokenValidationResult(tmdbTokenStatus.rateLimited,
+                return new TmdbTokenValidationResult(TmdbTokenStatus.rateLimited,
                     "TMDB is temporarily limiting requests. Retry later.", response.StatusCode);
             }
             else
             {
-                return new tmdbTokenValidationResult(tmdbTokenStatus.unavailable,
+                return new TmdbTokenValidationResult(TmdbTokenStatus.unavailable,
                     "TMDB token validation is temporarily unavailable. Retry later.", response.StatusCode);
             }
         }
-        catch (tmdbTokenValidationException exception)
+        catch (TmdbTokenValidationException exception)
         {
             return exception.validationResult;
         }
         catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.TooManyRequests)
         {
-            return new tmdbTokenValidationResult(tmdbTokenStatus.rateLimited,
+            return new TmdbTokenValidationResult(TmdbTokenStatus.rateLimited,
                 "TMDB is temporarily limiting requests. Retry later.", exception.StatusCode);
         }
         catch (Exception)
         {
             // Do not expose response bodies, headers or exception details containing credentials.
-            return new tmdbTokenValidationResult(tmdbTokenStatus.unavailable,
+            return new TmdbTokenValidationResult(TmdbTokenStatus.unavailable,
                 "Could not validate the TMDB token. Check your internet connection and retry.");
         }
     }
@@ -152,10 +152,10 @@ public class TmdbApiClient
 
     private async Task ensureValidatedAsync(CancellationToken cancellationToken)
     {
-        tmdbTokenValidationResult result = await ValidateTokenAsync(cancellationToken).ConfigureAwait(false);
+        TmdbTokenValidationResult result = await ValidateTokenAsync(cancellationToken).ConfigureAwait(false);
         if (!result.isValid)
         {
-            throw new tmdbTokenValidationException(result);
+            throw new TmdbTokenValidationException(result);
         }
     }
 
@@ -173,65 +173,131 @@ public class TmdbApiClient
     }
 
     // genreId 0 means all genres.
-    public async Task<tmdbDiscoveryPage<tmdbMovieSummary>> discoverMoviesAsync(
+    public async Task<TmdbDiscoveryPage<TmdbMovieSummary>> discoverMoviesAsync(
         DateOnly minimumDate, DateOnly maximumDate, int page, int genreId,
-        CancellationToken cancellationToken = default, tmdbDiscoveryFilters? filters = null)
+        CancellationToken cancellationToken = default, TmdbDiscoveryFilters? filters = null)
     {
         validateDiscovery(minimumDate, maximumDate, page, genreId);
+
+        bool hasMatch = filters != null && filters.hasMatch;
+        if (hasMatch)
+        {
+            await resolveMatchAsync(filters!, "movie", genreId, cancellationToken);
+
+            // A collection is a fixed list of movies, so it is paged here instead of asking TMDB.
+            if (filters!.matchKind == "collection")
+            {
+                List<TmdbMovieSummary> items = filters.collectionMovies!;
+                List<TmdbMovieSummary> pageItems = items.Skip((page - 1) * 20).Take(20).ToList();
+                return new TmdbDiscoveryPage<TmdbMovieSummary>
+                {
+                    page = page,
+                    totalPages = (items.Count + 19) / 20,
+                    totalResults = items.Count,
+                    results = keepMatchingMovies(pageItems, minimumDate, maximumDate, genreId, filters)
+                };
+            }
+
+            if (filters.matchKind == "title")
+            {
+                string search = "search/movie?include_adult=false&language=en-US" +
+                    "&query=" + Uri.EscapeDataString(filters.matchText) + $"&page={page}";
+                var result = await getAsync<TmdbDiscoveryPage<TmdbMovieSummary>>(search, cancellationToken);
+                result.results = keepMatchingMovies(result.results, minimumDate, maximumDate, genreId, filters);
+                return result;
+            }
+        }
 
         string endpoint = "discover/movie" +
             $"?primary_release_date.gte={minimumDate:yyyy-MM-dd}" +
             $"&primary_release_date.lte={maximumDate:yyyy-MM-dd}" +
             "&include_adult=false&language=en-US&sort_by=popularity.desc" +
-            buildFilterQuery(genreId, filters) + $"&page={page}";
+            buildFilterQuery(effectiveGenre(genreId, filters), filters) + advancedQuery(filters) + $"&page={page}";
 
-        return await getAsync<tmdbDiscoveryPage<tmdbMovieSummary>>(endpoint, cancellationToken);
+        var movies = await getAsync<TmdbDiscoveryPage<TmdbMovieSummary>>(endpoint, cancellationToken);
+        if (hasMatch)
+        {
+            movies.results = keepMatchingMovies(movies.results, minimumDate, maximumDate, genreId, filters!);
+        }
+        return movies;
     }
 
     // genreId 0 means all genres.
-    public async Task<tmdbDiscoveryPage<tmdbSeriesSummary>> discoverSeriesAsync(
+    public async Task<TmdbDiscoveryPage<TmdbSeriesSummary>> discoverSeriesAsync(
         DateOnly minimumDate, DateOnly maximumDate, int page, int genreId,
-        CancellationToken cancellationToken = default, tmdbDiscoveryFilters? filters = null)
+        CancellationToken cancellationToken = default, TmdbDiscoveryFilters? filters = null)
     {
         validateDiscovery(minimumDate, maximumDate, page, genreId);
+
+        bool hasMatch = filters != null && filters.hasMatch;
+        if (hasMatch)
+        {
+            await resolveMatchAsync(filters!, "tv", genreId, cancellationToken);
+
+            if (filters!.matchKind == "title")
+            {
+                string search = "search/tv?include_adult=false&language=en-US" +
+                    "&query=" + Uri.EscapeDataString(filters.matchText) + $"&page={page}";
+                var result = await getAsync<TmdbDiscoveryPage<TmdbSeriesSummary>>(search, cancellationToken);
+                result.results = keepMatchingSeries(result.results, minimumDate, maximumDate, genreId, filters);
+                return result;
+            }
+        }
 
         string endpoint = "discover/tv" +
             $"?first_air_date.gte={minimumDate:yyyy-MM-dd}" +
             $"&first_air_date.lte={maximumDate:yyyy-MM-dd}" +
             "&include_adult=false&include_null_first_air_dates=false" +
             "&language=en-US&sort_by=popularity.desc" +
-            buildFilterQuery(genreId, filters) + $"&page={page}";
+            buildFilterQuery(effectiveGenre(genreId, filters), filters) + advancedQuery(filters) + $"&page={page}";
 
-        return await getAsync<tmdbDiscoveryPage<tmdbSeriesSummary>>(endpoint, cancellationToken);
+        var series = await getAsync<TmdbDiscoveryPage<TmdbSeriesSummary>>(endpoint, cancellationToken);
+        if (hasMatch)
+        {
+            series.results = keepMatchingSeries(series.results, minimumDate, maximumDate, genreId, filters!);
+        }
+        return series;
     }
 
-    public async Task<List<tmdbGenre>> getMovieGenresAsync(CancellationToken cancellationToken = default)
+    private static List<TmdbMovieSummary> keepMatchingMovies(List<TmdbMovieSummary> movies,
+        DateOnly minimumDate, DateOnly maximumDate, int genreId, TmdbDiscoveryFilters filters)
     {
-        tmdbGenreResponse response = await getAsync<tmdbGenreResponse>(
+        return movies.Where(movie => TmdbMatchCriteria.matchesMovie(movie, minimumDate, maximumDate, genreId, filters)).ToList();
+    }
+
+    private static List<TmdbSeriesSummary> keepMatchingSeries(List<TmdbSeriesSummary> series,
+        DateOnly minimumDate, DateOnly maximumDate, int genreId, TmdbDiscoveryFilters filters)
+    {
+        return series.Where(show => TmdbMatchCriteria.matchesSeries(show, minimumDate, maximumDate, genreId, filters)).ToList();
+    }
+
+    public async Task<List<TmdbGenre>> getMovieGenresAsync(CancellationToken cancellationToken = default)
+    {
+        TmdbGenreResponse response = await getAsync<TmdbGenreResponse>(
             "genre/movie/list?language=en-US", cancellationToken);
-        return response.genres ?? new List<tmdbGenre>();
+        return response.genres ?? new List<TmdbGenre>();
     }
 
-    public async Task<List<tmdbGenre>> getSeriesGenresAsync(CancellationToken cancellationToken = default)
+    public async Task<List<TmdbGenre>> getSeriesGenresAsync(CancellationToken cancellationToken = default)
     {
-        tmdbGenreResponse response = await getAsync<tmdbGenreResponse>(
+        TmdbGenreResponse response = await getAsync<TmdbGenreResponse>(
             "genre/tv/list?language=en-US", cancellationToken);
-        return response.genres ?? new List<tmdbGenre>();
+        return response.genres ?? new List<TmdbGenre>();
     }
 
-    public async Task<tmdbMovieDetails> getMovieDetailsAsync(int movieId, CancellationToken cancellationToken = default)
+    public async Task<TmdbMovieDetails> getMovieDetailsAsync(int movieId, CancellationToken cancellationToken = default)
     {
         validateId(movieId);
-        return await getAsync<tmdbMovieDetails>($"movie/{movieId}?language=en-US", cancellationToken);
+        return await getAsync<TmdbMovieDetails>($"movie/{movieId}?language=en-US", cancellationToken);
     }
 
-    public async Task<tmdbSeriesDetails> getSeriesDetailsAsync(int seriesId, CancellationToken cancellationToken = default)
+    public async Task<TmdbSeriesDetails> getSeriesDetailsAsync(int seriesId, CancellationToken cancellationToken = default)
     {
         validateId(seriesId);
-        return await getAsync<tmdbSeriesDetails>($"tv/{seriesId}?language=en-US", cancellationToken);
+        return await getAsync<TmdbSeriesDetails>($"tv/{seriesId}?language=en-US", cancellationToken);
     }
 
-    public async Task<tmdbSeasonDetails> getSeasonDetailsAsync(
+    public async Task<TmdbSeasonDetails> getSeasonDetailsAsync(
         int seriesId, int seasonNumber, CancellationToken cancellationToken = default)
     {
         validateId(seriesId);
@@ -240,7 +306,7 @@ public class TmdbApiClient
             throw new ArgumentOutOfRangeException(nameof(seasonNumber), "Season zero specials are excluded.");
         }
 
-        return await getAsync<tmdbSeasonDetails>(
+        return await getAsync<TmdbSeasonDetails>(
             $"tv/{seriesId}/season/{seasonNumber}?language=en-US", cancellationToken);
     }
 
@@ -270,7 +336,7 @@ public class TmdbApiClient
         }
     }
 
-    private static string buildFilterQuery(int genreId, tmdbDiscoveryFilters? filters)
+    private static string buildFilterQuery(int genreId, TmdbDiscoveryFilters? filters)
     {
         string query = string.Empty;
         if (genreId > 0)
@@ -297,6 +363,70 @@ public class TmdbApiClient
         return query;
     }
 
+    private static int effectiveGenre(int genreId, TmdbDiscoveryFilters? filters)
+    {
+        // 16 is TMDB's Animation genre, used as an approximation for anime.
+        if (genreId == 0 && filters?.matchKind == "anime") return 16;
+        return genreId;
+    }
+
+    private static string advancedQuery(TmdbDiscoveryFilters? filters)
+    {
+        if (filters == null) return string.Empty;
+        if (filters.matchKind == "keyword") return $"&with_keywords={filters.matchId}";
+        if (filters.matchKind == "company") return $"&with_companies={filters.matchId}";
+        if (filters.matchKind == "network") return $"&with_networks={filters.matchId}";
+        if (filters.matchKind == "family") return "&region=US&certification_country=US&certification.gte=G&certification.lte=PG";
+        return string.Empty;
+    }
+
+    internal async Task resolveMatchAsync(TmdbDiscoveryFilters filters, string type, int genreId, CancellationToken token)
+    {
+        string? problem = TmdbMatchCriteria.validate(filters.matchKind, filters.matchText, type, genreId);
+        if (problem != null) throw new ArgumentException(problem);
+        if (filters.matchKind == "title" || filters.matchKind == "family" || filters.matchKind == "anime" || !filters.hasMatch) return;
+        if (filters.matchId > 0 && (filters.matchKind != "collection" || filters.collectionMovies != null)) return;
+        if (filters.matchKind == "network")
+        {
+            // Verify the known Netflix network ID with TMDB; never guess network IDs.
+            TmdbNamedMatch network = await getAsync<TmdbNamedMatch>("network/213", token);
+            if (network.id != 213 || TmdbMatchCriteria.normalise(network.name) != "netflix")
+                throw new InvalidDataException("Netflix network could not be verified with TMDB.");
+            filters.matchId = network.id;
+            return;
+        }
+        string query = filters.matchText;
+        if (filters.matchKind == "company" && TmdbMatchCriteria.normalise(query) == "marvel") query = "Marvel Studios";
+        string search = "search/" + filters.matchKind + "?query=" + Uri.EscapeDataString(query) + "&page=1";
+        var matches = await getAsync<TmdbDiscoveryPage<TmdbNamedMatch>>(search, token);
+        string expected = TmdbMatchCriteria.normalise(query);
+        List<TmdbNamedMatch> exact = matches.results.Where(item => item.id > 0 &&
+            (TmdbMatchCriteria.normalise(item.name) == expected ||
+            (filters.matchKind == "collection" && TmdbMatchCriteria.normalise(item.name) == expected + "collection"))).ToList();
+        if (exact.Count != 1) throw new InvalidDataException("TMDB did not return a unique exact match for the requested " + filters.matchKind + ". Adjust the search phrase.");
+        if (filters.matchKind == "collection")
+        {
+            var collection = await getAsync<TmdbCollectionMatch>($"collection/{exact[0].id}?language=en-US", token);
+            if (collection.id != exact[0].id) throw new InvalidDataException("TMDB returned a different collection.");
+            filters.collectionMovies = collection.parts;
+        }
+        filters.matchId = exact[0].id;
+    }
+
+    private sealed class TmdbNamedMatch
+    {
+        public TmdbNamedMatch() { }
+        public int id { get; set; }
+        public string? name { get; set; }
+    }
+
+    private sealed class TmdbCollectionMatch
+    {
+        public TmdbCollectionMatch() { }
+        public int id { get; set; }
+        public List<TmdbMovieSummary> parts { get; set; } = new();
+    }
+
     private async Task<T> getAsync<T>(string endpoint, CancellationToken cancellationToken)
     {
         await ensureValidatedAsync(cancellationToken).ConfigureAwait(false);
@@ -312,7 +442,7 @@ public class TmdbApiClient
             }
             return result;
         }
-        catch (tmdbTokenValidationException)
+        catch (TmdbTokenValidationException)
         {
             throw;
         }
@@ -334,11 +464,11 @@ public class TmdbApiClient
         }
     }
 
-    private static readonly tmdbTokenValidationResult rejectedResult = new(tmdbTokenStatus.invalid,
+    private static readonly TmdbTokenValidationResult rejectedResult = new(TmdbTokenStatus.invalid,
         "TMDB rejected the configured access token. Further requests have been stopped. Check your API Read Access Token.",
         HttpStatusCode.Unauthorized);
 
-    private static tmdbTokenValidationResult rejectedTokenResult()
+    private static TmdbTokenValidationResult rejectedTokenResult()
     {
         return rejectedResult;
     }
@@ -357,7 +487,7 @@ public class TmdbApiClient
     {
         if (tokenRejected)
         {
-            throw new tmdbTokenValidationException(rejectedTokenResult());
+            throw new TmdbTokenValidationException(rejectedTokenResult());
         }
     }
 
@@ -406,7 +536,7 @@ public class TmdbApiClient
                     {
                         response.Dispose();
                         rejectToken();
-                        throw new tmdbTokenValidationException(rejectedTokenResult());
+                        throw new TmdbTokenValidationException(rejectedTokenResult());
                     }
                     if (tokenRejected)
                     {
@@ -450,7 +580,7 @@ public class TmdbApiClient
         }
         catch (OperationCanceledException) when (tokenRejected)
         {
-            throw new tmdbTokenValidationException(rejectedTokenResult());
+            throw new TmdbTokenValidationException(rejectedTokenResult());
         }
     }
 

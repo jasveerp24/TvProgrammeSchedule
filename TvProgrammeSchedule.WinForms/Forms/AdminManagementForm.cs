@@ -112,6 +112,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Panel searchField = Ui.SearchBox(search, 350);
             searchField.Location = new Point(12, 8);
             filters.Controls.Add(searchField);
+            // Native themed arrows remain visible on these unwrapped filter controls.
+            roleFilter.FlatStyle = FlatStyle.Standard;
+            statusFilter.FlatStyle = FlatStyle.Standard;
             roleFilter.Location = new Point(377, 9);
             roleFilter.Width = 145;
             filters.Controls.Add(roleFilter);
@@ -164,22 +167,35 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
             card.Margin = new Padding(leftMargin, 0, rightMargin, 10);
             // Icon sits on a tinted tile matching the stat's meaning (neutral / active / disabled).
-            string tint = index == 1 ? "green" : index == 2 ? "red" : "blue";
-            Color tile = index == 1 ? Ui.LightGreen : index == 2 ? Ui.LightRed : Ui.PaleBlue;
-            PictureBox image = new roundedSurfacePictureBox { Image = Ui.SmallIcon(icon, tint, 20), SizeMode = PictureBoxSizeMode.CenterImage,
+            string tint = "blue";
+            Color tile = Ui.PaleBlue;
+            Color valueColour = Ui.Ink;
+            if (index == 1)
+            {
+                tint = "green";
+                tile = Ui.LightGreen;
+                valueColour = Ui.Green;
+            }
+            else if (index == 2)
+            {
+                tint = "red";
+                tile = Ui.LightRed;
+                valueColour = Ui.Red;
+            }
+            PictureBox image = new RoundedSurfacePictureBox { Image = Ui.SmallIcon(icon, tint, 20), SizeMode = PictureBoxSizeMode.CenterImage,
                 BackColor = tile, Size = new Size(36, 36), Anchor = AnchorStyles.Top | AnchorStyles.Right };
             Ui.RoundCorners(image, 9);
             card.Controls.Add(image);
             card.Resize += delegate { image.Location = new Point(card.ClientSize.Width - image.Width - 16, 16); };
             value.Location = new Point(16, 41);
-            value.ForeColor = index == 1 ? Ui.Green : index == 2 ? Ui.Red : Ui.Ink;
+            value.ForeColor = valueColour;
             card.Controls.Add(value);
             Label label = Ui.Label(caption, 9, false);
             label.Location = new Point(16, 16);
             label.ForeColor = Ui.Muted;
             card.Controls.Add(label);
             Ui.animateCardHover(card, Color.White, ColorTranslator.FromHtml("#F8FBFF"));
-            stats.Controls.Add(new hoverCardHost(card, 4, 320, Ui.Background), index, 0);
+            stats.Controls.Add(new HoverCardHost(card, 4, 320, Ui.Background), index, 0);
         }
 
         private static string GetUserStatus(UserRecord account)
@@ -204,7 +220,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 allUsers = await userService.GetAllAsync();
                 RefreshGrid();
             }
-            catch (Exception error) { Feedback.Error(error); }
+            catch (Exception error)
+            {
+                Feedback.Error(error);
+            }
         }
 
         private void RefreshGrid()
@@ -366,12 +385,21 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
                 // Hashing is slow on purpose; run it off the UI thread so the window keeps responding
                 UseWaitCursor = true;
-                try { await Task.Run(() => userService.AddAsync(username, password, role)); }
-                finally { UseWaitCursor = false; }
+                try
+                {
+                    await Task.Run(() => userService.AddAsync(username, password, role));
+                }
+                finally
+                {
+                    UseWaitCursor = false;
+                }
                 await LoadUsersAsync();
                 Feedback.Success("User '" + username + "' created.");
             }
-            catch (Exception error) { Feedback.Error(error); }
+            catch (Exception error)
+            {
+                Feedback.Error(error);
+            }
         }
 
         private async void GridAction(object? sender, DataGridViewCellEventArgs e)
@@ -432,7 +460,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     Feedback.Success("User '" + account.Username + "' deleted.");
                 }
             }
-            catch (Exception error) { Feedback.Error(error); }
+            catch (Exception error)
+            {
+                Feedback.Error(error);
+            }
         }
     }
 
@@ -464,7 +495,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 headerIcon = "user-plus";
                 bodyHeight = 566;
             }
-            popupStyle.configure(this, "ChannelGuru - " + title, new Size(556, bodyHeight + 78));
+            PopupStyle.configure(this, "ChannelGuru - " + title, new Size(556, bodyHeight + 78));
             BackColor = Ui.Background;
             DoubleBuffered = true;
             TableLayoutPanel layout = new TableLayoutPanel
@@ -487,7 +518,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             body.Controls.Add(card);
             layout.Controls.Add(body, 0, 0);
 
-            Panel tile = popupStyle.createIconTile(headerIcon, "blue", Ui.PaleBlue);
+            Panel tile = PopupStyle.createIconTile(headerIcon, "blue", Ui.PaleBlue);
             tile.Location = new Point(18, 18);
             Label header = Ui.Label(title, 19, true);
             header.Font = Ui.DisplayFont(19);
@@ -503,7 +534,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             username.AccessibleName = "Username";
             username.MaxLength = UserValidator.maxUsernameLength;
             addFieldLabel(card, "Username", 82);
-            authInputStyle usernameShell = addInput(card, username, "user", 104, 0);
+            AuthInputStyle usernameShell = addInput(card, username, "user", 104, 0);
             username.TextChanged += delegate
             {
                 usernameShell.Tag = false;
@@ -527,8 +558,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 confirmPassword.PlaceholderText = "Repeat password";
                 confirmPassword.AccessibleName = "Confirm password";
                 addFieldLabel(card, "Password", 280);
-                authInputStyle passwordShell = addInput(card, password, "lock", 302, 2,
-                    authInputStyle.createPasswordToggle(password));
+                AuthInputStyle passwordShell = addInput(card, password, "lock", 302, 2,
+                    AuthInputStyle.createPasswordToggle(password));
                 PictureBox ruleIcon = new PictureBox
                 {
                     Location = new Point(22, 355), Size = new Size(16, 16), TabStop = false,
@@ -541,8 +572,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 rules.ForeColor = Ui.Muted;
                 card.Controls.AddRange(new Control[] { ruleIcon, rules });
                 addFieldLabel(card, "Confirm password", 453);
-                authInputStyle confirmationShell = addInput(card, confirmPassword, "lock", 475, 3,
-                    authInputStyle.createPasswordToggle(confirmPassword));
+                AuthInputStyle confirmationShell = addInput(card, confirmPassword, "lock", 475, 3,
+                    AuthInputStyle.createPasswordToggle(confirmPassword));
                 Label match = Ui.Label("Re-enter the password to confirm it.", 9, false);
                 match.ForeColor = Ui.Muted;
                 match.Location = new Point(21, 528);
@@ -568,7 +599,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
             updateRoleHelp(roleHelp);
 
-            FlowLayoutPanel footer = popupStyle.createFooter();
+            FlowLayoutPanel footer = PopupStyle.createFooter();
             footer.TabIndex = 1;
             string action = "Save changes";
             string actionIcon = "check";
@@ -579,11 +610,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
             Button save = Ui.IconButton(action, actionIcon, true);
             save.Click += Save;
-            popupStyle.addAction(footer, save, 1);
+            PopupStyle.addAction(footer, save, 1);
             save.Width = 156;
             Button cancel = Ui.Button("Cancel", false);
             cancel.DialogResult = DialogResult.Cancel;
-            popupStyle.addAction(footer, cancel, 0);
+            PopupStyle.addAction(footer, cancel, 0);
             layout.Controls.Add(footer, 0, 1);
             Controls.Add(layout);
             AcceptButton = save;
@@ -598,10 +629,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Controls.Add(label);
         }
 
-        private static authInputStyle addInput(Panel card, Control input, string icon, int top,
+        private static AuthInputStyle addInput(Panel card, Control input, string icon, int top,
             int tabIndex, Button? toggle = null)
         {
-            authInputStyle shell = new authInputStyle(input, icon, toggle)
+            AuthInputStyle shell = new AuthInputStyle(input, icon, toggle)
             {
                 Location = new Point(20, top), Size = new Size(468, 46), TabIndex = tabIndex
             };
@@ -641,7 +672,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
-        private void updatePasswordFeedback(Label rules, PictureBox icon, authInputStyle shell)
+        private void updatePasswordFeedback(Label rules, PictureBox icon, AuthInputStyle shell)
         {
             if (password.TextLength == 0)
             {
@@ -672,7 +703,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             shell.Invalidate();
         }
 
-        private void updateMatchFeedback(Label match, authInputStyle shell)
+        private void updateMatchFeedback(Label match, AuthInputStyle shell)
         {
             if (confirmPassword.TextLength == 0)
             {
@@ -704,7 +735,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             catch (ArgumentException ex)
             {
                 Feedback.Warning(ex.Message);
-                if (username.Parent is authInputStyle shell) shell.shakeInvalid();
+                if (username.Parent is AuthInputStyle shell) shell.shakeInvalid();
                 return;
             }
             if (creating)
@@ -716,14 +747,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 catch (ArgumentException ex)
                 {
                     Feedback.Warning(ex.Message);
-                    if (password.Parent is authInputStyle shell) shell.shakeInvalid();
+                    if (password.Parent is AuthInputStyle shell) shell.shakeInvalid();
                     return;
                 }
             }
             if (creating && password.Text != confirmPassword.Text)
             {
                 Feedback.Warning("The passwords do not match.");
-                if (confirmPassword.Parent is authInputStyle shell) shell.shakeInvalid();
+                if (confirmPassword.Parent is AuthInputStyle shell) shell.shakeInvalid();
                 return;
             }
 

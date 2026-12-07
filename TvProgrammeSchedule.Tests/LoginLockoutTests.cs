@@ -10,11 +10,11 @@ namespace TvProgrammeSchedulingSystem.Tests.Security
 {
     // Tests for the login timeout: 3 wrong passwords and the user has to wait 30 seconds
     [TestClass]
-    public class loginLockoutTests
+    public class LoginLockoutTests
     
     {
         // A pretend user database, so these tests do not need SQL Server
-        private class fakeUserRepository : IUserRepository
+        private class FakeUserRepository : IUserRepository
         {
             private Dictionary<string, User> users = new Dictionary<string, User>();
 
@@ -42,7 +42,7 @@ namespace TvProgrammeSchedulingSystem.Tests.Security
         [TestInitialize]
         public void setUp()
         {
-            fakeUserRepository repository = new fakeUserRepository();
+            FakeUserRepository repository = new FakeUserRepository();
             repository.add(new User(1, "admin", PasswordHasher.HashPassword("admin123"), UserRole.Admin));
             repository.add(new User(2, "viewer", PasswordHasher.HashPassword("viewer123"), UserRole.Viewer));
 

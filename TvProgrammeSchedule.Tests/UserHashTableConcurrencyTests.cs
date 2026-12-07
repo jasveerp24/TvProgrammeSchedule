@@ -12,7 +12,7 @@ namespace TvProgrammeSchedule.Tests
     // The table has no lock of its own: in the app it sits inside a SnapshotCache,
     // so every test goes through a SnapshotCache the same way UserService does.
     [TestClass]
-    public class userHashTableConcurrencyTests
+    public class UserHashTableConcurrencyTests
     {
         // Thread problems do not happen every time, so each test does its work several times
         private const int timesToRepeat = 10;

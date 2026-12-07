@@ -12,7 +12,7 @@ namespace TvProgrammeSchedule.Tests
 {
     // Tests for upgrading old plain-text passwords to hashes when the app starts
     [TestClass]
-    public class passwordUpgradeTests
+    public class PasswordUpgradeTests
     {
         private const string tommyPassword = "TommyPass#1";
         private const string adminPassword = "AdminPass#1";

@@ -11,7 +11,7 @@ namespace TvProgrammeSchedule.Tests
 {
     // More tests for upgrading old plain-text passwords at start-up
     [TestClass]
-    public class passwordUpgradeEdgeTests
+    public class PasswordUpgradeEdgeTests
     {
         // Makes a new empty test database in memory
         private static DbContextOptions<TvScheduleContext> makeTestDatabase()
