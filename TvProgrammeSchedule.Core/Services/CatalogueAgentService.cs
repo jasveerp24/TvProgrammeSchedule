@@ -1,4 +1,4 @@
-// Custom OpenAI-compatible endpoints are experimental in Semantic Kernel.
+﻿// Custom OpenAI-compatible endpoints are experimental in Semantic Kernel.
 #pragma warning disable SKEXP0010
 using System.Net;
 using System.Text.Json;
@@ -26,7 +26,7 @@ public class CatalogueAgentService
     private readonly DbContextOptions<TvScheduleContext> options;
     private readonly TmdbApiClient apiClient;
     private readonly IChatCompletionService? testChat;
-    private toolCallLimitFilter? lastFilter;
+    private ToolCallLimitFilter? lastFilter;
 
     public CatalogueAgentService(AuthenticationService session,
         DbContextOptions<TvScheduleContext> options, TmdbApiClient apiClient)
@@ -60,11 +60,11 @@ public class CatalogueAgentService
     }
 
     // Returns null when Gemini made no proposal; the form then offers Run without AI.
-    public async Task<agentImportProposal?> runAsync(agentImportRequest request,
+    public async Task<AgentImportProposal?> runAsync(AgentImportRequest request,
         CancellationToken cancellationToken)
     {
         Permissions.Require(Permissions.CanManageUsers(session));
-        string? problem = agentImportRequestValidator.validate(request);
+        string? problem = AgentImportRequestValidator.validate(request);
         if (problem != null)
         {
             throw new ArgumentException(problem, nameof(request));
@@ -81,7 +81,7 @@ public class CatalogueAgentService
         OpenAIPromptExecutionSettings settings = createExecutionSettings(
             Environment.GetEnvironmentVariable("GEMINI_REASONING_EFFORT"));
         IChatCompletionService chat = kernel.GetRequiredService<IChatCompletionService>();
-        toolCallLimitFilter filter = lastFilter!;
+        ToolCallLimitFilter filter = lastFilter!;
 
         using CancellationTokenSource timeout =
             CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -137,11 +137,11 @@ public class CatalogueAgentService
     // Step 12: runs the real selection for a proposal and builds the manifest in
     // memory. Nothing is written to the database. Run without AI uses it too, with
     // a proposal made from the form's numbers.
-    public async Task buildManifestAsync(agentImportRequest request, agentImportProposal proposal,
+    public async Task buildManifestAsync(AgentImportRequest request, AgentImportProposal proposal,
         Action<string>? reportProgress, CancellationToken cancellationToken)
     {
         Permissions.Require(Permissions.CanManageUsers(session));
-        string? problem = agentImportRequestValidator.validate(request);
+        string? problem = AgentImportRequestValidator.validate(request);
         if (problem != null)
         {
             throw new ArgumentException(problem, nameof(request));
@@ -157,7 +157,7 @@ public class CatalogueAgentService
                 nameof(proposal));
         }
 
-        tmdbFullSelectionOptions selection = createSelectionOptions(request, proposal,
+        TmdbFullSelectionOptions selection = createSelectionOptions(request, proposal,
             await loadExistingMovieIdsAsync(cancellationToken),
             await loadExistingSeriesIdsAsync(cancellationToken));
         proposal.preview = null;
@@ -165,10 +165,10 @@ public class CatalogueAgentService
         proposal.selectionProblem = string.Empty;
         try
         {
-            tmdbFullCatalogueSelectionService selector = new tmdbFullCatalogueSelectionService(apiClient);
-            tmdbDatasetPreview preview = await selector.buildFullPreviewAsync(selection,
+            TmdbFullCatalogueSelectionService selector = new TmdbFullCatalogueSelectionService(apiClient);
+            TmdbDatasetPreview preview = await selector.buildFullPreviewAsync(selection,
                 reportProgress, cancellationToken);
-            tmdbDatasetManifestService manifests = new tmdbDatasetManifestService(apiClient);
+            TmdbDatasetManifestService manifests = new TmdbDatasetManifestService(apiClient);
             proposal.manifest = manifests.createManifest(preview,
                 // The random part keeps two imports in the same second apart.
                 "agent-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 4),
@@ -187,7 +187,7 @@ public class CatalogueAgentService
     }
 
     // Step 13: Approve. Installs the manifest from step 12 without downloading again.
-    public async Task<tmdbSeedResult> installAsync(agentImportProposal proposal,
+    public async Task<TmdbSeedResult> installAsync(AgentImportProposal proposal,
         IProgress<string>? progress, CancellationToken cancellationToken)
     {
         Permissions.Require(Permissions.CanManageUsers(session));
@@ -195,15 +195,15 @@ public class CatalogueAgentService
         {
             throw new InvalidOperationException("There is no selection to install. Run the import again.");
         }
-        tmdbAdminCatalogueService catalogue = new tmdbAdminCatalogueService(session, options, apiClient);
+        TmdbAdminCatalogueService catalogue = new TmdbAdminCatalogueService(session, options, apiClient);
         return await catalogue.installPreviewAsync(proposal.manifest, proposal.preview,
             progress, cancellationToken);
     }
 
-    internal static tmdbFullSelectionOptions createSelectionOptions(agentImportRequest request,
-        agentImportProposal proposal, HashSet<int> existingMovieIds, HashSet<int> existingSeriesIds)
+    internal static TmdbFullSelectionOptions createSelectionOptions(AgentImportRequest request,
+        AgentImportProposal proposal, HashSet<int> existingMovieIds, HashSet<int> existingSeriesIds)
     {
-        return new tmdbFullSelectionOptions
+        return new TmdbFullSelectionOptions
         {
             minimumDate = new DateOnly(request.yearFrom, 1, 1),
             maximumDate = new DateOnly(request.yearTo, 12, 31),
@@ -214,7 +214,7 @@ public class CatalogueAgentService
             // The episode total is computed here, never taken from Gemini (fix A2).
             episodeTarget = proposal.seriesCount * request.episodesPerSeries,
             maximumEpisodesPerSeries = Math.Max(1, request.episodesPerSeries),
-            filters = new tmdbDiscoveryFilters
+            filters = new TmdbDiscoveryFilters
             {
                 minimumRating = proposal.minimumRating,
                 minimumVotes = proposal.minimumVotes,
@@ -268,7 +268,7 @@ public class CatalogueAgentService
                 endpoint: new Uri(geminiAddress), apiKey: apiKey);
         }
         // A new filter per run, so the tool-call count starts at zero each time.
-        lastFilter = new toolCallLimitFilter(maximumToolCalls);
+        lastFilter = new ToolCallLimitFilter(maximumToolCalls);
         builder.Services.AddSingleton<IAutoFunctionInvocationFilter>(lastFilter);
         return builder.Build();
     }
@@ -300,7 +300,7 @@ public class CatalogueAgentService
         return settings;
     }
 
-    private static ChatHistory buildHistory(agentImportRequest request)
+    private static ChatHistory buildHistory(AgentImportRequest request)
     {
         ChatHistory history = new ChatHistory();
         history.AddSystemMessage(buildSystemPrompt());
@@ -335,7 +335,7 @@ public class CatalogueAgentService
             "It may report a sampled lower bound; for an advanced match propose no more than the sampled new count. " +
             "5. If fewer new titles are available than the form asks for, propose the " +
             "number that is available and suggest a wider year range, never before " +
-            agentImportRequestValidator.firstYear + " or after the current year. " +
+            AgentImportRequestValidator.firstYear + " or after the current year. " +
             "6. You may make at most " + maximumToolCalls + " tool calls. " +
             "Your last tool call must be propose_import. " +
             "7. After propose_import, reply with two or three short sentences " +

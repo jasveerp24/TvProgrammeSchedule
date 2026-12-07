@@ -10,8 +10,8 @@ public class TvScheduleContext : DbContext
     {
     }
 
-    public DbSet<customArtwork> customArtworkRecords => Set<customArtwork>();
-    public DbSet<seedHistory> seedHistoryRecords => Set<seedHistory>();
+    public DbSet<CustomArtwork> customArtworkRecords => Set<CustomArtwork>();
+    public DbSet<SeedHistory> seedHistoryRecords => Set<SeedHistory>();
     public DbSet<ChannelGenre> ChannelGenres => Set<ChannelGenre>();
     public DbSet<Genre> Genres => Set<Genre>();
     public DbSet<Channel> Channels => Set<Channel>();
@@ -22,7 +22,7 @@ public class TvScheduleContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<customArtwork>(entity =>
+        modelBuilder.Entity<CustomArtwork>(entity =>
         {
             entity.ToTable("custom_artwork", "dbo", table =>
                 table.HasCheckConstraint("CK_custom_artwork_data", "DATALENGTH(image_data) BETWEEN 1 AND 5242880 AND content_type IN ('image/jpeg', 'image/png')"));
@@ -33,7 +33,7 @@ public class TvScheduleContext : DbContext
             entity.Property(image => image.createdAtUtc).HasColumnName("created_at_utc").HasColumnType("datetime2(7)");
         });
 
-        modelBuilder.Entity<seedHistory>(entity =>
+        modelBuilder.Entity<SeedHistory>(entity =>
         {
             entity.ToTable("seed_history", "dbo");
             entity.HasKey(history => history.datasetVersion);

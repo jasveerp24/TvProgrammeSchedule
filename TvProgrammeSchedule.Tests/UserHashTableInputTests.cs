@@ -8,7 +8,7 @@ namespace TvProgrammeSchedule.Tests
 {
     // Tests that the user hash table refuses bad input and grows at the right time
     [TestClass]
-    public class userHashTableInputTests
+    public class UserHashTableInputTests
     {
         // Makes a user with an id and a name
         private static UserRecord makeUser(int id)

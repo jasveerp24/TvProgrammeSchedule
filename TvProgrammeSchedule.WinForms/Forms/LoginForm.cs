@@ -44,7 +44,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
 
             InitializeComponent();
-            applicationIcon.apply(this);
+            ApplicationIcon.apply(this);
             BuildLoginScreen();
         }
 
@@ -68,13 +68,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 370));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            loginSignalBackground branding = new loginSignalBackground
+            LoginSignalBackground branding = new LoginSignalBackground
             {
                 Dock = DockStyle.Fill, BackColor = Ui.Navy, Margin = Padding.Empty,
                 FlowDirection = FlowDirection.TopDown, WrapContents = false,
                 AutoScroll = true, Padding = new Padding(27, 30, 12, 16), TabStop = false
             };
-            glowAnimation logo = new glowAnimation(Ui.SmallIcon("tv", "white", 44), Ui.Blue,
+            GlowAnimation logo = new GlowAnimation(Ui.SmallIcon("tv", "white", 44), Ui.Blue,
                 ColorTranslator.FromHtml("#BFE8FF"), 64, 3600, 0, iconOnly: true)
             {
                 BackColor = Ui.Navy, Margin = new Padding(0, 0, 0, 10),
@@ -186,7 +186,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             txtUsername.MaxLength = 50;
             txtUsername.PlaceholderText = "Enter username";
             txtUsername.AccessibleName = "Username";
-            usernameBorder = new authInputStyle(txtUsername, "user")
+            usernameBorder = new AuthInputStyle(txtUsername, "user")
             {
                 Width = fieldWidth, TabIndex = 0
             };
@@ -205,7 +205,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             btnShowPassword.AccessibleName = "Show password";
             btnShowPassword.Image = Ui.SmallIcon("eye", "muted", 20);
             btnShowPassword.Click += TogglePasswordVisibility;
-            passwordBorder = new authInputStyle(txtPassword, "lock", btnShowPassword)
+            passwordBorder = new AuthInputStyle(txtPassword, "lock", btnShowPassword)
             {
                 Width = fieldWidth, TabIndex = 1, Margin = Padding.Empty
             };
@@ -269,7 +269,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private static Panel createHighlights()
         {
-            roundedSurfacePanel card = new roundedSurfacePanel
+            RoundedSurfacePanel card = new RoundedSurfacePanel
             {
                 Size = new Size(316, 252), BackColor = ColorTranslator.FromHtml("#1D304D"),
                 Margin = Padding.Empty, TabStop = false
@@ -295,7 +295,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private static void addHighlight(Panel card, int top, string iconName, string title, string description)
         {
-            loginFeatureRow feature = new loginFeatureRow(iconName, title, description)
+            LoginFeatureRow feature = new LoginFeatureRow(iconName, title, description)
             {
                 Location = new Point(10, top),
                 Size = new Size(card.Width - 20, 61),
@@ -360,11 +360,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 ShowLoginError(
                     "Enter your username and password.", false);
-                if (string.IsNullOrWhiteSpace(txtUsername.Text) && usernameBorder is authInputStyle usernameShell)
+                if (string.IsNullOrWhiteSpace(txtUsername.Text) && usernameBorder is AuthInputStyle usernameShell)
                 {
                     usernameShell.shakeInvalid();
                 }
-                if (string.IsNullOrWhiteSpace(txtPassword.Text) && passwordBorder is authInputStyle passwordShell)
+                if (string.IsNullOrWhiteSpace(txtPassword.Text) && passwordBorder is AuthInputStyle passwordShell)
                 {
                     passwordShell.shakeInvalid();
                 }
@@ -429,7 +429,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
                 // Authentication succeeded before the dashboard can be constructed.
                 // The dashboard is modal: this login form cannot accept another sign-in.
-                preferencesService.selectAccount(authentication.CurrentUser!.UserId);
+                PreferencesService.selectAccount(authentication.CurrentUser!.UserId);
                 try
                 {
                     using var dashboard = new DashboardForm(authentication, options);
@@ -439,7 +439,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 finally
                 {
                     authentication.Logout();
-                    preferencesService.clearAccount();
+                    PreferencesService.clearAccount();
                     Show();
                     txtUsername.Clear();
                 }
@@ -494,8 +494,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 // Start after the fields are enabled and error text is restored.
                 if (invalidCredentials && !string.IsNullOrEmpty(errorMessage))
                 {
-                    if (usernameBorder is authInputStyle usernameShell) usernameShell.shakeInvalid();
-                    if (passwordBorder is authInputStyle passwordShell) passwordShell.shakeInvalid();
+                    if (usernameBorder is AuthInputStyle usernameShell) usernameShell.shakeInvalid();
+                    if (passwordBorder is AuthInputStyle passwordShell) passwordShell.shakeInvalid();
                 }
 
                 // Keep the button disabled and count down while this username is timed out

@@ -1,3 +1,4 @@
+﻿using System.Collections.Concurrent;
 using System.ComponentModel;
 using Microsoft.SemanticKernel;
 using TvProgrammeSchedule.Core.Api;
@@ -11,14 +12,17 @@ public class TmdbAgentPlugin
     // 3 pages of 20 titles: enough for an estimate at 1 request per page.
     private const int pagesToCheck = 3;
 
-    private readonly agentImportRequest request;
+    private readonly AgentImportRequest request;
     private readonly TmdbApiClient apiClient;
     private readonly HashSet<int> existingMovieIds;
     private readonly HashSet<int> existingSeriesIds;
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string kind, string text, double rating, int votes, string language, int newCount)> verifiedMatches = new();
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> attemptedMatches = new();
+    // Per content type ('movie' or 'tv'): the last match count_available checked, and whether one was tried.
+    private readonly ConcurrentDictionary<string, CheckedMatch> verifiedMatches = new();
+    private readonly ConcurrentDictionary<string, bool> attemptedMatches = new();
 
-    public TmdbAgentPlugin(agentImportRequest request, TmdbApiClient apiClient,
+    private sealed record CheckedMatch(string kind, string text, double rating, int votes, string language, int newCount);
+
+    public TmdbAgentPlugin(AgentImportRequest request, TmdbApiClient apiClient,
         HashSet<int> existingMovieIds, HashSet<int> existingSeriesIds)
     {
         this.request = request ?? throw new ArgumentNullException(nameof(request));
@@ -27,7 +31,7 @@ public class TmdbAgentPlugin
         this.existingSeriesIds = existingSeriesIds ?? throw new ArgumentNullException(nameof(existingSeriesIds));
     }
 
-    public agentImportProposal? proposal { get; private set; }
+    public AgentImportProposal? proposal { get; private set; }
 
     [KernelFunction("count_available")]
     [Description("Counts TMDB titles that match the filters, and how many of them " +
@@ -65,7 +69,7 @@ public class TmdbAgentPlugin
         }
         problem = checkMatch(matchKind, matchText, type, genreId);
         if (problem != null) return "Rejected: " + problem;
-        tmdbDiscoveryFilters filters = new tmdbDiscoveryFilters
+        TmdbDiscoveryFilters filters = new TmdbDiscoveryFilters
         {
             minimumRating = minimumRating,
             minimumVotes = minimumVotes,
@@ -77,8 +81,14 @@ public class TmdbAgentPlugin
         DateOnly lastDate = new DateOnly(yearTo, 12, 31);
         if (filters.hasMatch)
         {
-            try { await apiClient.resolveMatchAsync(filters, type, genreId, cancellationToken); }
-            catch (InvalidDataException error) { return "Rejected: " + error.Message; }
+            try
+            {
+                await apiClient.resolveMatchAsync(filters, type, genreId, cancellationToken);
+            }
+            catch (InvalidDataException error)
+            {
+                return "Rejected: " + error.Message;
+            }
         }
         int total = 0;
         int checkedCount = 0;
@@ -91,22 +101,22 @@ public class TmdbAgentPlugin
             int totalPages;
             if (type == "movie")
             {
-                tmdbDiscoveryPage<tmdbMovieSummary> result = await apiClient.discoverMoviesAsync(
+                TmdbDiscoveryPage<TmdbMovieSummary> result = await apiClient.discoverMoviesAsync(
                     firstDate, lastDate, page, genreId, cancellationToken, filters);
                 total = result.totalResults;
                 totalPages = result.totalPages;
-                foreach (tmdbMovieSummary movie in result.results)
+                foreach (TmdbMovieSummary movie in result.results)
                 {
                     ids.Add(movie.id);
                 }
             }
             else
             {
-                tmdbDiscoveryPage<tmdbSeriesSummary> result = await apiClient.discoverSeriesAsync(
+                TmdbDiscoveryPage<TmdbSeriesSummary> result = await apiClient.discoverSeriesAsync(
                     firstDate, lastDate, page, genreId, cancellationToken, filters);
                 total = result.totalResults;
                 totalPages = result.totalPages;
-                foreach (tmdbSeriesSummary series in result.results)
+                foreach (TmdbSeriesSummary series in result.results)
                 {
                     ids.Add(series.id);
                 }
@@ -130,7 +140,7 @@ public class TmdbAgentPlugin
 
         if (filters.hasMatch)
         {
-            verifiedMatches[type] = (matchKind, matchText, minimumRating, minimumVotes, language, newCount);
+            verifiedMatches[type] = new CheckedMatch(matchKind, matchText, minimumRating, minimumVotes, language, newCount);
             return $"Sampled up to {pagesToCheck} pages: {newCount} new matching titles, {checkedCount} matching titles checked. This is a lower bound, not a full availability count.";
         }
         if (checkedCount >= total)
@@ -187,11 +197,12 @@ public class TmdbAgentPlugin
             if (seriesCount > 0 && !wasMatchChecked("tv", matchKind, matchText, minimumRating, minimumVotes, language, seriesCount))
                 return Task.FromResult("Rejected: series match was not successfully checked with the same filters and sufficient sampled titles.");
         }
-        else if ((movieCount > 0 && attemptedMatches.ContainsKey("movie")) || (seriesCount > 0 && attemptedMatches.ContainsKey("tv")))
+        else if ((movieCount > 0 && attemptedMatches.ContainsKey("movie")) ||
+            (seriesCount > 0 && attemptedMatches.ContainsKey("tv")))
         {
             return Task.FromResult("Rejected: an attempted match cannot be silently removed. Adjust the instructions and run again.");
         }
-        proposal = new agentImportProposal
+        proposal = new AgentImportProposal
         {
             movieCount = movieCount,
             seriesCount = seriesCount,
@@ -209,15 +220,22 @@ public class TmdbAgentPlugin
 
     private bool wasMatchChecked(string type, string kind, string text, double rating, int votes, string language, int requested)
     {
-        return verifiedMatches.TryGetValue(type, out var match) && match.kind == kind && match.text == text &&
-            match.rating == rating && match.votes == votes && match.language == language && match.newCount >= requested;
+        if (!verifiedMatches.TryGetValue(type, out CheckedMatch? match))
+        {
+            return false;
+        }
+
+        bool sameFilters = match.kind == kind && match.text == text && match.rating == rating &&
+            match.votes == votes && match.language == language;
+        return sameFilters && match.newCount >= requested;
     }
 
     private string? checkMatch(string kind, string text, string type, int genreId)
     {
-        string? problem = tmdbMatchCriteria.validate(kind, text, type, genreId);
+        string? problem = TmdbMatchCriteria.validate(kind, text, type, genreId);
         if (problem != null) return problem;
-        if (kind.Length > 0 && !tmdbMatchCriteria.normalise(request.description).Contains(tmdbMatchCriteria.normalise(text), StringComparison.Ordinal))
+        string instructions = TmdbMatchCriteria.normalise(request.description);
+        if (kind.Length > 0 && !instructions.Contains(TmdbMatchCriteria.normalise(text), StringComparison.Ordinal))
             return "The match phrase must occur in the administrator's instructions.";
         return null;
     }
@@ -242,8 +260,8 @@ public class TmdbAgentPlugin
         {
             return $"genreId must be {formGenreId}, the genre chosen in the form.";
         }
-        int firstYear = tmdbDateLimits.firstDate.Year;
-        int lastYear = tmdbDateLimits.lastDate.Year;
+        int firstYear = TmdbDateLimits.firstDate.Year;
+        int lastYear = TmdbDateLimits.lastDate.Year;
         if (yearFrom < firstYear || yearTo > lastYear || yearFrom > yearTo)
         {
             return $"years must be between {firstYear} and {lastYear}, with yearFrom no later than yearTo.";

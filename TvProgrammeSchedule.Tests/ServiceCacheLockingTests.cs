@@ -280,9 +280,15 @@ public class ServiceCacheLockingTests
         var channels = new ChannelService(options);
         var genres = new GenreService(options);
 
-        int id = channelCase
-            ? (await channels.AddAsync("Before", 1, "UTC+4")).ChannelId
-            : (await genres.AddAsync("Before", null)).GenreId;
+        int id;
+        if (channelCase)
+        {
+            id = (await channels.AddAsync("Before", 1, "UTC+4")).ChannelId;
+        }
+        else
+        {
+            id = (await genres.AddAsync("Before", null)).GenreId;
+        }
 
         pause.PauseNextSave = true;
 

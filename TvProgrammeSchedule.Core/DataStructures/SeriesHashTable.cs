@@ -96,6 +96,12 @@ namespace TvProgrammeSchedulingSystem.DataStructures
         // Copies keep callers from changing stored records by accident
         private static Series Copy(Series source)
         {
+            List<Programme> programmes = new List<Programme>();
+            if (source.Programmes != null)
+            {
+                programmes = source.Programmes.Select(CopyProgramme).ToList();
+            }
+
             var copy = new Series
             {
                 SeriesId = source.SeriesId,
@@ -112,9 +118,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                 imagePath = source.imagePath,
                 customImageId = source.customImageId,
                 primaryGenreId = source.primaryGenreId,
-                Programmes = source.Programmes == null
-                    ? new List<Programme>()
-                    : source.Programmes.Select(CopyProgramme).ToList()
+                Programmes = programmes
             };
 
             return copy;
@@ -122,7 +126,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
 
         private static Programme CopyProgramme(Programme source)
         {
-            return new Programme
+            var copy = new Programme
             {
                 ProgrammeId = source.ProgrammeId,
                 Title = source.Title,
@@ -139,18 +143,22 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                 DurationMinutes = source.DurationMinutes,
                 ExternalSource = source.ExternalSource,
                 ExternalId = source.ExternalId,
-                OriginalReleaseDate = source.OriginalReleaseDate,
-                Genre = source.Genre == null
-                    ? null
-                    : new Genre
-                    {
-                        GenreId = source.Genre.GenreId,
-                        Name = source.Genre.Name,
-                        Description = source.Genre.Description
-                    }
+                OriginalReleaseDate = source.OriginalReleaseDate
                 // Do not copy Programme.Series: that would create a cycle
                 // back to the containing Series and its Programmes collection.
             };
+
+            if (source.Genre != null)
+            {
+                copy.Genre = new Genre
+                {
+                    GenreId = source.Genre.GenreId,
+                    Name = source.Genre.Name,
+                    Description = source.Genre.Description
+                };
+            }
+
+            return copy;
         }
     }
 }
