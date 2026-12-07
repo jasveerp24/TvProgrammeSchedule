@@ -166,23 +166,23 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
             artwork.addTo(body, y);
             Panel lower = artwork.createFooter(body);
-            int footerTop = 0;
+            footer.ForeColor = Ui.Muted;
+            footer.Location = new Point(14, 0);
+            footer.MaximumSize = new Size(230, 0);
+            lower.Controls.Add(footer);
+            lower.Height = 32;
+            Button[] actions = Array.Empty<Button>();
             if (canEdit)
             {
                 Button save = Ui.IconButton("Save", "check", true, "white");
                 save.Click += Save;
                 Button clear = Ui.IconButton("Clear", "rotate-ccw", false, "muted");
                 clear.Click += delegate { StartAdding(); };
-                footerTop = Ui.ButtonRow(lower, 0, save, clear);
+                actions = new[] { save, clear };
             }
-            footer.ForeColor = Ui.Muted;
-            footer.Location = new Point(14, footerTop);
-            footer.MaximumSize = new Size(230, 0);
-            lower.Controls.Add(footer);
-            lower.Height = footerTop + 32;
             Panel editorCard = Ui.Card();
             editorCard.Width = 260;
-            editorMotion = Ui.createPinnedEditorPanel(editorCard, body, editorTitle, "clapperboard");
+            editorMotion = Ui.createPinnedEditorPanel(editorCard, body, editorTitle, "clapperboard", actions);
             return editorCard;
         }
 
