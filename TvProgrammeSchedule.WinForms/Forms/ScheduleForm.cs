@@ -664,6 +664,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public TimeSpan EndTime { get; private set; }
 
         private readonly List<Programme> programmeList;
+        private readonly List<ListChoice> programmeChoices = new List<ListChoice>();
         private readonly Label endLabel = Ui.Label("End time (from duration)", 9, false);
 
         public BroadcastDialog(List<Channel> channels, List<Programme> programmes, DateTime initialDate, Schedule? existing)
@@ -727,7 +728,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             foreach (Channel c in channels.OrderBy(c => c.ChannelNum))
                 channel.Items.Add(new ListChoice(c.ChannelId, c.ChannelNum + "  " + c.Name));
             foreach (Programme p in programmes.OrderBy(p => p.Title))
-                programme.Items.Add(new ListChoice(p.ProgrammeId, p.Title + " (" + Ui.DurationText(p.DurationMinutes) + ")"));
+                programmeChoices.Add(new ListChoice(p.ProgrammeId, p.Title + " (" + Ui.DurationText(p.DurationMinutes) + ")"));
+            programme.Items.AddRange(programmeChoices.ToArray());
 
             day.Format = DateTimePickerFormat.Custom;
             day.CustomFormat = "ddd dd MMM yyyy";
@@ -740,7 +742,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             end.Enabled = false;
 
             addBroadcastField(card, channel, Ui.Label("Channel", 10, true), "radio-tower", 20, 86, 468, 0);
-            addBroadcastField(card, programme, Ui.Label("Programme", 10, true), "clapperboard", 20, 156, 468, 1);
+            string programmeLabel = "Programme";
+            if (!editing)
+            {
+                programmeLabel = "Programme (type to search)";
+                makeProgrammeSearchable();
+            }
+            addBroadcastField(card, programme, Ui.Label(programmeLabel, 10, true), "clapperboard", 20, 156, 468, 1);
             addBroadcastField(card, day, Ui.Label("Date", 10, true), "calendar-days", 20, 226, 468, 2);
             addBroadcastField(card, start, Ui.Label("Start time", 10, true), "clock", 20, 296, 226, 3);
             endLabel.Font = Ui.SharedFont("Segoe UI", 9, FontStyle.Bold);
@@ -839,6 +847,52 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Controls.AddRange(new Control[] { icon, label, shell });
         }
 
+        // Typing in the box narrows the list to programmes whose title contains the text.
+        private void makeProgrammeSearchable()
+        {
+            programme.DropDownStyle = ComboBoxStyle.DropDown;
+            programme.AutoCompleteMode = AutoCompleteMode.None;
+            programme.TextUpdate += delegate { filterProgrammes(); };
+            programme.Leave += delegate { pickTypedProgramme(); };
+        }
+
+        private void filterProgrammes()
+        {
+            string typed = programme.Text;
+            string search = typed.Trim();
+            List<ListChoice> matches = programmeChoices
+                .Where(choice => choice.Text.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+            programme.BeginUpdate();
+            programme.Items.Clear();
+            programme.Items.AddRange(matches.ToArray());
+            programme.EndUpdate();
+            programme.DroppedDown = matches.Count > 0;
+            // Clearing the list also clears the box, so put the typed text back.
+            programme.Text = typed;
+            programme.SelectionStart = typed.Length;
+            // An open list hides the mouse pointer.
+            Cursor.Current = Cursors.Default;
+            ShowEndTime();
+        }
+
+        // Leaving the box with one match, or an exact title, picks it.
+        private void pickTypedProgramme()
+        {
+            if (programme.SelectedItem != null) return;
+            foreach (object item in programme.Items)
+            {
+                if (item is ListChoice choice && string.Equals(choice.Text, programme.Text.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    programme.SelectedItem = item;
+                    return;
+                }
+            }
+            if (programme.Items.Count == 1)
+            {
+                programme.SelectedIndex = 0;
+            }
+        }
+
         private static void SelectChoice(ComboBox combo, int id)
         {
             foreach (object item in combo.Items)
@@ -866,7 +920,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private void ShowEndTime()
         {
             Programme? chosen = SelectedProgramme();
-            if (chosen == null || chosen.DurationMinutes < 1)
+            if (chosen == null)
+            {
+                end.Value = start.Value;
+                endLabel.Text = "End time (choose a programme)";
+                return;
+            }
+            if (chosen.DurationMinutes < 1)
             {
                 end.Value = start.Value;
                 endLabel.Text = "End time (no duration set)";
