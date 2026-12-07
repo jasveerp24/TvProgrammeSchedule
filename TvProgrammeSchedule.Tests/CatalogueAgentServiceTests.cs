@@ -48,6 +48,7 @@ public class CatalogueAgentServiceTests
         public bool quotaUsedUp;
         public int unavailableAttempts;
         public bool unavailableAfterProposal;
+        public bool silentAfterProposal;
         public bool unavailableAfterTool;
         public bool cancelOnUnavailable;
         public CancellationTokenSource? cancellationSource;
@@ -113,6 +114,11 @@ public class CatalogueAgentServiceTests
                     ["notApplied"] = "family friendly"
                 };
                 await kernel.InvokeAsync("catalogue", "propose_import", arguments, cancellationToken);
+            }
+            if (silentAfterProposal)
+            {
+                // Like a slow Gemini: the summary never arrives before the time limit.
+                await Task.Delay(Timeout.Infinite, cancellationToken);
             }
             if (unavailableAfterProposal)
             {
@@ -298,6 +304,31 @@ public class CatalogueAgentServiceTests
         Assert.AreEqual(2, chat.calls);
         StringAssert.Contains(error.Message, "HTTP 503");
         StringAssert.Contains(error.Message, "Run without AI");
+    }
+
+    [TestMethod]
+    public async Task lateSummaryKeepsTheRecordedProposal()
+    {
+        FakeChat chat = new FakeChat { silentAfterProposal = true };
+        CatalogueAgentService agent = newAgent(signIn(UserRole.Admin), chat);
+        agent.timeLimit = TimeSpan.FromMilliseconds(300);
+
+        AgentImportProposal? proposal = await agent.runAsync(exampleRequest(), CancellationToken.None);
+
+        Assert.IsNotNull(proposal);
+        Assert.AreEqual(26, proposal.movieCount);
+        Assert.AreEqual(string.Empty, proposal.explanation);
+    }
+
+    [TestMethod]
+    public async Task timeoutWithoutProposalStillReportsTimeout()
+    {
+        FakeChat chat = new FakeChat { proposes = false, silentAfterProposal = true };
+        CatalogueAgentService agent = newAgent(signIn(UserRole.Admin), chat);
+        agent.timeLimit = TimeSpan.FromMilliseconds(300);
+
+        await Assert.ThrowsExactlyAsync<TimeoutException>(
+            () => agent.runAsync(exampleRequest(), CancellationToken.None));
     }
 
     [TestMethod]

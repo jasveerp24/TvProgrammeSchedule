@@ -27,6 +27,8 @@ public class CatalogueAgentService
     private readonly TmdbApiClient apiClient;
     private readonly IChatCompletionService? testChat;
     private ToolCallLimitFilter? lastFilter;
+    // Tests shorten this so they do not wait two minutes.
+    internal TimeSpan timeLimit = TimeSpan.FromMinutes(2);
 
     public CatalogueAgentService(AuthenticationService session,
         DbContextOptions<TvScheduleContext> options, TmdbApiClient apiClient)
@@ -85,7 +87,7 @@ public class CatalogueAgentService
 
         using CancellationTokenSource timeout =
             CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(2));
+        timeout.CancelAfter(timeLimit);
         ChatMessageContent reply;
         try
         {
@@ -123,6 +125,11 @@ public class CatalogueAgentService
         catch (OperationCanceledException exception)
             when (!cancellationToken.IsCancellationRequested)
         {
+            // The proposal is already recorded; only Gemini's closing summary was late, so keep it.
+            if (plugin.proposal != null)
+            {
+                return plugin.proposal;
+            }
             throw new TimeoutException("The AI request timed out. The agent has a maximum " +
                 "of 2 minutes. Try again, or use Run without AI.", exception);
         }
