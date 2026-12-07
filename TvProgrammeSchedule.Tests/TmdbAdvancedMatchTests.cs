@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -37,6 +38,11 @@ public class TmdbAdvancedMatchTests
             else if (path.EndsWith("/network/213"))
             {
                 body = "{\"id\":213,\"name\":\"Netflix\"}";
+            }
+            else if (path.EndsWith("/search/tv"))
+            {
+                body = "{\"page\":1,\"total_pages\":1,\"total_results\":1,\"results\":[" +
+                    "{\"id\":7,\"name\":\"Naruto Shippuden\",\"first_air_date\":\"2007-02-15\",\"genre_ids\":[16],\"original_language\":\"ja\",\"vote_average\":8.6,\"vote_count\":900}]}";
             }
             else if (path.EndsWith("/discover/tv"))
             {
@@ -176,6 +182,47 @@ public class TmdbAdvancedMatchTests
         });
         Assert.HasCount(1, preview.movies);
         Assert.AreEqual(1, preview.movies[0].id);
+    }
+
+    [TestMethod]
+    public async Task moviesAndSeriesCanEachHaveTheirOwnMatch()
+    {
+        using FakeHandler handler = new();
+        using HttpClient http = new(handler);
+        AgentImportRequest request = new()
+        {
+            contentType = "both", yearFrom = 2010, yearTo = 2024, movieCount = 3, seriesCount = 1, episodesPerSeries = 5,
+            description = "Series: Naruto, 5 episodes. Movies: all Example movies (Example Collection)."
+        };
+        TmdbAgentPlugin plugin = new(request, makeClient(http), new HashSet<int>(), new HashSet<int>());
+
+        StringAssert.Contains(await plugin.countAvailableAsync("movie", 2010, 2024, 0, 0, "", matchKind: "collection", matchText: "Example"), "1 new matching");
+        StringAssert.Contains(await plugin.countAvailableAsync("tv", 2010, 2024, 0, 0, "", matchKind: "title", matchText: "Naruto"), "1 new matching");
+
+        // Sharing the movie collection with the series was never checked, so it is refused.
+        StringAssert.StartsWith(await plugin.proposeImportAsync(1, 1, matchKind: "collection", matchText: "Example"), "Rejected");
+        string separate = await plugin.proposeImportAsync(1, 1, matchKind: "collection", matchText: "Example",
+            seriesMatchKind: "title", seriesMatchText: "Naruto");
+
+        StringAssert.StartsWith(separate, "Proposal recorded");
+        var options = CatalogueAgentService.createSelectionOptions(request, plugin.proposal!, new HashSet<int>(), new HashSet<int>());
+        Assert.AreEqual("collection", options.filters.matchKind);
+        Assert.AreEqual("title", options.seriesFilterSet.matchKind);
+        Assert.AreEqual("Naruto", options.seriesFilterSet.matchText);
+    }
+
+    [TestMethod]
+    public async Task severalTitlesCanBeNamedInOneMatch()
+    {
+        using FakeHandler handler = new();
+        using HttpClient http = new(handler);
+        TmdbApiClient client = makeClient(http);
+
+        var found = await client.discoverMoviesAsync(new DateOnly(2022, 1, 1), new DateOnly(2024, 12, 31), 1, 0, CancellationToken.None,
+            new TmdbDiscoveryFilters { matchKind = "title", matchText = "Spider-Man | Unrelated" });
+
+        CollectionAssert.AreEquivalent(new[] { 1, 2 }, found.results.Select(item => item.id).ToArray());
+        Assert.AreEqual(2, handler.requests.Count(item => item.Contains("search/movie")));
     }
 
     [TestMethod]

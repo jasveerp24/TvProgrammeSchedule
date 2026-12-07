@@ -873,15 +873,15 @@ public sealed partial class CatalogueManagerForm
         {
             filters.Add($"language '{proposal.language}'");
         }
-        if (proposal.matchKind.Length > 0)
+        if (proposal.seriesMatchKind.Length == 0)
         {
-            string match = proposal.matchKind + ": " + proposal.matchText;
-            if (proposal.matchKind == "anime") match = "Animation (approximate anime)";
-            else if (proposal.matchKind == "family") match = "US G/PG certification (movies only)";
-            else if (proposal.matchKind == "network") match = "Netflix TV network (not proof of original production)";
-            else if (proposal.matchKind == "cast" && proposal.matchText.Contains('|')) match = "with any of: " + proposal.matchText.Replace("|", ",");
-            else if (proposal.matchKind == "cast") match = "with all of: " + proposal.matchText;
-            filters.Add(match);
+            if (proposal.matchKind.Length > 0) filters.Add(describeMatch(proposal.matchKind, proposal.matchText));
+        }
+        else
+        {
+            // Movies and series each have their own match.
+            if (proposal.matchKind.Length > 0) filters.Add("movies: " + describeMatch(proposal.matchKind, proposal.matchText));
+            if (proposal.seriesMatchKind != "none") filters.Add("series: " + describeMatch(proposal.seriesMatchKind, proposal.seriesMatchText));
         }
         if (proposal.seasonNumbers.Count == 1)
         {
@@ -929,6 +929,17 @@ public sealed partial class CatalogueManagerForm
             lines.Add("Select Adjust to change the criteria, or lower the numbers.");
         }
         return string.Join("\r\n", lines);
+    }
+
+    private static string describeMatch(string kind, string text)
+    {
+        if (kind == "anime") return "Animation (approximate anime)";
+        if (kind == "family") return "US G/PG certification (movies only)";
+        if (kind == "network") return "Netflix TV network (not proof of original production)";
+        if (kind == "cast" && text.Contains('|')) return "with any of: " + text.Replace("|", ",");
+        if (kind == "cast") return "with all of: " + text;
+        if (kind == "title") return "title: " + text.Replace(" | ", ", ");
+        return kind + ": " + text;
     }
 
     private async Task approveAsync()
