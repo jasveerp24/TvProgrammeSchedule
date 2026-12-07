@@ -27,6 +27,9 @@ public class AgentImportProposal
     public string notApplied { get; set; } = string.Empty;   // shown to the admin
     public string matchKind { get; set; } = string.Empty;
     public string matchText { get; set; } = string.Empty;
+    // Empty = series share the movie match; "none" = no series match; otherwise the series' own match.
+    public string seriesMatchKind { get; set; } = string.Empty;
+    public string seriesMatchText { get; set; } = string.Empty;
     public List<int> seasonNumbers { get; set; } = new();   // empty = any season; [1, 3] = seasons 1 and 3 only
     public int suggestedYearFrom { get; set; }   // 0 = no suggestion
     public int suggestedYearTo { get; set; }

@@ -181,9 +181,11 @@ public class TmdbAgentPlugin
         int suggestedYearFrom = 0,
         [Description("Suggested last year if too few titles were found, or 0")]
         int suggestedYearTo = 0,
-        [Description("Same optional match type used for the availability checks")] string matchKind = "",
-        [Description("Same exact match phrase used for the availability checks")] string matchText = "",
-        [Description("The seasons the description asks for (season 1 of Loki means [1]; seasons 2 to 4 means [2,3,4]), or empty for any")] int[]? seasonNumbers = null)
+        [Description("Match type used in the movie availability check (and for series too when seriesMatchKind is empty)")] string matchKind = "",
+        [Description("Match phrase used in the movie availability check (and for series too when seriesMatchKind is empty)")] string matchText = "",
+        [Description("The seasons the description asks for (season 1 of Loki means [1]; seasons 2 to 4 means [2,3,4]), or empty for any")] int[]? seasonNumbers = null,
+        [Description("Series match type when series need a different match from movies; 'none' when only movies have a match; empty to share the movie match")] string seriesMatchKind = "",
+        [Description("Series match phrase used in the series availability check, when seriesMatchKind is set")] string seriesMatchText = "")
     {
         if (movieCount < 0 || movieCount > request.movieCount ||
             seriesCount < 0 || seriesCount > request.seriesCount)
@@ -203,21 +205,28 @@ public class TmdbAgentPlugin
             return Task.FromResult($"Rejected: seasons need at least one series, at most {maximumSeasons} of them, each from 1 to 999.");
         }
 
-        if (matchKind == null || matchText == null) return Task.FromResult("Rejected: match criteria cannot be null.");
-        if (matchKind.Length != 0 || matchText.Length != 0)
+        if (matchKind == null || matchText == null || seriesMatchKind == null || seriesMatchText == null)
+            return Task.FromResult("Rejected: match criteria cannot be null.");
+        // Movies and series may each have their own match (Deadpool movies and Naruto episodes).
+        string seriesKind = matchKind;
+        string seriesText = matchText;
+        if (seriesMatchKind.Length != 0)
         {
-            if (movieCount == 0 && seriesCount == 0)
-                return Task.FromResult("Rejected: no matching titles were proposed. Adjust the criteria.");
-            if (movieCount > 0 && !wasMatchChecked("movie", matchKind, matchText, minimumRating, minimumVotes, language, movieCount))
-                return Task.FromResult("Rejected: movie match was not successfully checked with the same filters and sufficient sampled titles.");
-            if (seriesCount > 0 && !wasMatchChecked("tv", matchKind, matchText, minimumRating, minimumVotes, language, seriesCount))
-                return Task.FromResult("Rejected: series match was not successfully checked with the same filters and sufficient sampled titles.");
+            seriesKind = seriesMatchKind;
+            seriesText = seriesMatchText;
+            if (seriesMatchKind == "none")
+            {
+                seriesKind = "";
+                seriesText = "";
+            }
         }
-        else if ((movieCount > 0 && attemptedMatches.ContainsKey("movie")) ||
-            (seriesCount > 0 && attemptedMatches.ContainsKey("tv")))
-        {
-            return Task.FromResult("Rejected: an attempted match cannot be silently removed. Adjust the instructions and run again.");
-        }
+        bool anyMatch = matchKind.Length != 0 || matchText.Length != 0 || seriesKind.Length != 0 || seriesText.Length != 0;
+        if (anyMatch && movieCount == 0 && seriesCount == 0)
+            return Task.FromResult("Rejected: no matching titles were proposed. Adjust the criteria.");
+        string? matchProblem = checkProposedMatch("movie", movieCount, matchKind, matchText, minimumRating, minimumVotes, language);
+        if (matchProblem == null)
+            matchProblem = checkProposedMatch("tv", seriesCount, seriesKind, seriesText, minimumRating, minimumVotes, language);
+        if (matchProblem != null) return Task.FromResult("Rejected: " + matchProblem);
         proposal = new AgentImportProposal
         {
             movieCount = movieCount,
@@ -228,11 +237,29 @@ public class TmdbAgentPlugin
             notApplied = notApplied,
             matchKind = matchKind,
             matchText = matchText,
+            seriesMatchKind = seriesMatchKind,
+            seriesMatchText = seriesMatchText,
             seasonNumbers = seasons,
             suggestedYearFrom = suggestedYearFrom,
             suggestedYearTo = suggestedYearTo
         };
         return Task.FromResult("Proposal recorded for administrator approval.");
+    }
+
+    private string? checkProposedMatch(string type, int count, string kind, string text, double rating, int votes, string language)
+    {
+        if (count == 0) return null;
+        string name = "series";
+        if (type == "movie") name = "movie";
+        if (kind.Length != 0 || text.Length != 0)
+        {
+            if (!wasMatchChecked(type, kind, text, rating, votes, language, count))
+                return name + " match was not successfully checked with the same filters and sufficient sampled titles.";
+            return null;
+        }
+        if (attemptedMatches.ContainsKey(type))
+            return "an attempted " + name + " match cannot be silently removed. Adjust the instructions and run again.";
+        return null;
     }
 
     private bool wasMatchChecked(string type, string kind, string text, double rating, int votes, string language, int requested)
@@ -264,6 +291,7 @@ public class TmdbAgentPlugin
         // Actors are joined with ',' or '|' here but with 'and'/'or' in the instructions, so each name is checked.
         List<string> phrases = new List<string> { text };
         if (kind == "cast") phrases = TmdbMatchCriteria.castNames(text).names;
+        if (kind == "title") phrases = TmdbMatchCriteria.titleNames(text);
         if (kind.Length > 0 && phrases.Any(phrase => !instructions.Contains(TmdbMatchCriteria.normalise(phrase), StringComparison.Ordinal)))
             return "The match phrase must occur in the administrator's instructions.";
         return null;
