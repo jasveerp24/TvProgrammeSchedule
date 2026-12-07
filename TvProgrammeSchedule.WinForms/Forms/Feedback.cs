@@ -74,11 +74,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
 
                 confirmButton.DialogResult = DialogResult.Yes;
-                popupStyle.addAction(footer, confirmButton, 1);
+                PopupStyle.addAction(footer, confirmButton, 1);
 
                 Button cancelButton = Ui.Button("Cancel", false);
                 cancelButton.DialogResult = DialogResult.No;
-                popupStyle.addAction(footer, cancelButton, 0);
+                PopupStyle.addAction(footer, cancelButton, 0);
                 dialog.AcceptButton = cancelButton;
                 dialog.CancelButton = cancelButton;
 
@@ -108,7 +108,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 Button okButton = Ui.Button("OK", true);
                 okButton.DialogResult = DialogResult.OK;
-                popupStyle.addAction(footer, okButton, 0);
+                PopupStyle.addAction(footer, okButton, 0);
                 dialog.AcceptButton = okButton;
 
                 closeOpenDialog(dialog);
@@ -187,7 +187,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             int contentHeight = Math.Max(138, messageLabel.Bottom + 24);
             int visibleHeight = Math.Min(contentHeight, 360);
             Form dialog = new Form();
-            popupStyle.configure(dialog, "ChannelGuru", new Size(dialogWidth, 64 + visibleHeight + 68));
+            PopupStyle.configure(dialog, "ChannelGuru", new Size(dialogWidth, 64 + visibleHeight + 68));
 
             string iconName;
             string iconColour;
@@ -232,12 +232,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 body.AutoScrollMinSize = new Size(0, contentHeight);
             }
-            Panel symbol = popupStyle.createIconTile(iconName, iconColour, iconBackground);
+            Panel symbol = PopupStyle.createIconTile(iconName, iconColour, iconBackground);
             if (!danger && iconName == "check")
             {
                 symbol.Size = new Size(56, 56);
                 foreach (Control child in symbol.Controls.Cast<Control>().ToArray()) child.Dispose();
-                checkmarkAnimation checkmark = new checkmarkAnimation { Size = new Size(44, 44) };
+                CheckmarkAnimation checkmark = new CheckmarkAnimation { Size = new Size(44, 44) };
                 symbol.Controls.Add(checkmark);
                 Ui.centreChild(symbol, checkmark);
                 dialog.Shown += delegate { checkmark.start(); };
@@ -256,8 +256,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
-            footer = popupStyle.createFooter();
-            layout.Controls.Add(popupStyle.createHeader("ChannelGuru"), 0, 0);
+            footer = PopupStyle.createFooter();
+            layout.Controls.Add(PopupStyle.createHeader("ChannelGuru"), 0, 0);
             layout.Controls.Add(body, 0, 1);
             layout.Controls.Add(footer, 0, 2);
             dialog.Controls.Add(layout);

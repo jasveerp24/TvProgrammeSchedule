@@ -51,7 +51,15 @@ public sealed class SnapshotCache<T> where T : class
     {
         while (true)
         {
-            T[]? items = tableLock.Read(() => table == null ? null : CopyAll(table.ToArray()));
+            T[]? items = tableLock.Read(() =>
+            {
+                if (table == null)
+                {
+                    return null;
+                }
+
+                return CopyAll(table.ToArray());
+            });
 
             if (items != null)
             {
@@ -82,7 +90,12 @@ public sealed class SnapshotCache<T> where T : class
 
                 loaded = true;
                 T? found = table.FindById(id);
-                return found == null ? null : copy(found);
+                if (found == null)
+                {
+                    return null;
+                }
+
+                return copy(found);
             });
 
             if (loaded)

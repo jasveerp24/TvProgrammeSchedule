@@ -12,7 +12,7 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
-        envFile.load(AppContext.BaseDirectory);
+        EnvFile.load(AppContext.BaseDirectory);
         ApplicationConfiguration.Initialize();
 
         IConfigurationRoot configuration = new ConfigurationBuilder()
@@ -45,9 +45,9 @@ internal static class Program
 
         try
         {
-            if (!artworkSchema.isReadyAsync(options).GetAwaiter().GetResult())
+            if (!ArtworkSchema.isReadyAsync(options).GetAwaiter().GetResult())
             {
-                MessageBox.Show("This database needs the Sprint 6 image storage upgrade. Apply phase9ImageStorageUpgrade.sql in SSMS before starting ChannelGuru.",
+                MessageBox.Show("This database needs the Sprint 6 image storage upgrade. Apply Phase9ImageStorageUpgrade.sql in SSMS before starting ChannelGuru.",
                     "Database upgrade required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -64,7 +64,7 @@ internal static class Program
         // It runs in the background so the login window opens at once; the login button waits for it.
         Task passwordUpgrade = Task.Run(() => new UserService(options).UpgradeLegacyPasswordsAsync());
 
-        preferencesService.initialize(connectionString);
+        PreferencesService.initialize(connectionString);
         Application.Run(new LoginForm(options, passwordUpgrade));
     }
 }

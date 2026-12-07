@@ -15,6 +15,6 @@
   </ItemGroup>
   <ItemGroup>
   <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
-  <None Include="../catalogueManifests/channelguru-v*.json" Link="catalogueManifests/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  <None Include="../CatalogueManifests/channelguru-v*.json" Link="CatalogueManifests/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
 </ItemGroup>
 </Project>

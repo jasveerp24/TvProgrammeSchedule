@@ -22,8 +22,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Action<int>? openProgramme;
         private readonly bool canEdit;
         private readonly GenreService genreService;
-        private readonly artworkEditor artwork;
-        private readonly catalogueCardView cardView;
+        private readonly ArtworkEditor artwork;
+        private readonly CatalogueCardView cardView;
         private readonly ComboBox primaryGenre = Ui.Combo();
         private bool saving;
         private int? loadedPrimaryGenreId;
@@ -43,7 +43,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private List<Series> filteredSeries = new List<Series>();
         private List<Programme> allEpisodes = new List<Programme>();
         private int editingId;
-        private editorTransition editorMotion = null!;
+        private EditorTransition editorMotion = null!;
         private bool editorInitialized;
         private bool refreshing;
 
@@ -58,9 +58,9 @@ namespace TvProgrammeSchedule.WinForms.Forms
             this.openProgramme = openProgramme;
             canEdit = Permissions.CanManageProgrammes(session);
             genreService = new GenreService(options);
-            artworkImageService imageService = new artworkImageService(new customArtworkService(options, session));
-            artwork = new artworkEditor(imageService, canEdit);
-            cardView = new catalogueCardView(grid, imageService, canEdit, "series", selectCard, deleteCard);
+            ArtworkImageService imageService = new ArtworkImageService(new CustomArtworkService(options, session));
+            artwork = new ArtworkEditor(imageService, canEdit);
+            cardView = new CatalogueCardView(grid, imageService, canEdit, "series", selectCard, deleteCard);
             cardView.tableShown += restoreTableSelection;
             Dock = DockStyle.Fill;
             BackColor = Ui.Background;
@@ -256,12 +256,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private static string StatusText(Series series)
         {
             if (series.IsActive) return "Active";
-            return series.StartDate > DateTime.Today ? "Upcoming" : "Ended";
+            if (series.StartDate > DateTime.Today) return "Upcoming";
+            return "Ended";
         }
 
         private static string DateText(DateTime? value)
         {
-            return value.HasValue ? value.Value.ToString("dd MMM yyyy") : "";
+            if (value.HasValue) return value.Value.ToString("dd MMM yyyy");
+            return "";
         }
 
         private void RefreshGrid(bool reloadEditor = false)
@@ -285,7 +287,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 restoreTableSelection();
             }
-            List<catalogueCardEntry> entries = list.Select(item => createCardEntry(item, episodeCounts, genreNames)).ToList();
+            List<CatalogueCardEntry> entries = list.Select(item => createCardEntry(item, episodeCounts, genreNames)).ToList();
             cardView.setRecords(entries, editingId, !reloadEditor);
             footer.Text = list.Count + " series displayed";
             if (!canEdit)
@@ -318,7 +320,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (reloadEditor) editorInitialized = true;
         }
 
-        private static catalogueCardEntry createCardEntry(Series record, Dictionary<int, int> episodeCounts,
+        private static CatalogueCardEntry createCardEntry(Series record, Dictionary<int, int> episodeCounts,
             Dictionary<int, string> genreNames)
         {
             string genreName = "No genre assigned";
@@ -339,11 +341,11 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 licence = "Until " + DateText(record.EndDate);
             }
-            string summary = catalogueCardLayout.descriptionText(record.Description);
+            string summary = CatalogueCardLayout.descriptionText(record.Description);
             int count = episodeCounts.GetValueOrDefault(record.SeriesId);
             string episodeText = count + " episode(s)";
-            return new catalogueCardEntry(record.SeriesId, record.SeriesName, genreName, summary,
-                audienceRatingDisplay.format(record.AudienceRating), episodeText, record.imageSource,
+            return new CatalogueCardEntry(record.SeriesId, record.SeriesName, genreName, summary,
+                AudienceRatingDisplay.format(record.AudienceRating), episodeText, record.imageSource,
                 record.imagePath, record.customImageId, genreName, StatusText(record), licence);
         }
 
@@ -381,10 +383,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 foreach (Series record in filteredSeries)
                 {
                     int row = grid.Rows.Add(record.SeriesName, DateText(record.StartDate), DateText(record.EndDate),
-                        episodeCounts.GetValueOrDefault(record.SeriesId), StatusText(record), audienceRatingDisplay.gridValue(record.AudienceRating));
+                        episodeCounts.GetValueOrDefault(record.SeriesId), StatusText(record), AudienceRatingDisplay.gridValue(record.AudienceRating));
                     grid.Rows[row].Tag = record;
                 }
-                editorTransition.restoreSelection<Series>(grid, editingId, canEdit, record => record.SeriesId);
+                EditorTransition.restoreSelection<Series>(grid, editingId, canEdit, record => record.SeriesId);
             }
             finally
             {
@@ -419,7 +421,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             description.Text = series.Description ?? "";
             SetDate(startDate, series.StartDate);
             SetDate(endDate, series.EndDate);
-            rating.Text = audienceRatingDisplay.details(series.AudienceRating, series.VoteCount);
+            rating.Text = AudienceRatingDisplay.details(series.AudienceRating, series.VoteCount);
             loadedPrimaryGenreId = series.primaryGenreId;
             selectPrimaryGenre(series.primaryGenreId);
             artwork.setRecord(series.imageSource, series.imagePath, series.customImageId, selectedGenreName());
@@ -458,12 +460,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 .OrderBy(p => p.SeasonNumber).ThenBy(p => p.EpisodeNumber).ThenBy(p => p.Title).ToList();
             foreach (Programme p in list)
             {
-                string number = (p.SeasonNumber != null ? "S" + p.SeasonNumber + " " : "") +
-                    (p.EpisodeNumber != null ? "E" + p.EpisodeNumber : "");
+                string number = "";
+                if (p.SeasonNumber != null) number += "S" + p.SeasonNumber + " ";
+                if (p.EpisodeNumber != null) number += "E" + p.EpisodeNumber;
                 episodes.Items.Add(new ListChoice(p.ProgrammeId,
-                    (number + "  " + p.Title).Trim() + " (" + Ui.DurationText(p.DurationMinutes) + ", " + audienceRatingDisplay.format(p.AudienceRating) + ")"));
+                    (number + "  " + p.Title).Trim() + " (" + Ui.DurationText(p.DurationMinutes) + ", " + AudienceRatingDisplay.format(p.AudienceRating) + ")"));
             }
-            episodesMessage.Text = list.Count == 0 ? "No episodes yet. Add them on the Programmes page." : "";
+            episodesMessage.Text = "";
+            if (list.Count == 0) episodesMessage.Text = "No episodes yet. Add them on the Programmes page.";
             if (list.Count > 0) episodes.SelectedIndex = 0;
         }
 
@@ -494,7 +498,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private static DateTime? GetDate(DateTimePicker picker)
         {
-            return picker.Checked ? picker.Value.Date : null;
+            if (picker.Checked) return picker.Value.Date;
+            return null;
         }
 
         private void startAdding()
@@ -512,7 +517,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 grid.CurrentCell = null;
                 grid.ClearSelection();
             }
-            finally { refreshing = wasRefreshing; }
+            finally
+            {
+                refreshing = wasRefreshing;
+            }
             editingId = 0;
             cardView.setSelected(0);
             if (canEdit) editorMotion.setMode("Add", "Add series");
@@ -543,7 +551,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Series series = new Series
                 {
                     SeriesName = name.Text.Trim(),
-                    Description = string.IsNullOrWhiteSpace(description.Text) ? null : description.Text.Trim(),
+                    Description = Ui.OptionalText(description.Text),
                     StartDate = GetDate(startDate),
                     EndDate = GetDate(endDate),
                     primaryGenreId = (primaryGenre.SelectedItem as ListChoice)?.Id

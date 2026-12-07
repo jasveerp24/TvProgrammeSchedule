@@ -8,7 +8,7 @@
     <ProjectReference Include="..\TvProgrammeSchedule.Core\TvProgrammeSchedule.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-  <Compile Include="..\TvProgrammeSchedule.WinForms\Forms\catalogueCardLayout.cs" Link="catalogueCardLayout.cs" />
+  <Compile Include="..\TvProgrammeSchedule.WinForms\Forms\CatalogueCardLayout.cs" Link="CatalogueCardLayout.cs" />
   <None Include="..\TvProgrammeSchedule.WinForms\appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
 </ItemGroup>
 </Project>

@@ -27,8 +27,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Button changeTimes = Ui.IconButton("Change times", "clock", true, "white");
         private readonly Button deleteEntry = Ui.IconButton("Delete", "trash-2", false, "red");
         private readonly Panel timeline = new Panel();
-        private scheduleTimeline? timelineView;
-        private readonly scheduleChannelColumn channelColumn;
+        private ScheduleTimeline? timelineView;
+        private readonly ScheduleChannelColumn channelColumn;
         private readonly Label detailStatus = Ui.Label("", 9, true);
         private readonly Button nowButton = Ui.IconButton("Now", "locate-fixed", false, "blue");
         private readonly Label detailDuration = Ui.Label("", 9, false);
@@ -43,16 +43,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label detailGenre = Ui.Label("", 9, false);
         private readonly Label detailRating = Ui.Label("", 9, false);
         private readonly Label detailDescription = Ui.Label("", 9, false);
-        private readonly broadcastArtworkSurface art;
-        private readonly artworkImageService imageService;
+        private readonly BroadcastArtworkSurface art;
+        private readonly ArtworkImageService imageService;
 
         public ScheduleForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
             InitializeComponent();
             Permissions.Require(Permissions.CanView(currentUser));
             session = currentUser;
-            imageService = new artworkImageService(new customArtworkService(options, session));
-            art = new broadcastArtworkSurface(imageService, "clapperboard", "blue") { BackColor = Color.White };
+            imageService = new ArtworkImageService(new CustomArtworkService(options, session));
+            art = new BroadcastArtworkSurface(imageService, "clapperboard", "blue") { BackColor = Color.White };
             channelService = new ChannelService(options);
             scheduleService = new ScheduleService(options);
             programmeService = new ProgrammeService(options);
@@ -72,7 +72,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 if (timeline.IsHandleCreated && !timeline.IsDisposed) timeline.BeginInvoke(new Action(loadVisibleArtwork));
             };
             Panel timelineArea = new() { Dock = DockStyle.Fill, BackColor = Color.White };
-            channelColumn = new scheduleChannelColumn(timeline);
+            channelColumn = new ScheduleChannelColumn(timeline);
             timelineArea.Controls.Add(timeline);
             timelineArea.Controls.Add(channelColumn);
             left.Controls.Add(timelineArea);
@@ -158,8 +158,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 BackColor = Color.White, Margin = Padding.Empty, WrapContents = true
             };
             legend.Controls.Add(createLegendItem("Scheduled", ColorTranslator.FromHtml("#D6E8FC"), ColorTranslator.FromHtml("#CDEFF3")));
-            if (preferencesService.account.highlightLiveBroadcasts) legend.Controls.Add(createLegendItem("On air", Ui.Blue, scheduleTimeline.accentColour(1)));
-            if (preferencesService.account.showCurrentTimeMarker) legend.Controls.Add(createLegendItem("Current time", Ui.currentTimeRed, Color.Empty));
+            if (PreferencesService.account.highlightLiveBroadcasts) legend.Controls.Add(createLegendItem("On air", Ui.Blue, ScheduleTimeline.accentColour(1)));
+            if (PreferencesService.account.showCurrentTimeMarker) legend.Controls.Add(createLegendItem("Current time", Ui.currentTimeRed, Color.Empty));
             nowButton.Size = new Size(90, 30);
             nowButton.Margin = new Padding(5, 0, 0, 0);
             nowButton.Anchor = AnchorStyles.Right | AnchorStyles.Top;
@@ -414,7 +414,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 int previousSelection = selectedEntry?.ScheduleId ?? 0;
                 Point previousScroll = timeline.AutoScrollPosition;
                 bool keepScroll = timelineView != null && timelineView.displayedDay == day;
-                scheduleTimeline canvas = new scheduleTimeline(day, firstHour, lastHour, channels, entries, ShowDetails, imageService);
+                ScheduleTimeline canvas = new ScheduleTimeline(day, firstHour, lastHour, channels, entries, ShowDetails, imageService);
                 canvas.liveTimeChanged += delegate
                 {
                     updateDetailStatus();
@@ -440,7 +440,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     timeline.ResumeLayout(true);
                 }
                 if (keepScroll) timeline.AutoScrollPosition = new Point(-previousScroll.X, -previousScroll.Y);
-                else if (preferencesService.account.jumpToCurrentTime && canvas.currentTimePosition >= 0)
+                else if (PreferencesService.account.jumpToCurrentTime && canvas.currentTimePosition >= 0)
                 {
                     int target = Math.Max(0, canvas.currentTimePosition - timeline.ClientSize.Width / 2);
                     timeline.AutoScrollPosition = new Point(target, 0);
@@ -504,15 +504,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 }
             }
 
-            detailTime.Text = "Time: " + preferencesService.formatDateTime(StartOf(entry), "dd MMM yyyy,") +
-                " - " + preferencesService.formatTime(EndOf(entry));
+            detailTime.Text = "Time: " + PreferencesService.formatDateTime(StartOf(entry), "dd MMM yyyy,") +
+                " - " + PreferencesService.formatTime(EndOf(entry));
             if (EndOf(entry).Date > StartOf(entry).Date)
             {
                 detailTime.Text += " (next day)";
             }
             detailChannel.Text = "Channel: " + channel.ChannelNum + " " + channel.Name;
             detailGenre.Text = "Genre: " + genreName;
-            detailRating.Text = "Audience rating: " + audienceRatingDisplay.format(programme.AudienceRating);
+            detailRating.Text = "Audience rating: " + AudienceRatingDisplay.format(programme.AudienceRating);
             detailDuration.Text = "Duration: " + Ui.DurationText(programme.DurationMinutes);
             detailDescription.Text = programme.Description ?? "";
         }
@@ -574,7 +574,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     await RefreshTimelineAsync();
                 }
             }
-            catch (Exception error) { Feedback.Error(error); }
+            catch (Exception error)
+            {
+                Feedback.Error(error);
+            }
         }
 
         private async void ChangeTimes()
@@ -612,7 +615,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Feedback.Success("Broadcast times updated.");
                 await RefreshTimelineAsync();
             }
-            catch (Exception error) { Feedback.Error(error); }
+            catch (Exception error)
+            {
+                Feedback.Error(error);
+            }
         }
 
         private async void DeleteBroadcast()
@@ -621,7 +627,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (entry == null) return;
             string title = entry.Programme?.Title ?? "this broadcast";
             if (!Feedback.Confirm(this, "Delete broadcast?",
-                "Remove '" + title + "' at " + preferencesService.formatTime(StartOf(entry)) + " from the schedule?",
+                "Remove '" + title + "' at " + PreferencesService.formatTime(StartOf(entry)) + " from the schedule?",
                 "Delete", true)) return;
             try
             {
@@ -634,7 +640,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 Feedback.Success("Broadcast removed from the schedule.");
                 await RefreshTimelineAsync();
             }
-            catch (Exception error) { Feedback.Error(error); }
+            catch (Exception error)
+            {
+                Feedback.Error(error);
+            }
         }
 
     }
@@ -655,6 +664,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
         public TimeSpan EndTime { get; private set; }
 
         private readonly List<Programme> programmeList;
+        private readonly List<ListChoice> programmeChoices = new List<ListChoice>();
+        private const int maximumVisibleProgrammes = 10;
         private readonly Label endLabel = Ui.Label("End time (from duration)", 9, false);
 
         public BroadcastDialog(List<Channel> channels, List<Programme> programmes, DateTime initialDate, Schedule? existing)
@@ -673,7 +684,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 headerIcon = "clock";
             }
 
-            popupStyle.configure(this, windowTitle, new Size(540, 505));
+            PopupStyle.configure(this, windowTitle, new Size(540, 505));
             BackColor = Ui.Background;
             DoubleBuffered = true;
 
@@ -703,7 +714,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             body.Controls.Add(card);
             layout.Controls.Add(body, 0, 0);
 
-            Panel tile = popupStyle.createIconTile(headerIcon, "blue", Ui.PaleBlue);
+            Panel tile = PopupStyle.createIconTile(headerIcon, "blue", Ui.PaleBlue);
             tile.Location = new Point(20, 18);
             Label header = Ui.Label(title, 19, true);
             header.Font = Ui.DisplayFont(19);
@@ -718,20 +729,31 @@ namespace TvProgrammeSchedule.WinForms.Forms
             foreach (Channel c in channels.OrderBy(c => c.ChannelNum))
                 channel.Items.Add(new ListChoice(c.ChannelId, c.ChannelNum + "  " + c.Name));
             foreach (Programme p in programmes.OrderBy(p => p.Title))
-                programme.Items.Add(new ListChoice(p.ProgrammeId, p.Title + " (" + Ui.DurationText(p.DurationMinutes) + ")"));
+                programmeChoices.Add(new ListChoice(p.ProgrammeId, p.Title + " (" + Ui.DurationText(p.DurationMinutes) + ")"));
+            programme.Items.AddRange(programmeChoices.ToArray());
 
             day.Format = DateTimePickerFormat.Custom;
             day.CustomFormat = "ddd dd MMM yyyy";
             start.Format = DateTimePickerFormat.Custom;
-            start.CustomFormat = preferencesService.timePattern;
+            start.CustomFormat = PreferencesService.timePattern;
             start.ShowUpDown = true;
             end.Format = DateTimePickerFormat.Custom;
-            end.CustomFormat = preferencesService.timePattern;
+            end.CustomFormat = PreferencesService.timePattern;
             end.ShowUpDown = true;
             end.Enabled = false;
 
             addBroadcastField(card, channel, Ui.Label("Channel", 10, true), "radio-tower", 20, 86, 468, 0);
-            addBroadcastField(card, programme, Ui.Label("Programme", 10, true), "clapperboard", 20, 156, 468, 1);
+            string programmeLabel = "Programme";
+            if (!editing)
+            {
+                programmeLabel = "Programme (type to search)";
+            }
+            addBroadcastField(card, programme, Ui.Label(programmeLabel, 10, true), "clapperboard", 20, 156, 468, 1);
+            if (!editing)
+            {
+                // After addBroadcastField, which sets the font the row height depends on.
+                makeProgrammeSearchable();
+            }
             addBroadcastField(card, day, Ui.Label("Date", 10, true), "calendar-days", 20, 226, 468, 2);
             addBroadcastField(card, start, Ui.Label("Start time", 10, true), "clock", 20, 296, 226, 3);
             endLabel.Font = Ui.SharedFont("Segoe UI", 9, FontStyle.Bold);
@@ -778,15 +800,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             start.ValueChanged += delegate { ShowEndTime(); };
             ShowEndTime();
 
-            FlowLayoutPanel footer = popupStyle.createFooter();
+            FlowLayoutPanel footer = PopupStyle.createFooter();
             footer.TabIndex = 1;
             Button save = Ui.IconButton("Save", "check", true);
             save.Click += Save;
-            popupStyle.addAction(footer, save, 1);
+            PopupStyle.addAction(footer, save, 1);
             save.Width = 144;
             Button cancel = Ui.IconButton("Cancel", "x", false, "muted");
             cancel.DialogResult = DialogResult.Cancel;
-            popupStyle.addAction(footer, cancel, 0);
+            PopupStyle.addAction(footer, cancel, 0);
             layout.Controls.Add(footer, 0, 1);
             Controls.Add(layout);
             AcceptButton = save;
@@ -830,6 +852,65 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Controls.AddRange(new Control[] { icon, label, shell });
         }
 
+        // Typing in the box narrows the list to programmes whose title contains the text.
+        private void makeProgrammeSearchable()
+        {
+            programme.DropDownStyle = ComboBoxStyle.DropDown;
+            programme.AutoCompleteMode = AutoCompleteMode.None;
+            programme.MaxDropDownItems = maximumVisibleProgrammes;
+            programme.DropDownHeight = listHeight(programme.Items.Count);
+            programme.TextUpdate += delegate { filterProgrammes(); };
+            programme.Leave += delegate { pickTypedProgramme(); };
+        }
+
+        private void filterProgrammes()
+        {
+            string typed = programme.Text;
+            string search = typed.Trim();
+            List<ListChoice> matches = programmeChoices
+                .Where(choice => choice.Text.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+            // Close the list and clear the highlight first; changing an open list's rows crashes WinForms.
+            programme.DroppedDown = false;
+            programme.SelectedIndex = -1;
+            programme.BeginUpdate();
+            programme.Items.Clear();
+            programme.Items.AddRange(matches.ToArray());
+            programme.EndUpdate();
+            programme.DropDownHeight = listHeight(matches.Count);
+            programme.DroppedDown = matches.Count > 0;
+            // Clearing the list also clears the box, so put the typed text back.
+            programme.Text = typed;
+            programme.SelectionStart = typed.Length;
+            // An open list hides the mouse pointer.
+            Cursor.Current = Cursors.Default;
+            ShowEndTime();
+        }
+
+        // At most 10 rows are shown; the rest are reached with the scroll bar.
+        private int listHeight(int rows)
+        {
+            int shown = Math.Clamp(rows, 1, maximumVisibleProgrammes);
+            return programme.ItemHeight * shown + 2;
+        }
+
+        // Leaving the box with one match, or an exact title, picks it.
+        private void pickTypedProgramme()
+        {
+            if (programme.SelectedItem != null) return;
+            foreach (object item in programme.Items)
+            {
+                if (item is ListChoice choice && string.Equals(choice.Text, programme.Text.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    programme.SelectedItem = item;
+                    return;
+                }
+            }
+            if (programme.Items.Count == 1)
+            {
+                programme.SelectedIndex = 0;
+            }
+        }
+
         private static void SelectChoice(ComboBox combo, int id)
         {
             foreach (object item in combo.Items)
@@ -857,7 +938,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private void ShowEndTime()
         {
             Programme? chosen = SelectedProgramme();
-            if (chosen == null || chosen.DurationMinutes < 1)
+            if (chosen == null)
+            {
+                end.Value = start.Value;
+                endLabel.Text = "End time (choose a programme)";
+                return;
+            }
+            if (chosen.DurationMinutes < 1)
             {
                 end.Value = start.Value;
                 endLabel.Text = "End time (no duration set)";

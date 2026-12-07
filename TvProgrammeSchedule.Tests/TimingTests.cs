@@ -23,8 +23,15 @@ public class TimingTests
 {
     private static readonly int[] Sizes = { 1_000, 10_000, 100_000 };
 
-    private static Channel Ch(int id, string name = "") =>
-        new() { ChannelId = id, Name = name == "" ? "Channel " + id : name, ChannelNum = id, Timezone = "UTC+0" };
+    private static Channel Ch(int id, string name = "")
+    {
+        if (name == "")
+        {
+            name = "Channel " + id;
+        }
+
+        return new() { ChannelId = id, Name = name, ChannelNum = id, Timezone = "UTC+0" };
+    }
 
     private static Programme Prog(int id, string title) =>
         new() { ProgrammeId = id, Title = title, GenreId = 1 };

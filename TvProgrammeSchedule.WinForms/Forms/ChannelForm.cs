@@ -41,7 +41,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private bool saving;
         private TimeSpan lastLoadDuration;
         private int editingId;
-        private editorTransition editorMotion = null!;
+        private EditorTransition editorMotion = null!;
         private bool editorInitialized;
         private bool refreshing;
 
@@ -203,8 +203,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     genreChoices.Items.Add(genre, checkedGenreIds.Contains(genre.GenreId));
 
                 refreshing = true;
-                try { FillTimezones(); }
-                finally { refreshing = false; }
+                try
+                {
+                    FillTimezones();
+                }
+                finally
+                {
+                    refreshing = false;
+                }
                 RefreshGrid(true);
 
                 lastLoadDuration = result.Elapsed;
@@ -257,7 +263,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             timezoneFilter.Items.Clear();
             timezoneFilter.Items.Add("All Timezones");
             foreach (string value in values) timezoneFilter.Items.Add(value);
-            timezoneFilter.SelectedItem = chosen != null && values.Contains(chosen) ? chosen : "All Timezones";
+            if (chosen != null && values.Contains(chosen)) timezoneFilter.SelectedItem = chosen;
+            else timezoneFilter.SelectedItem = "All Timezones";
         }
 
         private void RefreshGrid(bool reloadEditor = false)
@@ -282,9 +289,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     int row = grid.Rows.Add(c.ChannelNum, c.Name, c.Timezone);
                     grid.Rows[row].Tag = c;
                 }
-                editorTransition.restoreSelection<Channel>(grid, editingId, canEdit, record => record.ChannelId);
+                EditorTransition.restoreSelection<Channel>(grid, editingId, canEdit, record => record.ChannelId);
             }
-            finally { refreshing = false; }
+            finally
+            {
+                refreshing = false;
+            }
 
             if (!canEdit)
             {
@@ -346,11 +356,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 foreach (Schedule item in entries)
                 {
                     string title = item.Programme?.Title ?? "Unknown programme";
-                    associated.Items.Add(preferencesService.formatTime(DateTime.Today.Add(item.StartTime)) + "  " + title);
+                    associated.Items.Add(PreferencesService.formatTime(DateTime.Today.Add(item.StartTime)) + "  " + title);
                 }
                 if (entries.Count == 0) emptyMessage.Text = "No broadcasts scheduled today.";
             }
-            catch (Exception error) { Feedback.Error(error); }
+            catch (Exception error)
+            {
+                Feedback.Error(error);
+            }
         }
 
         private void startAdding()
@@ -368,7 +381,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 grid.CurrentCell = null;
                 grid.ClearSelection();
             }
-            finally { refreshing = wasRefreshing; }
+            finally
+            {
+                refreshing = wasRefreshing;
+            }
             selectionVersion++;
             genresLoading = false;
             for (int i = 0; i < genreChoices.Items.Count; i++) genreChoices.SetItemChecked(i, false);
@@ -418,10 +434,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
                 bool refreshed = await LoadChannelsAsync();
                 if (creating) ClearEditor();
-                Feedback.Success(refreshed ? "Channel saved."
-                    : "Channel saved, but the screen could not refresh. Click Refresh.");
+                if (refreshed) Feedback.Success("Channel saved.");
+                else Feedback.Success("Channel saved, but the screen could not refresh. Click Refresh.");
             }
-            catch (Exception error) { Feedback.Error(error); }
+            catch (Exception error)
+            {
+                Feedback.Error(error);
+            }
             finally
             {
                 saving = false;
@@ -481,10 +500,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     if (!await channelService.DeleteAsync(c.ChannelId))
                         throw new ArgumentException("This channel no longer exists.");
                     bool refreshed = await LoadChannelsAsync();
-                    Feedback.Success(refreshed ? "Channel deleted."
-                        : "Channel deleted, but the screen could not refresh. Click Refresh.");
+                    if (refreshed) Feedback.Success("Channel deleted.");
+                    else Feedback.Success("Channel deleted, but the screen could not refresh. Click Refresh.");
                 }
-                catch (Exception error) { Feedback.Error(error); }
+                catch (Exception error)
+                {
+                    Feedback.Error(error);
+                }
                 finally
                 {
                     saving = false;

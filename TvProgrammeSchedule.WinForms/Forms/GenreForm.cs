@@ -26,7 +26,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         private readonly Label footer = Ui.Label("", 8, false);
         private List<Genre> allGenres = new List<Genre>();
         private int editingId;
-        private editorTransition editorMotion = null!;
+        private EditorTransition editorMotion = null!;
         private bool editorInitialized;
         private bool refreshing;
 
@@ -127,7 +127,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 allGenres = await genreService.GetAllAsync();
                 RefreshGrid(true);
             }
-            catch (Exception error) { Feedback.Error(error); }
+            catch (Exception error)
+            {
+                Feedback.Error(error);
+            }
         }
 
         private void RefreshGrid(bool reloadEditor = false)
@@ -149,9 +152,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     int row = grid.Rows.Add(g.Name, g.Description ?? "");
                     grid.Rows[row].Tag = g;
                 }
-                editorTransition.restoreSelection<Genre>(grid, editingId, canEdit, record => record.GenreId);
+                EditorTransition.restoreSelection<Genre>(grid, editingId, canEdit, record => record.GenreId);
             }
-            finally { refreshing = false; }
+            finally
+            {
+                refreshing = false;
+            }
             footer.Text = genres.Count + " genre(s) displayed";
             if (!canEdit)
             {
@@ -203,7 +209,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 grid.CurrentCell = null;
                 grid.ClearSelection();
             }
-            finally { refreshing = wasRefreshing; }
+            finally
+            {
+                refreshing = wasRefreshing;
+            }
             editingId = 0;
             if (canEdit) editorMotion.setMode("Add", "Add genre");
             else editorMotion.setMode("Details", "Genre details");
@@ -217,7 +226,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             {
                 Permissions.Require(Permissions.CanManageProgrammes(session));
                 string genreName = name.Text.Trim();
-                string? genreDescription = string.IsNullOrWhiteSpace(description.Text) ? null : description.Text.Trim();
+                string? genreDescription = Ui.OptionalText(description.Text);
 
                 bool creating = editingId == 0;
                 if (creating)
@@ -233,7 +242,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 if (creating) ClearEditor();
                 Feedback.Success("Genre saved.");
             }
-            catch (Exception error) { Feedback.Error(error); }
+            catch (Exception error)
+            {
+                Feedback.Error(error);
+            }
         }
 
         private async void GridAction(object? sender, DataGridViewCellEventArgs e)
@@ -258,7 +270,10 @@ namespace TvProgrammeSchedule.WinForms.Forms
                     await LoadGenresAsync();
                     Feedback.Success("Genre deleted.");
                 }
-                catch (Exception error) { Feedback.Error(error); }
+                catch (Exception error)
+                {
+                    Feedback.Error(error);
+                }
             }
         }
     }

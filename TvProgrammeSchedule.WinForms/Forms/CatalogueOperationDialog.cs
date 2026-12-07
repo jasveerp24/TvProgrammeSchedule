@@ -1,0 +1,197 @@
+namespace TvProgrammeSchedule.WinForms.Forms;
+
+// Keep the operation visible until it settles, then let the administrator review the result.
+internal sealed class CatalogueOperationDialog : Form
+{
+    private readonly Label heading;
+    private readonly TextBox message;
+    private readonly CatalogueProgressTrack progress;
+    private readonly Button cancel;
+    private readonly Button dismiss = Ui.Button("Close", true);
+    private readonly PictureBox icon;
+    private readonly CheckmarkAnimation successIcon;
+    private readonly Action requestCancellation;
+    private bool running;
+    private readonly System.Windows.Forms.Timer spinnerTimer = new() { Interval = 16 };
+    private readonly System.Diagnostics.Stopwatch spinnerClock = new();
+
+    internal CatalogueOperationDialog(Label heading, TextBox message, CatalogueProgressTrack progress,
+        Button cancel, Action requestCancellation)
+    {
+        this.heading = heading;
+        this.message = message;
+        this.progress = progress;
+        this.cancel = cancel;
+        this.requestCancellation = requestCancellation;
+        PopupStyle.configure(this, "ChannelGuru — Catalogue Manager", new Size(540, 322));
+        DoubleBuffered = true;
+        TableLayoutPanel rows = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, Margin = Padding.Empty };
+        rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        rows.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
+        rows.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        rows.RowStyles.Add(new RowStyle(SizeType.Absolute, 66));
+        rows.Controls.Add(PopupStyle.createHeader("Catalogue operation"), 0, 0);
+
+        // Start at the final size (540 x 322 minus the 64 header and 66 footer) so the anchored
+        // children below keep their right and bottom edges inside the window.
+        Panel body = new Panel { Size = new Size(540, 192), Dock = DockStyle.Fill, Margin = Padding.Empty, BackColor = Color.White };
+        Panel tile = new RoundedSurfacePanel { Location = new Point(20, 20), Size = new Size(48, 48), BackColor = Ui.PaleBlue, cornerRadius = 10 };
+        icon = new PictureBox { Size = new Size(26, 26), SizeMode = PictureBoxSizeMode.CenterImage, Location = new Point(11, 11), Image = Ui.SmallIcon("loader-circle", "blue", 25) };
+        successIcon = new CheckmarkAnimation { Size = new Size(40, 40), Location = new Point(4, 4), Visible = false };
+        tile.Controls.AddRange(new Control[] { icon, successIcon });
+        icon.Paint += delegate(object? sender, PaintEventArgs e)
+        {
+            if (!running || !PreferencesService.animationsEnabled || SystemInformation.HighContrast) return;
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using Pen pen = new Pen(Ui.Blue, 2.3f)
+            {
+                StartCap = System.Drawing.Drawing2D.LineCap.Round,
+                EndCap = System.Drawing.Drawing2D.LineCap.Round
+            };
+            float angle = (float)(spinnerClock.Elapsed.TotalMilliseconds % 900 / 900 * 360);
+            e.Graphics.DrawArc(pen, 4, 4, 18, 18, angle, 270);
+        };
+        spinnerTimer.Tick += delegate
+        {
+            if (!running || !Visible || !PreferencesService.animationsEnabled)
+            {
+                spinnerTimer.Stop();
+                if (running) icon.Image = Ui.SmallIcon("loader-circle", "blue", 25);
+            }
+            icon.Invalidate();
+        };
+        Disposed += delegate { spinnerTimer.Dispose(); spinnerClock.Stop(); };
+        heading.AutoSize = false;
+        heading.Font = Ui.DisplayFont(13);
+        heading.SetBounds(84, 17, 434, 48);
+        heading.TextAlign = ContentAlignment.MiddleLeft;
+        heading.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        progress.Dock = DockStyle.None;
+        progress.SetBounds(22, 83, 496, 8);
+        progress.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        message.Dock = DockStyle.None;
+        message.SetBounds(22, 105, 496, 80);
+        message.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
+        message.Font = Ui.SharedFont("Segoe UI", 10);
+        message.ForeColor = Ui.LabelInk;
+        message.BorderStyle = BorderStyle.None;
+        message.ScrollBars = ScrollBars.Vertical;
+        message.TabStop = false;
+        body.Controls.AddRange(new Control[] { tile, heading, progress, message });
+        rows.Controls.Add(body, 0, 1);
+        FlowLayoutPanel footer = PopupStyle.createFooter();
+        PopupStyle.addAction(footer, dismiss, 0);
+        PopupStyle.addAction(footer, cancel, 1);
+        cancel.Width = 160;
+        dismiss.Width = 148;
+        cancel.Image = Ui.SmallIcon("x", "muted", 15);
+        cancel.TextImageRelation = TextImageRelation.ImageBeforeText;
+        dismiss.Click += delegate { Hide(); };
+        rows.Controls.Add(footer, 0, 2);
+        Controls.Add(rows);
+        heading.ForeColorChanged += delegate
+        {
+            if (IsDisposed) return;
+            progress.setTone(heading.ForeColor);
+            if (heading.ForeColor == Ui.Red)
+            {
+                icon.Image = Ui.SmallIcon("info", "red", 25);
+            }
+            else
+            {
+                icon.Image = Ui.SmallIcon("loader-circle", "blue", 25);
+            }
+        };
+    }
+
+    internal void begin(Form? owner)
+    {
+        if (IsDisposed) return;
+        running = true;
+        successIcon.Visible = false;
+        icon.Visible = true;
+        icon.Image = Ui.SmallIcon("loader-circle", "blue", 25);
+        if (icon.Parent != null) icon.Parent.BackColor = Ui.PaleBlue;
+        progress.setTone(Ui.Blue);
+        cancel.Visible = true;
+        dismiss.Visible = false;
+        AcceptButton = null;
+        CancelButton = null;
+        dismiss.DialogResult = DialogResult.None;
+        DialogResult = DialogResult.None;
+        if (!Visible)
+        {
+            if (owner != null && !owner.IsDisposed)
+            {
+                Location = new Point(owner.Left + (owner.Width - Width) / 2, owner.Top + (owner.Height - Height) / 2);
+                StartPosition = FormStartPosition.Manual;
+                Show(owner);
+            }
+            else
+            {
+                StartPosition = FormStartPosition.CenterScreen;
+                Show();
+            }
+        }
+        Activate();
+        if (PreferencesService.animationsEnabled && !SystemInformation.HighContrast)
+        {
+            icon.Image = null;
+            spinnerClock.Restart();
+            spinnerTimer.Start();
+        }
+    }
+
+    internal void finish(bool proposalReady, bool success)
+    {
+        if (IsDisposed) return;
+        running = false;
+        spinnerTimer.Stop();
+        spinnerClock.Stop();
+        cancel.Visible = false;
+        dismiss.Text = "Close";
+        if (proposalReady)
+        {
+            dismiss.Text = "Review selection";
+            icon.Image = Ui.SmallIcon("clipboard-check", "blue", 25);
+            progress.setTone(Ui.Blue);
+        }
+        else if (success)
+        {
+            if (icon.Parent != null) icon.Parent.BackColor = Ui.LightGreen;
+            icon.Visible = false;
+            successIcon.Visible = true;
+            successIcon.start();
+        }
+        else if (heading.ForeColor == Ui.Red)
+        {
+            icon.Image = Ui.SmallIcon("info", "red", 25);
+            if (icon.Parent != null) icon.Parent.BackColor = Ui.LightRed;
+        }
+        else
+        {
+            icon.Image = Ui.SmallIcon("info", "blue", 25);
+        }
+        dismiss.Visible = true;
+        AcceptButton = dismiss;
+        CancelButton = dismiss;
+        dismiss.Focus();
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;
+            if (running)
+            {
+                requestCancellation();
+            }
+            else
+            {
+                Hide();
+            }
+        }
+        base.OnFormClosing(e);
+    }
+}

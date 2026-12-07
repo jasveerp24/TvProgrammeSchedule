@@ -12,7 +12,7 @@ namespace TvProgrammeSchedule.Tests
 {
     // Tests for changing a user's password
     [TestClass]
-    public class changePasswordTests
+    public class ChangePasswordTests
     {
         private const string davePassword = "DavePass#1";
         private const string newDavePassword = "NewDavePass#2";
