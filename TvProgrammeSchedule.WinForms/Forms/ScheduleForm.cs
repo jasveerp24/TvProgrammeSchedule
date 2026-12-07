@@ -665,6 +665,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
 
         private readonly List<Programme> programmeList;
         private readonly List<ListChoice> programmeChoices = new List<ListChoice>();
+        private const int maximumVisibleProgrammes = 10;
         private readonly Label endLabel = Ui.Label("End time (from duration)", 9, false);
 
         public BroadcastDialog(List<Channel> channels, List<Programme> programmes, DateTime initialDate, Schedule? existing)
@@ -746,9 +747,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (!editing)
             {
                 programmeLabel = "Programme (type to search)";
-                makeProgrammeSearchable();
             }
             addBroadcastField(card, programme, Ui.Label(programmeLabel, 10, true), "clapperboard", 20, 156, 468, 1);
+            if (!editing)
+            {
+                // After addBroadcastField, which sets the font the row height depends on.
+                makeProgrammeSearchable();
+            }
             addBroadcastField(card, day, Ui.Label("Date", 10, true), "calendar-days", 20, 226, 468, 2);
             addBroadcastField(card, start, Ui.Label("Start time", 10, true), "clock", 20, 296, 226, 3);
             endLabel.Font = Ui.SharedFont("Segoe UI", 9, FontStyle.Bold);
@@ -852,6 +857,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
         {
             programme.DropDownStyle = ComboBoxStyle.DropDown;
             programme.AutoCompleteMode = AutoCompleteMode.None;
+            programme.MaxDropDownItems = maximumVisibleProgrammes;
+            programme.DropDownHeight = listHeight(programme.Items.Count);
             programme.TextUpdate += delegate { filterProgrammes(); };
             programme.Leave += delegate { pickTypedProgramme(); };
         }
@@ -862,10 +869,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             string search = typed.Trim();
             List<ListChoice> matches = programmeChoices
                 .Where(choice => choice.Text.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+            // Close the list and clear the highlight first; changing an open list's rows crashes WinForms.
+            programme.DroppedDown = false;
+            programme.SelectedIndex = -1;
             programme.BeginUpdate();
             programme.Items.Clear();
             programme.Items.AddRange(matches.ToArray());
             programme.EndUpdate();
+            programme.DropDownHeight = listHeight(matches.Count);
             programme.DroppedDown = matches.Count > 0;
             // Clearing the list also clears the box, so put the typed text back.
             programme.Text = typed;
@@ -873,6 +884,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             // An open list hides the mouse pointer.
             Cursor.Current = Cursors.Default;
             ShowEndTime();
+        }
+
+        // At most 10 rows are shown; the rest are reached with the scroll bar.
+        private int listHeight(int rows)
+        {
+            int shown = Math.Clamp(rows, 1, maximumVisibleProgrammes);
+            return programme.ItemHeight * shown + 2;
         }
 
         // Leaving the box with one match, or an exact title, picks it.
