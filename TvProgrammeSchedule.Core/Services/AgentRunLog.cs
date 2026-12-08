@@ -12,8 +12,7 @@ public class AgentRunRecord
     public List<string> toolCalls { get; set; } = new List<string>();
     public AgentImportProposal? proposal { get; set; }
     public string decision { get; set; } = string.Empty;
-    public List<string> approvedTitles { get; set; } = new List<string>(); 
-        public string apiKeyName { get; set; } = "GEMINI_API_KEY";  // filled on Approve
+    public List<string> approvedTitles { get; set; } = new List<string>();   // filled on Approve
 }
 
 // Appends each run as one JSON line, so the file can be read in Notepad or loaded line by line.
