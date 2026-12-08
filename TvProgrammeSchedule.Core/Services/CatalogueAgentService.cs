@@ -111,13 +111,13 @@ public class CatalogueAgentService
             }
             timeout.Token.ThrowIfCancellationRequested();
         }
-        catch (HttpOperationException exception)
-            when (exception.StatusCode == HttpStatusCode.TooManyRequests)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            throw new InvalidOperationException("Gemini is rate-limited or its quota is exhausted. " +
-                "Try again later, or use Run without AI.", exception);
-        }
+        //catch (HttpOperationException exception)
+            //when (exception.StatusCode == HttpStatusCode.TooManyRequests)
+        //{
+            //cancellationToken.ThrowIfCancellationRequested();
+            //throw new InvalidOperationException("Gemini is rate-limited or its quota is exhausted. " +
+               // "Try again later, or use Run without AI.", exception);
+        //}
         catch (HttpOperationException exception)
             when (exception.StatusCode == HttpStatusCode.ServiceUnavailable)
         {
