@@ -66,7 +66,7 @@ public static class AgentImportRequestValidator
     public const int maximumMovies = 200;
     public const int maximumSeries = 30;
     public const int maximumEpisodesPerSeries = 12;
-    public const int maximumEpisodes = 299;
+    public const int maximumEpisodes = 300;
     public const int maximumDescriptionLength = 300;
 
     // Returns null when the request is valid, otherwise a message for the admin.
