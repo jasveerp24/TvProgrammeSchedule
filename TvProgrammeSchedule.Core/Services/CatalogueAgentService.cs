@@ -322,12 +322,12 @@ public class CatalogueAgentService
         }
         catch (ArgumentException exception)
         {
-            proposal.selectionProblem = exception.Message;
+                       throw;
         }
         catch (InvalidDataException exception)
         {
             // The selection is exact or nothing; the admin sees how far it got.
-            proposal.selectionProblem = exception.Message;
+                        throw;
         }
     }
 
