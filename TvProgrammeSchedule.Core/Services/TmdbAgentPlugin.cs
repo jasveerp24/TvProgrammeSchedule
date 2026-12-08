@@ -188,12 +188,12 @@ public class TmdbAgentPlugin
         [Description("Series match phrase used in the series availability check, when seriesMatchKind is set")] string seriesMatchText = "",
         [Description("Named series, each with its own seasons, exact episodes and episode count; when given they replace the series match and seriesCount must equal their number")] SeriesPick[]? seriesPicks = null)
     {
-        //if (movieCount < 0 || movieCount > request.movieCount ||
-            //seriesCount < 0 || seriesCount > request.seriesCount)
-       // {
-            //return Task.FromResult(
-               //"Rejected: a count is above the administrator's number.");
-        //}
+        if (movieCount < 0 || movieCount > request.movieCount ||
+            seriesCount < 0 || seriesCount > request.seriesCount)
+        {
+            return Task.FromResult(
+                "Rejected: a count is above the administrator's number.");
+        }
         string? problem = checkFilters(minimumRating, minimumVotes, language);
         if (problem != null)
         {
