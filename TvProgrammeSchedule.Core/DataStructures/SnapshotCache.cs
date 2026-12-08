@@ -149,7 +149,7 @@ public sealed class SnapshotCache<T> where T : class
                 "This would wait for itself forever.");
         }
 
-        //await gate.WaitAsync();
+        await gate.WaitAsync();
         insideGate.Value = true;
 
         try
@@ -159,7 +159,7 @@ public sealed class SnapshotCache<T> where T : class
         finally
         {
             insideGate.Value = false;
-            //gate.Release();
+            gate.Release();
         }
     }
 
@@ -211,7 +211,7 @@ public sealed class SnapshotCache<T> where T : class
             throw new InvalidOperationException("Put and Remove must be called inside WriteAsync.");
         }
 
-        //tableLock.Write(() =>
+        tableLock.Write(() =>
         {
             if (table == null)
             {
@@ -227,7 +227,7 @@ public sealed class SnapshotCache<T> where T : class
                 // SQL has already saved, so throw the table away. The next read reloads it.
                 table = null;
             }
-        };
+        });
     }
 
     private async Task EnsureLoadedAsync()
