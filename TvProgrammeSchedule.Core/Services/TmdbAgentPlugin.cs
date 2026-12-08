@@ -133,7 +133,8 @@ public class TmdbAgentPlugin
                 {
                     if (filters.hasMatch && !sampledIds.Add(id)) continue;
                     checkedCount++;
-                    if ((type == "movie" && !existingMovieIds.Contains(id)) ||
+                                        // if ((type == "movie" && !existingMovieIds.Contains(id)) ||
+                    if ((type == "movie") ||
                         (type == "tv" && !existingSeriesIds.Contains(id)))
                     {
                         newCount++;
