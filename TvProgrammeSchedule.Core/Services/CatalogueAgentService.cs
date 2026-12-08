@@ -45,7 +45,7 @@ public class CatalogueAgentService
         IChatCompletionService? testChat)
     {
         this.session = session ?? throw new ArgumentNullException(nameof(session));
-        //Permissions.Require(Permissions.CanManageUsers(session));
+        Permissions.Require(Permissions.CanManageUsers(session));
         this.options = options ?? throw new ArgumentNullException(nameof(options));
         this.apiClient = apiClient ?? throw new ArgumentNullException(nameof(apiClient));
         this.testChat = testChat;
