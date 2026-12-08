@@ -106,8 +106,7 @@ public class SeriesService
 
             // Same lock as schedule bookings: the date check and the save cannot be split
             // by another user booking an episode outside the new dates
-                       // await using (IDbContextTransaction? transaction = await ScheduleDbLock.BeginAsync(db))
-            await using (IDbContextTransaction? transaction = null)
+            await using (IDbContextTransaction? transaction = await ScheduleDbLock.BeginAsync(db))
             {
                 series = await db.SeriesList.FindAsync(id);
 
@@ -124,7 +123,6 @@ public class SeriesService
                         throw new ArgumentException(
                             "Some episodes of this series are scheduled outside the new start/end dates. Move or remove those broadcasts first.");
                     }
-                                        await Task.Delay(500);
 
                     bool genreChanged = updatePrimaryGenre && series.primaryGenreId != changes.primaryGenreId;
                     series.SeriesName = changes.SeriesName.Trim();
