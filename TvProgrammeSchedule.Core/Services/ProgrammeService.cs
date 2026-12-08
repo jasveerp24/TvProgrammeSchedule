@@ -42,7 +42,7 @@ public class ProgrammeService
 
     public Task RefreshAsync()
     {
-        return Task.CompletedTask;
+        return cache.RefreshAsync();
     }
 
     public async Task<List<Programme>> GetByGenreAsync(int genreId)
