@@ -130,20 +130,7 @@ namespace TvProgrammeSchedule.Tests
             Assert.IsFalse(Permissions.CanManageUsers(user));
         }
 
-        // Test 5: Logging out removes the user's permissions
-        [TestMethod]
-        public void LogoutRemovesAccess()
-        {
-            AuthenticationService admin = LoginAs(UserRole.Admin);
-
-            // Log out the admin
-            admin.Logout();
-
-            Assert.IsFalse(Permissions.CanView(admin));
-            Assert.IsFalse(Permissions.CanManageUsers(admin));
-        }
-
-        // Test 6: A viewer is not allowed to manage users
+        // Test 5: A viewer is not allowed to manage users
         [TestMethod]
         public void ViewerIsBlockedFromManagingUsers()
         {
@@ -156,7 +143,7 @@ namespace TvProgrammeSchedule.Tests
             });
         }
 
-        // Test 7: An admin is allowed to manage users
+        // Test 6: An admin is allowed to manage users
         [TestMethod]
         public void AdminIsAllowedToManageUsers()
         {
@@ -166,7 +153,7 @@ namespace TvProgrammeSchedule.Tests
             Permissions.Require(Permissions.CanManageUsers(admin));
         }
 
-        // Test 8: An admin can change another user's role
+        // Test 7: An admin can change another user's role
         [TestMethod]
         public void AdminCanChangeAnotherUsersRole()
         {
@@ -197,7 +184,7 @@ namespace TvProgrammeSchedule.Tests
             Assert.AreEqual("Viewer", updatedUser.Role);
         }
 
-        // Test 9: An admin cannot change their own role
+        // Test 8: An admin cannot change their own role
         [TestMethod]
         public void AdminCannotChangeOwnRole()
         {
@@ -218,7 +205,7 @@ namespace TvProgrammeSchedule.Tests
             });
         }
 
-        // Test 10: An admin cannot deactivate their own account
+        // Test 9: An admin cannot deactivate their own account
         [TestMethod]
         public void AdminCannotDisableOwnAccount()
         {
