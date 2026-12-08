@@ -181,10 +181,7 @@ public class ProgrammeService
                     await CheckParentsExistAsync(db, changes);
                     await CheckEpisodeIsFreeAsync(db, changes, id);
 
-                    if (changes.SeriesId != null && changes.SeriesId != programme.SeriesId)
-                    {
-                        await CheckBroadcastsFitSeriesAsync(db, id, changes.SeriesId.Value);
-                    }
+                    
 
                     bool genreChanged = programme.GenreId != changes.GenreId;
                     int? oldImageId = programme.customImageId;
