@@ -141,8 +141,7 @@ public class CatalogueAgentService
         {
             plugin.proposal.explanation = reply.Content;
         }
-        // return plugin.proposal;
-        return plugin.proposal ?? new AgentImportProposal();
+        return plugin.proposal;
     }
 
     // Turns the "What do you wish to import?" message into the form's values.
