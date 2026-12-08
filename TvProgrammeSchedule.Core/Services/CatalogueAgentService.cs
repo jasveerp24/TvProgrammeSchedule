@@ -70,10 +70,10 @@ public class CatalogueAgentService
     {
         Permissions.Require(Permissions.CanManageUsers(session));
         string? problem = AgentImportRequestValidator.validate(request);
-        //if (problem != null)
-        //{
-            //throw new ArgumentException(problem, nameof(request));
-       // }
+        if (problem != null)
+        {
+            throw new ArgumentException(problem, nameof(request));
+        }
 
         HashSet<int> existingMovieIds = await loadExistingMovieIdsAsync(cancellationToken);
         HashSet<int> existingSeriesIds = await loadExistingSeriesIdsAsync(cancellationToken);
