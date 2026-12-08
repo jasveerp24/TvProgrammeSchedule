@@ -434,11 +434,11 @@ public class CatalogueAgentService
         else
         {
             string? apiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
-            if (string.IsNullOrWhiteSpace(apiKey))
-            {
-                throw new InvalidOperationException(
-                    "GEMINI_API_KEY is not set. Add it to your .env file.");
-            }
+           // if (string.IsNullOrWhiteSpace(apiKey))
+            //{
+              //  throw new InvalidOperationException(
+                   // "GEMINI_API_KEY is not set. Add it to your .env file.");
+           // }
             builder.AddOpenAIChatCompletion(modelId: resolveGeminiModel(
                     Environment.GetEnvironmentVariable("GEMINI_MODEL")),
                 endpoint: new Uri(geminiAddress), apiKey: apiKey);
