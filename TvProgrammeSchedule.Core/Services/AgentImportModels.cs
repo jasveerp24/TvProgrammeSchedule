@@ -41,7 +41,7 @@ public class AgentImportProposal
     // until the admin approves. Nothing is written to the database before that.
     [JsonIgnore]
     public TmdbDatasetPreview? preview { get; set; }
-    [JsonIgnore]
+    //[JsonIgnore]
     public TmdbDatasetManifest? manifest { get; set; }
     public string selectionProblem { get; set; } = string.Empty;   // shown if the selection fell short
 }
