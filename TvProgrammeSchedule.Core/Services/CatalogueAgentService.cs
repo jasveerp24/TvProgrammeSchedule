@@ -352,7 +352,8 @@ public class CatalogueAgentService
         {
             minimumDate = new DateOnly(request.yearFrom, 1, 1),
             maximumDate = new DateOnly(request.yearTo, 12, 31),
-            movieGenreIds = new List<int>(request.movieGenreIds),
+                        // movieGenreIds = new List<int>(request.movieGenreIds),
+            movieGenreIds = new List<int>(request.seriesGenreIds),
             seriesGenreIds = new List<int>(request.seriesGenreIds),
             movieTarget = proposal.movieCount,
             seriesTarget = proposal.seriesCount,
