@@ -32,7 +32,7 @@ public class SeriesService
     public Task<Series?> GetByIdAsync(int id) => cache.GetByIdAsync(id);
 
     // Picks up changes made by another PC, the TMDB import or SSMS
-    public Task RefreshAsync() => cache.RefreshAsync();
+    public Task RefreshAsync() => Task.CompletedTask;
 
     public async Task<Series> AddAsync(Series series, byte[]? customImageData = null, AuthenticationService? artworkSession = null)
     {
