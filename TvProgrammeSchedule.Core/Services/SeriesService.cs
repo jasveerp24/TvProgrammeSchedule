@@ -106,7 +106,8 @@ public class SeriesService
 
             // Same lock as schedule bookings: the date check and the save cannot be split
             // by another user booking an episode outside the new dates
-            await using (IDbContextTransaction? transaction = await ScheduleDbLock.BeginAsync(db))
+                        // await using (IDbContextTransaction? transaction = await ScheduleDbLock.BeginAsync(db))
+            await using (IDbContextTransaction? transaction = null)
             {
                 series = await db.SeriesList.FindAsync(id);
 
