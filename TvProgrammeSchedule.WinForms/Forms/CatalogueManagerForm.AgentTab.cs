@@ -847,9 +847,22 @@ public sealed partial class CatalogueManagerForm
     private string describeProposal(AgentImportRequest request, AgentImportProposal proposal)
     {
         List<string> lines = new List<string>();
-        lines.Add($"Selection: {proposal.movieCount} movies, {proposal.seriesCount} series x " +
-            $"{request.episodesPerSeries} episodes ({proposal.seriesCount * request.episodesPerSeries} episodes), " +
-            $"{request.yearFrom}-{request.yearTo}.");
+        if (proposal.seriesPicks.Count > 0)
+        {
+            int episodes = proposal.seriesPicks.Sum(pick => pick.episodeCount);
+            lines.Add($"Selection: {proposal.movieCount} movies, {proposal.seriesCount} series ({episodes} episodes), " +
+                $"{request.yearFrom}-{request.yearTo}.");
+            foreach (SeriesPick pick in proposal.seriesPicks)
+            {
+                lines.Add("  " + pick.title + ": " + TmdbFullCatalogueSelectionService.describePick(pick) + ".");
+            }
+        }
+        else
+        {
+            lines.Add($"Selection: {proposal.movieCount} movies, {proposal.seriesCount} series x " +
+                $"{request.episodesPerSeries} episodes ({proposal.seriesCount * request.episodesPerSeries} episodes), " +
+                $"{request.yearFrom}-{request.yearTo}.");
+        }
         lines.Add("Form criteria: selected content type, years, genre choices and quantity limits.");
         if (request.movieCount > 0)
         {

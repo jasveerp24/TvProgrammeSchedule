@@ -31,6 +31,8 @@ public class AgentImportProposal
     public string seriesMatchKind { get; set; } = string.Empty;
     public string seriesMatchText { get; set; } = string.Empty;
     public List<int> seasonNumbers { get; set; } = new();   // empty = any season; [1, 3] = seasons 1 and 3 only
+    // Named series, each with its own seasons, episodes and count; when set they replace the series match.
+    public List<SeriesPick> seriesPicks { get; set; } = new();
     public int suggestedYearFrom { get; set; }   // 0 = no suggestion
     public int suggestedYearTo { get; set; }
     public string explanation { get; set; } = string.Empty;
@@ -42,6 +44,19 @@ public class AgentImportProposal
     [JsonIgnore]
     public TmdbDatasetManifest? manifest { get; set; }
     public string selectionProblem { get; set; } = string.Empty;   // shown if the selection fell short
+}
+
+// One named series in a proposal: 'Demon Slayer season 2 episode 10' or 'Jujutsu Kaisen, 2 episodes from season 1'.
+public class SeriesPick
+{
+    [System.ComponentModel.Description("The series title, as written in the description")]
+    public string title { get; set; } = string.Empty;
+    [System.ComponentModel.Description("The seasons asked for, or empty for any season")]
+    public List<int> seasonNumbers { get; set; } = new();
+    [System.ComponentModel.Description("Exact episode numbers within the one season given, or empty for any episodes")]
+    public List<int> episodeNumbers { get; set; } = new();
+    [System.ComponentModel.Description("How many episodes of this series")]
+    public int episodeCount { get; set; }
 }
 
 // Checks the form in C# before anything is sent to Gemini.

@@ -112,6 +112,32 @@ public class TmdbAgentPluginTests
         CollectionAssert.AreEqual(new List<int> { 1, 3 }, plugin.proposal!.seasonNumbers);
     }
 
+    [TestMethod]
+    public async Task seriesPicksHoldTheirOwnSeasonsAndExactEpisodes()
+    {
+        TmdbAgentPlugin plugin = newPlugin("Series: Demon Slayer, season 3 episode 10. Chainsaw Man, 3 episodes from season 1.");
+        SeriesPick exact = new SeriesPick { title = "Demon Slayer", seasonNumbers = new List<int> { 3 }, episodeNumbers = new List<int> { 10 } };
+        SeriesPick counted = new SeriesPick { title = "Chainsaw Man", seasonNumbers = new List<int> { 1 }, episodeCount = 3 };
+
+        string wrongCount = await plugin.proposeImportAsync(0, 1, seriesPicks: new[] { exact, counted });
+        string unknown = await plugin.proposeImportAsync(0, 1, seriesPicks: new[] { new SeriesPick { title = "Naruto", episodeCount = 2 } });
+        string twoSeasons = await plugin.proposeImportAsync(0, 1, seriesPicks: new[]
+            { new SeriesPick { title = "Demon Slayer", seasonNumbers = new List<int> { 2, 3 }, episodeNumbers = new List<int> { 10 } } });
+        string tooMany = await plugin.proposeImportAsync(0, 1, seriesPicks: new[] { new SeriesPick { title = "Chainsaw Man", episodeCount = 7 } });
+        Assert.IsNull(plugin.proposal);
+        string accepted = await plugin.proposeImportAsync(0, 2, seriesPicks: new[] { exact, counted });
+
+        StringAssert.StartsWith(wrongCount, "Rejected");
+        StringAssert.StartsWith(unknown, "Rejected");
+        StringAssert.StartsWith(twoSeasons, "Rejected");
+        StringAssert.StartsWith(tooMany, "Rejected");
+        StringAssert.StartsWith(accepted, "Proposal recorded");
+        // The exact episodes are the count; the picks replace any series match.
+        Assert.AreEqual(1, plugin.proposal!.seriesPicks[0].episodeCount);
+        Assert.AreEqual(3, plugin.proposal.seriesPicks[1].episodeCount);
+        Assert.AreEqual("none", plugin.proposal.seriesMatchKind);
+    }
+
     // Answers TMDB's title search and series details for "Loki".
     private sealed class LookupHandler : HttpMessageHandler
     {

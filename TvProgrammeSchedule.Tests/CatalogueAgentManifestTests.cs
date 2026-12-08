@@ -121,6 +121,31 @@ public class CatalogueAgentManifestTests
     }
 
     [TestMethod]
+    public void picksBringTheirOwnEpisodeCounts()
+    {
+        // Jujutsu Kaisen x2 and Chainsaw Man x3: uneven, but each within the form's 3 per series.
+        AgentImportProposal proposal = new AgentImportProposal
+        {
+            movieCount = 0,
+            seriesCount = 2,
+            seriesPicks = new List<SeriesPick>
+            {
+                new SeriesPick { title = "Jujutsu Kaisen", seasonNumbers = new List<int> { 1 }, episodeCount = 2 },
+                new SeriesPick { title = "Chainsaw Man", seasonNumbers = new List<int> { 1 }, episodeCount = 3 }
+            }
+        };
+
+        TmdbFullSelectionOptions options = CatalogueAgentService.createSelectionOptions(
+            formRequest(), proposal, new HashSet<int>(), new HashSet<int>());
+
+        Assert.AreEqual(2, options.seriesTarget);
+        Assert.AreEqual(5, options.episodeTarget);
+        TmdbFullCatalogueSelectionService.validateOptions(options);
+        options.episodeTarget = 6;
+        Assert.ThrowsExactly<ArgumentException>(() => TmdbFullCatalogueSelectionService.validateOptions(options));
+    }
+
+    [TestMethod]
     public async Task shortSelectionIsReportedNotThrown()
     {
         CatalogueAgentService agent = newAgent(emptyTmdb());
