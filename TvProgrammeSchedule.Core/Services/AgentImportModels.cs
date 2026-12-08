@@ -33,6 +33,8 @@ public class AgentImportProposal
     public List<int> seasonNumbers { get; set; } = new();   // empty = any season; [1, 3] = seasons 1 and 3 only
     // Named series, each with its own seasons, episodes and count; when set they replace the series match.
     public List<SeriesPick> seriesPicks { get; set; } = new();
+    // Groups of movies, each with its own match and count; when set they replace the movie match.
+    public List<MoviePick> moviePicks { get; set; } = new();
     public int suggestedYearFrom { get; set; }   // 0 = no suggestion
     public int suggestedYearTo { get; set; }
     public string explanation { get; set; } = string.Empty;
@@ -57,6 +59,17 @@ public class SeriesPick
     public List<int> episodeNumbers { get; set; } = new();
     [System.ComponentModel.Description("How many episodes of this series")]
     public int episodeCount { get; set; }
+}
+
+// One group of movies in a proposal: 'all Deadpool movies' or '2 Tom Holland movies'.
+public class MoviePick
+{
+    [System.ComponentModel.Description("Match type, as checked with count_available: title, cast, keyword, collection, company, anime or family")]
+    public string matchKind { get; set; } = string.Empty;
+    [System.ComponentModel.Description("Match phrase, as checked with count_available")]
+    public string matchText { get; set; } = string.Empty;
+    [System.ComponentModel.Description("How many movies of this group")]
+    public int movieCount { get; set; }
 }
 
 // Checks the form in C# before anything is sent to Gemini.

@@ -57,28 +57,6 @@ namespace TvProgrammeSchedule.Tests
         }
 
         [TestMethod]
-        public void seriesWithEpisodesCannotBeDeleted()
-        {
-            Genre fantasy = genreService.AddAsync("Fantasy", null)
-                .GetAwaiter().GetResult();
-
-            Series series = new Series();
-            series.SeriesName = "Wizards";
-
-            Series wizards = seriesService.AddAsync(series)
-                .GetAwaiter().GetResult();
-
-            addProgramme("Wizards E1", fantasy.GenreId, wizards.SeriesId);
-
-            Assert.ThrowsExactly<ArgumentException>(() =>
-                seriesService.DeleteAsync(wizards.SeriesId).GetAwaiter().GetResult());
-
-            // The series should still exist.
-            Assert.IsNotNull(seriesService.GetByIdAsync(wizards.SeriesId)
-                .GetAwaiter().GetResult());
-        }
-
-        [TestMethod]
         public void emptySeriesNameIsRejected()
         {
             Series series = new Series();

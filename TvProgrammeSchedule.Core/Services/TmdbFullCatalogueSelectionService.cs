@@ -17,6 +17,7 @@ public class TmdbFullSelectionOptions
     public List<int> seasonNumbers { get; set; } = new();   // empty = from the first season onwards; [1, 3] = only those seasons
     public List<int> episodeNumbers { get; set; } = new();  // empty = any episodes; set by a pick with one season
     public List<SeriesPick> seriesPicks { get; set; } = new();   // set = these series replace the series search
+    public List<MoviePick> moviePicks { get; set; } = new();     // set = these groups replace the movie search
 
     // Step 9: the genres ticked in the form (any of them; empty = the balanced genre mix),
     // the description's filters, and TMDB IDs already in the database (fix A1).
@@ -106,7 +107,8 @@ public class TmdbFullCatalogueSelectionService
         TmdbDatasetPreview preview = new();
         List<(DateOnly startDate, DateOnly endDate)> periods = getDatePeriods(options);
         bool picked = options.seriesPicks.Count > 0;
-        if (options.filters.hasMatch || (options.seriesFilterSet.hasMatch && !picked))
+        bool moviesPicked = options.moviePicks.Count > 0;
+        if (options.filters.hasMatch || moviesPicked || (options.seriesFilterSet.hasMatch && !picked))
         {
             periods = new() { (options.minimumDate, options.maximumDate) };
             if (options.movieTarget > 0) await apiClient.resolveMatchAsync(options.filters, "movie", options.movieGenreIds, cancellationToken);
@@ -119,7 +121,14 @@ public class TmdbFullCatalogueSelectionService
         List<TmdbGenre> movieGenres = await movieGenresTask;
         List<TmdbGenre> seriesGenres = await seriesGenresTask;
 
-        await selectMoviesAsync(preview, options, periods, movieGenres, reportProgress, cancellationToken);
+        if (moviesPicked)
+        {
+            await selectPickedMoviesAsync(preview, options, movieGenres, reportProgress, cancellationToken);
+        }
+        else
+        {
+            await selectMoviesAsync(preview, options, periods, movieGenres, reportProgress, cancellationToken);
+        }
         if (picked)
         {
             await selectPickedSeriesAsync(preview, options, reportProgress, cancellationToken);
@@ -158,6 +167,11 @@ public class TmdbFullCatalogueSelectionService
         }
 
         // A target of 0 skips movies or series (fix A2), but not both.
+        if (options.moviePicks.Count > 0 && options.moviePicks.Sum(pick => pick.movieCount) != options.movieTarget)
+        {
+            throw new ArgumentException("The movie picks must add up to the number of movies.");
+        }
+
         bool episodesFit;
         if (options.seriesTarget == 0)
         {
@@ -391,6 +405,43 @@ public class TmdbFullCatalogueSelectionService
                     $"Only {periodSelected}/{periodTarget} valid series with {episodesPerSeries} eligible episodes " +
                     $"were found for {period.startDate:yyyy}-{period.endDate:yyyy}. " +
                     "No full manifest was saved. Review the season or page limits.");
+            }
+        }
+    }
+
+    // Each movie group is searched with its own match; movies chosen by an earlier group are skipped.
+    private async Task selectPickedMoviesAsync(
+        TmdbDatasetPreview preview, TmdbFullSelectionOptions options, List<TmdbGenre> genres,
+        Action<string>? reportProgress, CancellationToken cancellationToken)
+    {
+        foreach (MoviePick pick in options.moviePicks)
+        {
+            TmdbFullSelectionOptions pickOptions = new TmdbFullSelectionOptions
+            {
+                minimumDate = options.minimumDate,
+                maximumDate = options.maximumDate,
+                movieTarget = pick.movieCount,
+                firstPassPagesPerGenre = options.firstPassPagesPerGenre,
+                maximumPagesPerGenre = options.maximumPagesPerGenre,
+                movieGenreIds = options.movieGenreIds,
+                filters = new TmdbDiscoveryFilters
+                {
+                    minimumRating = options.filters.minimumRating,
+                    minimumVotes = options.filters.minimumVotes,
+                    language = options.filters.language,
+                    matchKind = pick.matchKind,
+                    matchText = pick.matchText
+                },
+                existingMovieIds = new HashSet<int>(options.existingMovieIds.Concat(preview.movies.Select(movie => movie.id)))
+            };
+            try
+            {
+                await selectMoviesAsync(preview, pickOptions,
+                    new() { (options.minimumDate, options.maximumDate) }, genres, reportProgress, cancellationToken);
+            }
+            catch (InvalidDataException exception)
+            {
+                throw new InvalidDataException($"Movies for {pick.matchKind} '{pick.matchText}': {exception.Message}", exception);
             }
         }
     }

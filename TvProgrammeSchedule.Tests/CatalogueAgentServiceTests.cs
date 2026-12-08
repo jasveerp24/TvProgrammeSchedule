@@ -268,6 +268,9 @@ public class CatalogueAgentServiceTests
         AgentImportProposal? proposal = await agent.runAsync(exampleRequest(), CancellationToken.None);
 
         Assert.IsNull(proposal);
+        // The administrator sees Gemini's own reason, not a fixed sentence.
+        StringAssert.StartsWith(agent.missingReason, "Only 26 new comedies match.");
+        StringAssert.Contains(agent.missingReason, "Run without AI");
     }
 
     [TestMethod]

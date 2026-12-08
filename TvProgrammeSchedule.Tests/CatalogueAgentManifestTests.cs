@@ -140,6 +140,10 @@ public class CatalogueAgentManifestTests
 
         Assert.AreEqual(2, options.seriesTarget);
         Assert.AreEqual(5, options.episodeTarget);
+        // Movie groups must add up to the number of movies.
+        options.moviePicks = new List<MoviePick> { new MoviePick { matchKind = "cast", matchText = "Tom Holland", movieCount = 2 } };
+        Assert.ThrowsExactly<ArgumentException>(() => TmdbFullCatalogueSelectionService.validateOptions(options));
+        options.moviePicks.Clear();
         TmdbFullCatalogueSelectionService.validateOptions(options);
         options.episodeTarget = 6;
         Assert.ThrowsExactly<ArgumentException>(() => TmdbFullCatalogueSelectionService.validateOptions(options));
