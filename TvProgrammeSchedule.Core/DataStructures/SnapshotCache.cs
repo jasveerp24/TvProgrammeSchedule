@@ -171,7 +171,7 @@ public sealed class SnapshotCache<T> where T : class
         });
 
     // Reloads everything from SQL. Picks up changes made outside this service.
-     public Task RefreshAsync() => LoadAsync();
+    public Task RefreshAsync() => WriteAsync(LoadAsync);
 
     // Adds or replaces one item after SQL has saved it
     public void Put(T item)
