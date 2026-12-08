@@ -118,7 +118,11 @@ public class SeriesService
                         .Select(s => s.BroadcastDate)
                         .ToListAsync();
 
-                    
+                    if (scheduledDates.Any(date => !changes.CoversDate(date)))
+                    {
+                        throw new ArgumentException(
+                            "Some episodes of this series are scheduled outside the new start/end dates. Move or remove those broadcasts first.");
+                    }
 
                     bool genreChanged = updatePrimaryGenre && series.primaryGenreId != changes.primaryGenreId;
                     series.SeriesName = changes.SeriesName.Trim();
