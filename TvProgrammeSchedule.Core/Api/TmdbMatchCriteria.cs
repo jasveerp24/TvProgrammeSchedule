@@ -114,6 +114,12 @@ internal static class TmdbMatchCriteria
         return titleNames(text).Any(name => titleMatchesOne(title, originalTitle, name));
     }
 
+    // True when the phrase appears in the value as whole words ('football' in 'football (soccer)').
+    internal static bool hasWords(string? value, string phrase)
+    {
+        return titleMatchesOne(value, null, phrase);
+    }
+
     private static bool titleMatchesOne(string? title, string? originalTitle, string text)
     {
         string query = words(text);

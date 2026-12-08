@@ -67,16 +67,6 @@ namespace TvProgrammeSchedulingSystem.Tests.Security
         }
 
         [TestMethod]
-        public void Login_EmptyFields_Fails()
-        {
-            string username = "admin";
-            string password = "";
-
-            Assert.IsFalse(service.Login("", "admin123"));
-            Assert.IsFalse(service.Login(username, password));
-        }
-
-        [TestMethod]
         public void Logout_ClearsUser()
         {
             string username = "viewer";

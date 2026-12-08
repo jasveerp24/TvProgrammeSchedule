@@ -18,6 +18,7 @@ public class TmdbApiClient
     private volatile bool tokenRejected;
     private DateTimeOffset retryNotBefore = DateTimeOffset.MinValue;
     private const int maximumRetries = 2;
+    private const int maximumRelatedKeywords = 5;
     private static readonly TimeSpan maximumRetryWait = TimeSpan.FromSeconds(30);
     private static readonly JsonSerializerOptions jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
@@ -354,6 +355,14 @@ public class TmdbApiClient
             "search/tv?query=" + Uri.EscapeDataString(query) + "&include_adult=false&language=en-US&page=1", cancellationToken);
     }
 
+    // TMDB's person search: the names of the people it finds, most popular first.
+    public async Task<List<string>> searchPeopleAsync(string query, CancellationToken cancellationToken = default)
+    {
+        var people = await getAsync<TmdbDiscoveryPage<TmdbNamedMatch>>(
+            "search/person?include_adult=false&query=" + Uri.EscapeDataString(query) + "&page=1", cancellationToken);
+        return people.results.Where(item => item.id > 0 && !string.IsNullOrEmpty(item.name)).Select(item => item.name!).ToList();
+    }
+
     public async Task<TmdbSeasonDetails> getSeasonDetailsAsync(
         int seriesId, int seasonNumber, CancellationToken cancellationToken = default)
     {
@@ -446,7 +455,12 @@ public class TmdbApiClient
     private static string advancedQuery(TmdbDiscoveryFilters? filters)
     {
         if (filters == null) return string.Empty;
-        if (filters.matchKind == "keyword") return $"&with_keywords={filters.matchId}";
+        if (filters.matchKind == "keyword")
+        {
+            // TMDB reads "|" as any of these keywords.
+            List<int> ids = filters.keywordIds ?? new List<int> { filters.matchId };
+            return "&with_keywords=" + Uri.EscapeDataString(string.Join("|", ids));
+        }
         if (filters.matchKind == "company") return $"&with_companies={filters.matchId}";
         if (filters.matchKind == "network") return $"&with_networks={filters.matchId}";
         if (filters.matchKind == "cast" && filters.castIds != null)
@@ -488,7 +502,28 @@ public class TmdbApiClient
         List<TmdbNamedMatch> exact = matches.results.Where(item => item.id > 0 &&
             (TmdbMatchCriteria.normalise(item.name) == expected ||
             (filters.matchKind == "collection" && TmdbMatchCriteria.normalise(item.name) == expected + "collection"))).ToList();
-        if (exact.Count != 1) throw new InvalidDataException("TMDB did not return a unique exact match for the requested " + filters.matchKind + ". Adjust the search phrase.");
+        if (filters.matchKind == "keyword" && exact.Count == 0)
+        {
+            // A theme with no exact TMDB keyword ('football') uses the keywords that contain it as words
+            // ('football (soccer)', 'american football'), any of them.
+            exact = matches.results.Where(item => item.id > 0 && TmdbMatchCriteria.hasWords(item.name, query))
+                .Take(maximumRelatedKeywords).ToList();
+            if (exact.Count > 0) filters.keywordIds = exact.Select(item => item.id).ToList();
+        }
+        if (exact.Count != 1 && filters.keywordIds == null)
+        {
+            string found = "it found nothing with that name";
+            string? closest = null;
+            if (exact.Count == 0 && matches.results.Count == 0) closest = await closestNameAsync(filters.matchKind, query, token);
+            if (exact.Count > 1) found = "several share that name";
+            else if (matches.results.Count > 0)
+                found = "the closest names are " + string.Join(", ", matches.results.Take(3).Select(item => "'" + item.name + "'"));
+            else if (closest != null)
+                found = "did you mean '" + closest + "'?";
+            if (!found.EndsWith("?", StringComparison.Ordinal)) found += ".";
+            throw new InvalidDataException("TMDB has no single " + filters.matchKind + " called '" + filters.matchText + "': " + found +
+                " Check the spelling, or use the exact name.");
+        }
         if (filters.matchKind == "collection")
         {
             var collection = await getAsync<TmdbCollectionMatch>($"collection/{exact[0].id}?language=en-US", token);
@@ -511,7 +546,14 @@ public class TmdbApiClient
                 // TMDB lists the most popular person first, so a shared name picks the best-known one.
                 TmdbNamedMatch? person = people.results.FirstOrDefault(item => item.id > 0 &&
                     TmdbMatchCriteria.normalise(item.name) == TmdbMatchCriteria.normalise(name));
-                if (person == null) throw new InvalidDataException("TMDB has no actor or actress called '" + name + "'.");
+                if (person == null)
+                {
+                    string? closest = await closestNameAsync("person", name, token);
+                    string suggestion = "";
+                    if (closest != null) suggestion = " Did you mean '" + closest + "'?";
+                    throw new InvalidDataException("TMDB has no actor or actress called '" + name + "'." + suggestion +
+                        " Check the spelling of the name.");
+                }
                 ids.Add(person.id);
             }
             filters.castIds = ids;
@@ -532,6 +574,64 @@ public class TmdbApiClient
             else kept = kept.Concat(shows.Where(show => kept.All(other => other.id != show.id))).ToList();
         }
         filters.castSeries = (kept ?? new List<TmdbSeriesSummary>()).OrderByDescending(show => show.voteCount ?? 0).ToList();
+    }
+
+    // The closest TMDB name to a misspelled one, or null. kind is person, movie, tv, collection, keyword or company.
+    public Task<string?> suggestNameAsync(string kind, string query, CancellationToken token = default)
+    {
+        return closestNameAsync(kind, query, token);
+    }
+
+    // Only called after a search found nothing: searches single words and the first letters of a
+    // misspelled name ('Tom Hollnd', 'Deadpol') and returns the closest name, or null when none is close.
+    private async Task<string?> closestNameAsync(string kind, string query, CancellationToken token)
+    {
+        string wanted = TmdbMatchCriteria.normalise(query);
+        List<string> searches = query.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(word => word.Length >= 3).ToList();
+        if (query.Length >= 4) searches.Add(query.Substring(0, Math.Max(4, query.Length - 2)));
+        // The first half finds a name misspelled early on (Lokki: Lok, Spidr-Mn: Spid).
+        if (query.Length >= 5) searches.Add(query.Substring(0, Math.Max(3, query.Length / 2)));
+        string? best = null;
+        int bestDistance = int.MaxValue;
+        foreach (string text in searches.Distinct().Take(4))
+        {
+            var found = await getAsync<TmdbDiscoveryPage<TmdbNamedMatch>>(
+                "search/" + kind + "?include_adult=false&query=" + Uri.EscapeDataString(text) + "&page=1", token);
+            foreach (TmdbNamedMatch item in found.results.Where(item => !string.IsNullOrEmpty(item.name ?? item.title)))
+            {
+                string shown = item.name ?? item.title ?? "";
+                string name = TmdbMatchCriteria.normalise(shown);
+                // 'Deadpool Collection' is compared as 'Deadpool'.
+                if (kind == "collection" && name.EndsWith("collection", StringComparison.Ordinal))
+                    name = name.Substring(0, name.Length - "collection".Length);
+                int distance = editDistance(wanted, name);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    best = shown;
+                }
+            }
+        }
+        if (bestDistance <= Math.Max(2, wanted.Length / 4)) return best;
+        return null;
+    }
+
+    internal static int editDistance(string first, string second)
+    {
+        int[] previous = Enumerable.Range(0, second.Length + 1).ToArray();
+        for (int row = 1; row <= first.Length; row++)
+        {
+            int[] current = new int[second.Length + 1];
+            current[0] = row;
+            for (int column = 1; column <= second.Length; column++)
+            {
+                int change = 1;
+                if (first[row - 1] == second[column - 1]) change = 0;
+                current[column] = Math.Min(Math.Min(current[column - 1] + 1, previous[column] + 1), previous[column - 1] + change);
+            }
+            previous = current;
+        }
+        return previous[second.Length];
     }
 
     // A movie collection whose name is the query ("Deadpool" finds "Deadpool Collection"), or null.
@@ -558,6 +658,7 @@ public class TmdbApiClient
         public TmdbNamedMatch() { }
         public int id { get; set; }
         public string? name { get; set; }
+        public string? title { get; set; }   // movies have a title instead of a name
     }
 
     private sealed class TmdbCollectionMatch
