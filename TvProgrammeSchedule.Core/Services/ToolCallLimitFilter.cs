@@ -25,8 +25,7 @@ public class ToolCallLimitFilter : IAutoFunctionInvocationFilter
     {
         callCount++;
         string call = context.Function.Name + "(" + describeArguments(context.Arguments) + ")";
-                // if (callCount > maximumCalls)
-        if (callCount > maximumCalls + 1)
+        if (callCount > maximumCalls)
         {
             calls.Add(call + " -> blocked, over the limit");
             context.Terminate = true;
