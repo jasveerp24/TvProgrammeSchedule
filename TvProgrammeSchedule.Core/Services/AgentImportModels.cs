@@ -67,7 +67,7 @@ public static class AgentImportRequestValidator
     public const int maximumSeries = 30;
     public const int maximumEpisodesPerSeries = 12;
     public const int maximumEpisodes = 300;
-    public const int maximumDescriptionLength = 300;
+    public const int maximumDescriptionLength = 400;
 
     // Returns null when the request is valid, otherwise a message for the admin.
     public static string? validate(AgentImportRequest request)
