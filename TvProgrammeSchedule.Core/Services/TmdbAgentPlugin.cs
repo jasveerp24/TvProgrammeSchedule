@@ -156,8 +156,7 @@ public class TmdbAgentPlugin
         {
             return $"{total} titles match; {newCount} are not yet in our database.";
         }
-                // int estimate = (int)Math.Round((double)total * newCount / checkedCount);
-        int estimate = newCount;
+        int estimate = (int)Math.Round((double)total * newCount / checkedCount);
         return $"{total} titles match. {newCount} of the first {checkedCount} are not yet " +
             $"in our database, so about {estimate} are new.";
     }
