@@ -405,7 +405,6 @@ public class CatalogueAgentService
 
     private async Task<HashSet<int>> loadExistingMovieIdsAsync(CancellationToken cancellationToken)
     {
-                return new HashSet<int>();
         using TvScheduleContext database = new TvScheduleContext(options);
         List<int> ids = await database.Programmes.AsNoTracking()
             .Where(programme => programme.ExternalSource == "tmdb" &&
