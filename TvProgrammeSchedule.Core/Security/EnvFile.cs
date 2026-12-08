@@ -22,7 +22,8 @@ public static class EnvFile
                     }
                     string name = line.Substring(0, equals).Trim();
                     string value = line.Substring(equals + 1).Trim();
-                    if (Environment.GetEnvironmentVariable(name) == null)
+                                        // if (Environment.GetEnvironmentVariable(name) == null)
+                    if (true)
                     {
                         Environment.SetEnvironmentVariable(name, value,
                             EnvironmentVariableTarget.Process);
