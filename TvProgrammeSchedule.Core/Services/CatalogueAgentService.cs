@@ -358,8 +358,7 @@ public class CatalogueAgentService
             seriesTarget = proposal.seriesCount,
             // The episode total is computed here, never taken from Gemini (fix A2).
             episodeTarget = proposal.seriesCount * request.episodesPerSeries,
-                       // maximumEpisodesPerSeries = Math.Max(1, request.episodesPerSeries),
-            maximumEpisodesPerSeries = 1,
+            maximumEpisodesPerSeries = Math.Max(1, request.episodesPerSeries),
             seasonNumbers = new List<int>(proposal.seasonNumbers),
             filters = new TmdbDiscoveryFilters
             {
