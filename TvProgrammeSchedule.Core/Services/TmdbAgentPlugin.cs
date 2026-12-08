@@ -161,8 +161,7 @@ public class TmdbAgentPlugin
             $"in our database, so about {estimate} are new.";
     }
 
-        // [KernelFunction("propose_import")]
-    [KernelFunction("propose")]
+    [KernelFunction("propose_import")]
     [Description("Proposes an import within the administrator's criteria. " +
         "It never writes to the database.")]
     public Task<string> proposeImportAsync(
