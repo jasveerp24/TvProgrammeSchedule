@@ -71,7 +71,8 @@ public sealed class SnapshotCache<T> where T : class
     }
 
     public async Task<T?> GetByIdAsync(int id)
-    {
+    {         await gate.WaitAsync();
+        gate.Release();
         if (id <= 0)
         {
             return null;
