@@ -139,7 +139,7 @@ public class CatalogueAgentService
 
         if (plugin.proposal != null && !string.IsNullOrWhiteSpace(reply.Content))
         {
-            //plugin.proposal.explanation = reply.Content;
+            plugin.proposal.explanation = reply.Content;
         }
         return plugin.proposal;
     }
