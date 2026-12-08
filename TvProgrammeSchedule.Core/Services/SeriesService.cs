@@ -254,7 +254,10 @@ public class SeriesService
             throw new ArgumentException("Series description cannot be longer than 500 characters.");
         }
 
-        
+        if (series.StartDate != null && series.EndDate != null && series.EndDate.Value.Date < series.StartDate.Value.Date)
+        {
+            throw new ArgumentException("End date cannot be before the start date.");
+        }
     }
 
     private async Task<List<Series>> LoadAllAsync()
