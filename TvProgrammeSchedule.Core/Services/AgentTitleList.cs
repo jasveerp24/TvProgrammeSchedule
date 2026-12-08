@@ -35,7 +35,6 @@ public static class AgentTitleList
         {
             return string.Empty;
         }
-                // return " (" + date.Substring(0, 4) + ")";
-        return " (" + date + ")";
+        return " (" + date.Substring(0, 4) + ")";
     }
 }
