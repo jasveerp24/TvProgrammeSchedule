@@ -62,7 +62,7 @@ public class SeriesPick
 // Checks the form in C# before anything is sent to Gemini.
 public static class AgentImportRequestValidator
 {
-    public const int firstYear = 2009;
+    public const int firstYear = 2010;
     public const int maximumMovies = 200;
     public const int maximumSeries = 30;
     public const int maximumEpisodesPerSeries = 12;
