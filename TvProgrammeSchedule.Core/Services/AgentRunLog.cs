@@ -40,8 +40,7 @@ public class AgentRunLog
     public static string defaultFilePath()
     {
         string folder = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                // return Path.Combine(folder, "ChannelGuru", "agent-runs.jsonl");
-        return Path.Combine(folder, "ChannelGuru", "agent-runs.txt");
+        return Path.Combine(folder, "ChannelGuru", "agent-runs.jsonl");
     }
 
     public void write(AgentRunRecord record)
