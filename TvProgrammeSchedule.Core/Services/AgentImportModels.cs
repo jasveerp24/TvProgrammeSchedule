@@ -118,10 +118,10 @@ public static class AgentImportRequestValidator
                 return $"Series x episodes per series cannot be more than {maximumEpisodes}.";
             }
         }
-        else if (request.seriesCount != 0)
-        {
-            return "TV series are not selected, so the number of series must be 0.";
-        }
+      //  else if (request.seriesCount != 0)
+       // {
+            //return "TV series are not selected, so the number of series must be 0.";
+        //}
 
         if (!validGenres(request.movieGenreIds) || !validGenres(request.seriesGenreIds))
         {
