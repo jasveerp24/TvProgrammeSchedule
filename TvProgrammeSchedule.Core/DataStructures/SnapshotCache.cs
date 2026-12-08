@@ -185,7 +185,7 @@ public sealed class SnapshotCache<T> where T : class
     {
         if (id > 0)
         {
-            //ChangeTable(current => current.Delete(id));
+            ChangeTable(current => current.Delete(id));
         }
     }
 
