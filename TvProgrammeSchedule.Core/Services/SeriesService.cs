@@ -20,8 +20,7 @@ public class SeriesService
         cache = new SnapshotCache<Series>(
             () => new SeriesHashTable(),
             LoadAllAsync,
-            //CopySeries);
-            series => series);
+            CopySeries);
     }
 
     public async Task<List<Series>> GetAllAsync()
