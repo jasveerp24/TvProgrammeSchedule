@@ -73,7 +73,7 @@ public class SeriesService
             }
             await SaveAsync(db);
 
-            //cache.Put(series);
+            cache.Put(series);
             return series;
         });
     }
