@@ -171,7 +171,8 @@ public sealed class SnapshotCache<T> where T : class
         });
 
     // Reloads everything from SQL. Picks up changes made outside this service.
-    public Task RefreshAsync() => WriteAsync(LoadAsync);
+        // public Task RefreshAsync() => WriteAsync(LoadAsync);
+    public Task RefreshAsync() => LoadAsync();
 
     // Adds or replaces one item after SQL has saved it
     public void Put(T item)
@@ -259,8 +260,9 @@ public sealed class SnapshotCache<T> where T : class
     private async Task LoadAsync()
     {
         Debug.Assert(!tableLock.IsHeldByCurrentThread);
-
+                 
         List<T> rows = await loadAll();
+        await Task.Delay(20);
         IIdTable<T> fresh = newTable();
 
         foreach (T row in rows)
