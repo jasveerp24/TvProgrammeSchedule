@@ -295,7 +295,12 @@ public class CatalogueAgentService
         {
             throw new ArgumentNullException(nameof(proposal));
         }
-        
+        if (proposal.movieCount < 0 || proposal.movieCount > request.movieCount ||
+            proposal.seriesCount < 0 || proposal.seriesCount > request.seriesCount)
+        {
+            throw new ArgumentException("The proposal asks for more titles than the form allows.",
+                nameof(proposal));
+        }
 
         TmdbFullSelectionOptions selection = createSelectionOptions(request, proposal,
             await loadExistingMovieIdsAsync(cancellationToken),
