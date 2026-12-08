@@ -336,10 +336,7 @@ public class CatalogueAgentService
         IProgress<string>? progress, CancellationToken cancellationToken)
     {
         Permissions.Require(Permissions.CanManageUsers(session));
-        if (proposal == null || proposal.manifest == null || proposal.preview == null)
-        {
-            throw new InvalidOperationException("There is no selection to install. Run the import again.");
-        }
+        
         TmdbAdminCatalogueService catalogue = new TmdbAdminCatalogueService(session, options, apiClient);
         return await catalogue.installPreviewAsync(proposal.manifest, proposal.preview,
             progress, cancellationToken);
