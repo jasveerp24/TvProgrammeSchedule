@@ -23,7 +23,11 @@ public class TmdbAdvancedMatchTests
             string path = request.RequestUri!.AbsolutePath;
             lock (requests) requests.Add(request.RequestUri.PathAndQuery);
             string body = "{}";
-            if (path.EndsWith("/search/keyword"))
+            if (path.EndsWith("/search/keyword") && request.RequestUri.Query.Contains("football"))
+            {
+                body = "{\"results\":[{\"id\":5,\"name\":\"football (soccer)\"},{\"id\":6,\"name\":\"american football\"},{\"id\":7,\"name\":\"footballer\"}]}";
+            }
+            else if (path.EndsWith("/search/keyword"))
             {
                 body = "{\"results\":[{\"id\":91,\"name\":\"zombie\"}]}";
             }
@@ -101,6 +105,20 @@ public class TmdbAdvancedMatchTests
     }
 
     [TestMethod]
+    public async Task aThemeWithNoExactKeywordUsesTheKeywordsThatContainIt()
+    {
+        using FakeHandler handler = new();
+        using HttpClient http = new(handler);
+        TmdbApiClient api = makeClient(http);
+
+        await api.discoverMoviesAsync(new DateOnly(2022, 1, 1), new DateOnly(2024, 12, 31), 1, 0,
+            default, new TmdbDiscoveryFilters { matchKind = "keyword", matchText = "football" });
+
+        // 'footballer' is a different word, so only the two football keywords are used, as any of them.
+        Assert.IsTrue(handler.requests.Exists(value => value.Contains("with_keywords=5%7C6") || value.Contains("with_keywords=5|6")));
+    }
+
+    [TestMethod]
     public async Task unresolvedKeywordNeverFallsBackToDiscover()
     {
         using FakeHandler handler = new();
@@ -130,6 +148,35 @@ public class TmdbAdvancedMatchTests
         StringAssert.StartsWith(await plugin.proposeImportAsync(1, 0), "Rejected");
         StringAssert.StartsWith(await plugin.proposeImportAsync(1, 0, matchKind: "title", matchText: "Spider-Man"), "Proposal recorded");
         Assert.AreEqual("title", plugin.proposal!.matchKind);
+    }
+
+    [TestMethod]
+    public async Task movieGroupsEachNeedTheirOwnCheckedMatch()
+    {
+        using FakeHandler handler = new();
+        using HttpClient http = new(handler);
+        AgentImportRequest request = new()
+        {
+            contentType = "movie", yearFrom = 2022, yearTo = 2024, movieCount = 6,
+            description = "Movies: all Example movies (Example Collection, 1). 2 zombie movies."
+        };
+        TmdbAgentPlugin plugin = new(request, makeClient(http), new HashSet<int>(), new HashSet<int>());
+        MoviePick collection = new MoviePick { matchKind = "collection", matchText = "Example", movieCount = 1 };
+        MoviePick zombies = new MoviePick { matchKind = "keyword", matchText = "zombie", movieCount = 2 };
+
+        await plugin.countAvailableAsync("movie", 2022, 2024, 0, 0, "", matchKind: "collection", matchText: "Example");
+        string notChecked = await plugin.proposeImportAsync(3, 0, moviePicks: new[] { collection, zombies });
+        await plugin.countAvailableAsync("movie", 2022, 2024, 0, 0, "", matchKind: "keyword", matchText: "zombie");
+        string wrongTotal = await plugin.proposeImportAsync(4, 0, moviePicks: new[] { collection, zombies });
+        string alsoMatch = await plugin.proposeImportAsync(3, 0, matchKind: "keyword", matchText: "zombie", moviePicks: new[] { collection, zombies });
+        Assert.IsNull(plugin.proposal);
+        string accepted = await plugin.proposeImportAsync(3, 0, moviePicks: new[] { collection, zombies });
+
+        StringAssert.StartsWith(notChecked, "Rejected");
+        StringAssert.StartsWith(wrongTotal, "Rejected");
+        StringAssert.StartsWith(alsoMatch, "Rejected");
+        StringAssert.StartsWith(accepted, "Proposal recorded");
+        Assert.HasCount(2, plugin.proposal!.moviePicks);
     }
 
     [TestMethod]

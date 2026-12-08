@@ -82,7 +82,18 @@ public sealed class AgentFormFillPlugin
         }
         if (found.Length == 0)
         {
-            return "TMDB found no title called '" + name + "'.";
+            string kind = "tv";
+            if (type == "movie") kind = "movie";
+            string? closest = await titles.suggestNameAsync(kind, name, cancellationToken);
+            if (closest == null && type.Length == 0) closest = await titles.suggestNameAsync("movie", name, cancellationToken);
+            // A close spelling is the same title misspelled, so the lookup answers for it (once, never in a loop).
+            if (closest != null && TmdbMatchCriteria.normalise(closest) != TmdbMatchCriteria.normalise(name))
+            {
+                string corrected = await lookupTitleAsync(closest, type, cancellationToken);
+                if (!corrected.StartsWith("Not found", StringComparison.Ordinal))
+                    return "'" + name + "' is a misspelling of '" + closest + "'; use it.\n" + corrected;
+            }
+            return "Not found: TMDB has no title called '" + name + "'.";
         }
         return found.ToString().Trim();
     }
@@ -96,6 +107,45 @@ public sealed class AgentFormFillPlugin
         return "an unknown year";
     }
 
+    [KernelFunction("lookup_person")]
+    [Description("Checks that an actor or actress exists on TMDB, by the name exactly as the administrator typed it.")]
+    public async Task<string> lookupPersonAsync(
+        [Description("The person's name exactly as typed, for example 'Tom Holland'")] string name,
+        CancellationToken cancellationToken = default)
+    {
+        if (titles == null)
+        {
+            return "Person lookup is not available; keep the name in description.";
+        }
+        name = (name ?? "").Trim();
+        if (name.Length == 0 || name.Length > 100)
+        {
+            return "Rejected: give a name of 1 to 100 characters.";
+        }
+        List<string> people = await titles.searchPeopleAsync(name, cancellationToken);
+        string? exact = people.FirstOrDefault(person => TmdbMatchCriteria.normalise(person) == TmdbMatchCriteria.normalise(name));
+        if (exact != null)
+        {
+            return "Person: " + exact + ".";
+        }
+        // A close spelling is the same person misspelled, so the lookup answers for them.
+        string? closest = await titles.suggestNameAsync("person", name, cancellationToken);
+        if (closest != null)
+        {
+            return "Person: " + closest + " ('" + name + "' is a misspelling; use " + closest + ").";
+        }
+        // 'Grunt Garfield' is no one, but saying who shares the surname helps the administrator.
+        string lastWord = name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Last();
+        List<string> namesakes = (await titles.searchPeopleAsync(lastWord, cancellationToken))
+            .Where(person => TmdbMatchCriteria.hasWords(person, lastWord)).Take(maximumLookupResults).ToList();
+        string found = "Not found: TMDB has no person called '" + name + "'.";
+        if (namesakes.Count > 0 && lastWord.Length >= 3)
+        {
+            found += " People named " + lastWord + " include " + string.Join(", ", namesakes) + ".";
+        }
+        return found;
+    }
+
     [KernelFunction("fill_form")]
     [Description("Fills the administrator's import form. Leave a field at its keep value when the request does not mention it.")]
     public string fillForm(
@@ -107,7 +157,7 @@ public sealed class AgentFormFillPlugin
         [Description("Number of movies, or -1 to keep")] int movieCount = -1,
         [Description("Number of series, or -1 to keep")] int seriesCount = -1,
         [Description("Episodes per series, or -1 to keep")] int episodesPerSeries = -1,
-        [Description("Details no form field holds, such as rating, votes, language, a title, theme, collection, company, Netflix, anime or family-friendly; empty for none")] string description = "")
+        [Description("In English with TMDB's names: details no form field holds, such as rating, votes, language, titles, theme, actors, collection, company, Netflix, anime or family-friendly; empty for none")] string description = "")
     {
         if (contentType == null) contentType = "";
         if (description == null) description = "";

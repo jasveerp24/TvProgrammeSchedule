@@ -14,6 +14,11 @@ internal sealed class CatalogueOperationDialog : Form
     private bool running;
     private readonly System.Windows.Forms.Timer spinnerTimer = new() { Interval = 16 };
     private readonly System.Diagnostics.Stopwatch spinnerClock = new();
+    // The window grows with the message up to this height; only longer text scrolls.
+    private const int minimumMessageHeight = 44;
+    private const int maximumMessageHeight = 220;
+    private const int headerHeight = 64;
+    private const int footerHeight = 66;
 
     internal CatalogueOperationDialog(Label heading, TextBox message, CatalogueProgressTrack progress,
         Button cancel, Action requestCancellation)
@@ -75,8 +80,9 @@ internal sealed class CatalogueOperationDialog : Form
         message.Font = Ui.SharedFont("Segoe UI", 10);
         message.ForeColor = Ui.LabelInk;
         message.BorderStyle = BorderStyle.None;
-        message.ScrollBars = ScrollBars.Vertical;
+        message.ScrollBars = ScrollBars.None;
         message.TabStop = false;
+        message.TextChanged += delegate { if (Visible) fitMessage(); };
         body.Controls.AddRange(new Control[] { tile, heading, progress, message });
         rows.Controls.Add(body, 0, 1);
         FlowLayoutPanel footer = PopupStyle.createFooter();
@@ -113,6 +119,7 @@ internal sealed class CatalogueOperationDialog : Form
         icon.Image = Ui.SmallIcon("loader-circle", "blue", 25);
         if (icon.Parent != null) icon.Parent.BackColor = Ui.PaleBlue;
         progress.setTone(Ui.Blue);
+        progress.Visible = true;
         cancel.Visible = true;
         dismiss.Visible = false;
         AcceptButton = null;
@@ -134,6 +141,7 @@ internal sealed class CatalogueOperationDialog : Form
             }
         }
         Activate();
+        fitMessage();
         if (PreferencesService.animationsEnabled && !SystemInformation.HighContrast)
         {
             icon.Image = null;
@@ -172,10 +180,38 @@ internal sealed class CatalogueOperationDialog : Form
         {
             icon.Image = Ui.SmallIcon("info", "blue", 25);
         }
+        // An empty bar under a failure says nothing, so the message moves up into its place.
+        progress.Visible = success || proposalReady;
+        fitMessage();
         dismiss.Visible = true;
         AcceptButton = dismiss;
         CancelButton = dismiss;
         dismiss.Focus();
+    }
+
+    // Sizes the window to the message, keeping it centred where it was.
+    private void fitMessage()
+    {
+        if (IsDisposed) return;
+        int top = 105;
+        if (!progress.Visible) top = 83;
+        Size needed = TextRenderer.MeasureText(message.Text, message.Font, new Size(message.Width, int.MaxValue),
+            TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
+        int textHeight = Math.Max(minimumMessageHeight, needed.Height + 8);
+        message.ScrollBars = ScrollBars.None;
+        if (textHeight > maximumMessageHeight)
+        {
+            textHeight = maximumMessageHeight;
+            message.ScrollBars = ScrollBars.Vertical;
+        }
+        int height = headerHeight + top + textHeight + 18 + footerHeight;
+        if (ClientSize.Height != height)
+        {
+            int oldHeight = Height;
+            ClientSize = new Size(ClientSize.Width, height);
+            if (Visible) Top += (oldHeight - Height) / 2;
+        }
+        message.SetBounds(message.Left, top, message.Width, textHeight);
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
