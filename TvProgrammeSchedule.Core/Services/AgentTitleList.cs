@@ -8,10 +8,10 @@ public static class AgentTitleList
     public static List<string> describe(TmdbDatasetPreview? preview)
     {
         List<string> lines = new List<string>();
-        if (preview == null)
-        {
-            return lines;
-        }
+        //if (preview == null)
+        //{
+           // return lines;
+       // }
         foreach (TmdbMovieDetails movie in preview.movies)
         {
             lines.Add("Movie: " + movie.title + yearOf(movie.releaseDate));
