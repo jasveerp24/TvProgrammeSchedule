@@ -196,11 +196,7 @@ public class SeriesService
 
             bool inUse = await db.Programmes.AnyAsync(p => p.SeriesId == id);
 
-            if (inUse)
-            {
-                throw new ArgumentException(
-                    "This series has programmes (episodes). Remove them from the series first.");
-            }
+            
 
             await ArtworkReferences.deleteImageIfUnusedAsync(db, series.customImageId, null);
             db.SeriesList.Remove(series);
