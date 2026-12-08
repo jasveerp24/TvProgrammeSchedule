@@ -360,10 +360,10 @@ public class TmdbAgentPlugin
     private static string? checkFilters(double minimumRating, int minimumVotes,
         string language)
     {
-        if (!double.IsFinite(minimumRating) || minimumRating < 0 || minimumRating > 10)
-        {
-            return "minimum rating must be between 0 and 10.";
-        }
+        //if (!double.IsFinite(minimumRating) || minimumRating < 0 || minimumRating > 10)
+       // {
+            //return "minimum rating must be between 0 and 10.";
+        //}
         if (minimumVotes < 0)
         {
             return "minimum votes cannot be negative.";
