@@ -15,6 +15,8 @@ public class TmdbFullSelectionOptions
     public int maximumPagesPerGenre { get; set; } = 15;
     public int maximumSeasonsPerSeries { get; set; } = 8;
     public List<int> seasonNumbers { get; set; } = new();   // empty = from the first season onwards; [1, 3] = only those seasons
+    public List<int> episodeNumbers { get; set; } = new();  // empty = any episodes; set by a pick with one season
+    public List<SeriesPick> seriesPicks { get; set; } = new();   // set = these series replace the series search
 
     // Step 9: the genres ticked in the form (any of them; empty = the balanced genre mix),
     // the description's filters, and TMDB IDs already in the database (fix A1).
@@ -103,11 +105,12 @@ public class TmdbFullCatalogueSelectionService
         validateOptions(options);
         TmdbDatasetPreview preview = new();
         List<(DateOnly startDate, DateOnly endDate)> periods = getDatePeriods(options);
-        if (options.filters.hasMatch || options.seriesFilterSet.hasMatch)
+        bool picked = options.seriesPicks.Count > 0;
+        if (options.filters.hasMatch || (options.seriesFilterSet.hasMatch && !picked))
         {
             periods = new() { (options.minimumDate, options.maximumDate) };
             if (options.movieTarget > 0) await apiClient.resolveMatchAsync(options.filters, "movie", options.movieGenreIds, cancellationToken);
-            if (options.seriesTarget > 0) await apiClient.resolveMatchAsync(options.seriesFilterSet, "tv", options.seriesGenreIds, cancellationToken);
+            if (options.seriesTarget > 0 && !picked) await apiClient.resolveMatchAsync(options.seriesFilterSet, "tv", options.seriesGenreIds, cancellationToken);
         }
 
         Task<List<TmdbGenre>> movieGenresTask = apiClient.getMovieGenresAsync(cancellationToken);
@@ -117,7 +120,11 @@ public class TmdbFullCatalogueSelectionService
         List<TmdbGenre> seriesGenres = await seriesGenresTask;
 
         await selectMoviesAsync(preview, options, periods, movieGenres, reportProgress, cancellationToken);
-        if (options.seriesTarget > 0)
+        if (picked)
+        {
+            await selectPickedSeriesAsync(preview, options, reportProgress, cancellationToken);
+        }
+        else if (options.seriesTarget > 0)
         {
             await selectSeriesAsync(preview, options, periods, seriesGenres, reportProgress, cancellationToken);
         }
@@ -155,6 +162,13 @@ public class TmdbFullCatalogueSelectionService
         if (options.seriesTarget == 0)
         {
             episodesFit = options.episodeTarget == 0;
+        }
+        else if (options.seriesPicks.Count > 0)
+        {
+            // Picks have their own counts, so episodes need not split evenly.
+            episodesFit = options.seriesPicks.Count == options.seriesTarget &&
+                options.seriesPicks.Sum(pick => pick.episodeCount) == options.episodeTarget &&
+                options.seriesPicks.All(pick => pick.episodeCount >= 1 && pick.episodeCount <= options.maximumEpisodesPerSeries);
         }
         else
         {
@@ -381,6 +395,72 @@ public class TmdbFullCatalogueSelectionService
         }
     }
 
+    // Each pick is searched by its own title, with its own seasons, episodes and count.
+    private async Task selectPickedSeriesAsync(
+        TmdbDatasetPreview preview, TmdbFullSelectionOptions options,
+        Action<string>? reportProgress, CancellationToken cancellationToken)
+    {
+        HashSet<int> inspectedIds = new(options.existingSeriesIds);
+        HashSet<int> selectedIds = new();
+        HashSet<int> selectedEpisodeIds = new();
+        TmdbDiscoveryFilters shared = options.seriesFilterSet;
+        foreach (SeriesPick pick in options.seriesPicks)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            TmdbDiscoveryFilters filters = new TmdbDiscoveryFilters
+            {
+                minimumRating = shared.minimumRating,
+                minimumVotes = shared.minimumVotes,
+                language = shared.language,
+                matchKind = "title",
+                matchText = pick.title
+            };
+            TmdbFullSelectionOptions pickOptions = new TmdbFullSelectionOptions
+            {
+                minimumDate = options.minimumDate,
+                maximumDate = options.maximumDate,
+                maximumSeasonsPerSeries = options.maximumSeasonsPerSeries,
+                seasonNumbers = pick.seasonNumbers,
+                episodeNumbers = pick.episodeNumbers,
+                seriesFilters = filters
+            };
+            // Genre 0: a named series counts whatever its genre.
+            GenreCursor cursor = new GenreCursor(pick.title, 0) { filters = filters };
+            int added = await collectSeriesAsync(preview, pickOptions,
+                (options.minimumDate, options.maximumDate), cursor, 1, options.maximumPagesPerGenre,
+                pick.episodeCount, inspectedIds, selectedIds, selectedEpisodeIds, cancellationToken);
+            if (added == 0)
+            {
+                string hint = "";
+                if (pick.episodeNumbers.Count > 0 || pick.seasonNumbers.Count > 0)
+                {
+                    // TMDB's Demon Slayer season 2 is the 7-episode Mugen Train arc, so 'season 2 episode 10' is not there.
+                    hint = " TMDB may number the seasons differently; check the series' seasons on TMDB.";
+                }
+                throw new InvalidDataException(
+                    $"No series named '{pick.title}' had {describePick(pick)} aired in " +
+                    $"{options.minimumDate:yyyy}-{options.maximumDate:yyyy} that is not already in the catalogue." + hint +
+                    " No manifest was saved.");
+            }
+            reportProgress?.Invoke($"Series {preview.series.Count}/{options.seriesTarget}: {pick.title}, {describePick(pick)}.");
+        }
+    }
+
+    public static string describePick(SeriesPick pick)
+    {
+        string text = pick.episodeCount + " episode";
+        if (pick.episodeCount != 1) text += "s";
+        if (pick.episodeNumbers.Count > 0)
+        {
+            text = "episode";
+            if (pick.episodeNumbers.Count > 1) text += "s";
+            text += " " + string.Join(", ", pick.episodeNumbers);
+        }
+        if (pick.seasonNumbers.Count == 1) text += " of season " + pick.seasonNumbers[0];
+        else if (pick.seasonNumbers.Count > 1) text += " of seasons " + string.Join(", ", pick.seasonNumbers);
+        return text;
+    }
+
     private async Task<int> collectSeriesAsync(
         TmdbDatasetPreview preview, TmdbFullSelectionOptions options,
         (DateOnly startDate, DateOnly endDate) period, GenreCursor cursor,
@@ -490,6 +570,7 @@ public class TmdbFullCatalogueSelectionService
                 }
 
                 if (episode.id <= 0 || episode.seasonNumber != season.seasonNumber || episode.episodeNumber <= 0 ||
+                    (options.episodeNumbers.Count > 0 && !options.episodeNumbers.Contains(episode.episodeNumber)) ||
                     alreadySelectedIds.Contains(episode.id) || !inspectedEpisodeIds.Add(episode.id) ||
                     !validTitle(episode.name) || !validRuntime(episode.runtime) ||
                     !validDate(episode.airDate, options.minimumDate, options.maximumDate))

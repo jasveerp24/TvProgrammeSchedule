@@ -185,7 +185,8 @@ public class TmdbAgentPlugin
         [Description("Match phrase used in the movie availability check (and for series too when seriesMatchKind is empty)")] string matchText = "",
         [Description("The seasons the description asks for (season 1 of Loki means [1]; seasons 2 to 4 means [2,3,4]), or empty for any")] int[]? seasonNumbers = null,
         [Description("Series match type when series need a different match from movies; 'none' when only movies have a match; empty to share the movie match")] string seriesMatchKind = "",
-        [Description("Series match phrase used in the series availability check, when seriesMatchKind is set")] string seriesMatchText = "")
+        [Description("Series match phrase used in the series availability check, when seriesMatchKind is set")] string seriesMatchText = "",
+        [Description("Named series, each with its own seasons, exact episodes and episode count; when given they replace the series match and seriesCount must equal their number")] SeriesPick[]? seriesPicks = null)
     {
         if (movieCount < 0 || movieCount > request.movieCount ||
             seriesCount < 0 || seriesCount > request.seriesCount)
@@ -207,6 +208,16 @@ public class TmdbAgentPlugin
 
         if (matchKind == null || matchText == null || seriesMatchKind == null || seriesMatchText == null)
             return Task.FromResult("Rejected: match criteria cannot be null.");
+        List<SeriesPick> picks = (seriesPicks ?? Array.Empty<SeriesPick>()).ToList();
+        if (picks.Count > 0)
+        {
+            string? pickProblem = checkPicks(picks, seriesCount);
+            if (pickProblem != null) return Task.FromResult("Rejected: " + pickProblem);
+            // The picks name the series, so no series match is searched.
+            seriesMatchKind = "none";
+            seriesMatchText = "";
+            seasons = new List<int>();
+        }
         // Movies and series may each have their own match (Deadpool movies and Naruto episodes).
         string seriesKind = matchKind;
         string seriesText = matchText;
@@ -225,7 +236,7 @@ public class TmdbAgentPlugin
             return Task.FromResult("Rejected: no matching titles were proposed. Adjust the criteria.");
         string? matchProblem = checkProposedMatch("movie", movieCount, matchKind, matchText, minimumRating, minimumVotes, language);
         if (matchProblem == null)
-            matchProblem = checkProposedMatch("tv", seriesCount, seriesKind, seriesText, minimumRating, minimumVotes, language);
+            matchProblem = checkProposedMatch("tv", seriesCount - picks.Count, seriesKind, seriesText, minimumRating, minimumVotes, language);
         if (matchProblem != null) return Task.FromResult("Rejected: " + matchProblem);
         proposal = new AgentImportProposal
         {
@@ -240,10 +251,40 @@ public class TmdbAgentPlugin
             seriesMatchKind = seriesMatchKind,
             seriesMatchText = seriesMatchText,
             seasonNumbers = seasons,
+            seriesPicks = picks,
             suggestedYearFrom = suggestedYearFrom,
             suggestedYearTo = suggestedYearTo
         };
         return Task.FromResult("Proposal recorded for administrator approval.");
+    }
+
+    // Returns null when the picks fit the form, otherwise the reason for Gemini.
+    private string? checkPicks(List<SeriesPick> picks, int seriesCount)
+    {
+        if (picks.Count != seriesCount)
+            return "seriesCount must equal the number of seriesPicks.";
+        string instructions = TmdbMatchCriteria.normalise(request.description);
+        foreach (SeriesPick pick in picks)
+        {
+            if (pick == null || string.IsNullOrWhiteSpace(pick.title) || pick.seasonNumbers == null || pick.episodeNumbers == null)
+                return "each pick needs a title.";
+            if (!instructions.Contains(TmdbMatchCriteria.normalise(pick.title), StringComparison.Ordinal))
+                return $"the pick title '{pick.title}' must occur in the administrator's instructions.";
+            pick.seasonNumbers = pick.seasonNumbers.Distinct().OrderBy(number => number).ToList();
+            pick.episodeNumbers = pick.episodeNumbers.Distinct().OrderBy(number => number).ToList();
+            if (pick.seasonNumbers.Any(number => number < 1 || number > 999) || pick.seasonNumbers.Count > maximumSeasons)
+                return $"each pick has at most {maximumSeasons} seasons, each from 1 to 999.";
+            if (pick.episodeNumbers.Count > 0)
+            {
+                if (pick.seasonNumbers.Count != 1 || pick.episodeNumbers.Any(number => number < 1 || number > 9999))
+                    return "exact episode numbers need exactly one season, and each number from 1.";
+                // The exact episodes are the count.
+                pick.episodeCount = pick.episodeNumbers.Count;
+            }
+            if (pick.episodeCount < 1 || pick.episodeCount > request.episodesPerSeries)
+                return $"each pick has from 1 to {request.episodesPerSeries} episodes (the form's episodes per series).";
+        }
+        return null;
     }
 
     private string? checkProposedMatch(string type, int count, string kind, string text, double rating, int votes, string language)
