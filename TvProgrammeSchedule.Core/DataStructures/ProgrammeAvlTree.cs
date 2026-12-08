@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using TvProgrammeSchedulingSystem.Models;
 using TvProgrammeSchedulingSystem.DataStructures;
 
@@ -409,9 +409,9 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 return;
             }
 
-            InOrderTraversal(node.Left, programmes, ref position);
             programmes[position] = CopyProgramme(node.Programme);
             position++;
+            InOrderTraversal(node.Left, programmes, ref position);
             InOrderTraversal(node.Right, programmes, ref position);
         }
     }
