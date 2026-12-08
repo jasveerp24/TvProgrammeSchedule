@@ -242,7 +242,7 @@ public class TmdbAgentPlugin
         {
             movieCount = movieCount,
             seriesCount = seriesCount,
-            minimumRating = minimumRating,
+            minimumRating = 0,
             minimumVotes = minimumVotes,
             language = language,
             notApplied = notApplied,
