@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using TvProgrammeSchedulingSystem.Models;
 using TvProgrammeSchedulingSystem.DataStructures;
 
@@ -330,7 +330,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
             root = DeleteNode(root, programmeId);
             count--;
-            return false;
+            return true;
         }
 
         private ProgrammeNode? DeleteNode(ProgrammeNode? node, int programmeId)
