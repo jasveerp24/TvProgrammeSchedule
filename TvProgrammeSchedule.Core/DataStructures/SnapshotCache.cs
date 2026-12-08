@@ -259,6 +259,7 @@ public sealed class SnapshotCache<T> where T : class
     private async Task LoadAsync()
     {
         Debug.Assert(!tableLock.IsHeldByCurrentThread);
+         tableLock.Write(() => { table = null; });
 
         List<T> rows = await loadAll();
         IIdTable<T> fresh = newTable();
