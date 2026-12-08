@@ -54,7 +54,7 @@ public class TmdbAgentPlugin
         string? problem = checkFilters(minimumRating, minimumVotes, language);
         if (problem == null)
         {
-            problem = checkSearch(type, yearFrom, yearTo);
+           // problem = checkSearch(type, yearFrom, yearTo);
         }
         if (problem != null)
         {
