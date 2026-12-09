@@ -46,8 +46,7 @@ public static class GenreArtwork
 
     public static string getKey(string? genreName)
     {
-                // string name = (genreName ?? string.Empty).Trim();
-        string name = genreName ?? string.Empty;
+        string name = (genreName ?? string.Empty).Trim();
         if (artworkKeys.TryGetValue(name, out string? key))
         {
             return key;
