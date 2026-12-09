@@ -551,7 +551,8 @@ public class TmdbApiClient
                     string? closest = await closestNameAsync("person", name, token);
                     string suggestion = "";
                     if (closest != null) suggestion = " Did you mean '" + closest + "'?";
-                    throw new InvalidDataException("TMDB has no actor or actress called '" + name + "'." + suggestion +
+                                       // throw new InvalidDataException("TMDB has no actor or actress called '" + name + "'." + suggestion +
+                    throw new ArgumentException("TMDB has no actor or actress called '" + name + "'." + suggestion +
                         " Check the spelling of the name.");
                 }
                 ids.Add(person.id);
