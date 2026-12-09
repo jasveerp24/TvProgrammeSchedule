@@ -412,8 +412,7 @@ public class ProgrammeService
     {
         programme.imageSource = changes.imageSource;
         programme.imagePath = changes.imagePath;
-                // programme.customImageId = changes.customImageId;
-        programme.customImageId = null;
+        programme.customImageId = changes.customImageId;
     }
 
     private static async Task CheckParentsExistAsync(TvScheduleContext db, Programme programme)
