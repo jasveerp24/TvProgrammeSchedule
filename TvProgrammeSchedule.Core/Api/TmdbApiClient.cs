@@ -462,8 +462,7 @@ public class TmdbApiClient
             return "&with_keywords=" + Uri.EscapeDataString(string.Join("|", ids));
         }
         if (filters.matchKind == "company") return $"&with_companies={filters.matchId}";
-                // if (filters.matchKind == "network") return $"&with_networks={filters.matchId}";
-        if (filters.matchKind == "network") return string.Empty;
+        if (filters.matchKind == "network") return $"&with_networks={filters.matchId}";
         if (filters.matchKind == "cast" && filters.castIds != null)
         {
             // TMDB reads "," as all of these people and "|" as any of them.
