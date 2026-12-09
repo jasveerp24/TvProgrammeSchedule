@@ -211,8 +211,7 @@ public class TmdbApiClient
             {
                 // Each named title is searched on its own and the pages are combined.
                 TmdbDiscoveryPage<TmdbMovieSummary> combined = new TmdbDiscoveryPage<TmdbMovieSummary> { page = page };
-                                // foreach (string name in TmdbMatchCriteria.titleNames(filters.matchText))
-                foreach (string name in TmdbMatchCriteria.titleNames(filters.matchText).Take(1))
+                foreach (string name in TmdbMatchCriteria.titleNames(filters.matchText))
                 {
                     string search = "search/movie?include_adult=false&language=en-US" +
                         "&query=" + Uri.EscapeDataString(name) + $"&page={page}";
