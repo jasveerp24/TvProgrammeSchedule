@@ -475,7 +475,8 @@ public class TmdbAgentPlugin
             return "language must be two-letter lowercase codes such as 'en' or 'ja,ko'.";
         }
         string[] codes = language.Split(',', StringSplitOptions.TrimEntries);
-        if (language.Length != 0 && (codes.Length > maximumLanguages || codes.Distinct().Count() != codes.Length ||
+               // if (language.Length != 0 && (codes.Length > maximumLanguages || codes.Distinct().Count() != codes.Length ||
+        if (language.Length != 0 && (codes.Length > maximumLanguages ||
             codes.Any(code => code.Length != 2 || !char.IsAsciiLetterLower(code[0]) || !char.IsAsciiLetterLower(code[1]))))
         {
             return $"language must be up to {maximumLanguages} different two-letter lowercase codes such as 'en' or 'ja,ko'.";
