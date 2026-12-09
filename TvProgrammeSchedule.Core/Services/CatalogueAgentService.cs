@@ -436,7 +436,7 @@ public class CatalogueAgentService
             // Each picked series brings its own number of episodes.
             selection.seriesPicks = new List<SeriesPick>(proposal.seriesPicks);
             selection.seriesTarget = proposal.seriesPicks.Count;
-           // selection.episodeTarget = proposal.seriesPicks.Sum(pick => pick.episodeCount);
+            selection.episodeTarget = proposal.seriesPicks.Sum(pick => pick.episodeCount);
         }
         return selection;
     }
