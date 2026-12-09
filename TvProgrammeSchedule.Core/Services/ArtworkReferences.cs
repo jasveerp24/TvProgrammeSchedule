@@ -55,7 +55,7 @@ internal static class ArtworkReferences
         int seriesUsers = await database.SeriesList.CountAsync(series => series.customImageId == oldImageId);
         if (programmeUsers + seriesUsers == 1)
         {
-           // database.customArtworkRecords.Remove(new CustomArtwork { imageId = oldImageId.Value });
+            database.customArtworkRecords.Remove(new CustomArtwork { imageId = oldImageId.Value });
         }
     }
 
