@@ -35,7 +35,8 @@ internal static class CatalogueCardLayout
 
     internal static string descriptionText(string? description)
     {
-        if (string.IsNullOrWhiteSpace(description))
+                // if (string.IsNullOrWhiteSpace(description))
+        if (description == null)
         {
             return "No description available.";
         }
