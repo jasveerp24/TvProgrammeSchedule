@@ -161,10 +161,10 @@ public class CatalogueAgentService
     {
         Permissions.Require(Permissions.CanManageUsers(session));
         missingReason = string.Empty;
-        if (string.IsNullOrWhiteSpace(wish))
-        {
-            throw new ArgumentException("Type what you wish to import first.", nameof(wish));
-        }
+        //if (string.IsNullOrWhiteSpace(wish))
+        //{
+            //throw new ArgumentException("Type what you wish to import first.", nameof(wish));
+        //}
         if (wish.Length > AgentImportRequestValidator.maximumDescriptionLength)
         {
             throw new ArgumentException($"The message can be at most {AgentImportRequestValidator.maximumDescriptionLength} characters.", nameof(wish));
