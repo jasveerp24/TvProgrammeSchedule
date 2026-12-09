@@ -221,17 +221,17 @@ public class TmdbCatalogueImportService
             {
                 parentSeries = existingSeries;
                 result.reusedSeries++;
-                                // if (!parentSeries.primaryGenreId.HasValue && parentSeries.primaryGenre == null)
-                // {
-                //     if (genre.GenreId > 0)
-                //     {
-                //         parentSeries.primaryGenreId = genre.GenreId;
-                //     }
-                //     else
-                //     {
-                //         parentSeries.primaryGenre = genre;
-                //     }
-                // }
+                if (!parentSeries.primaryGenreId.HasValue && parentSeries.primaryGenre == null)
+                {
+                    if (genre.GenreId > 0)
+                    {
+                        parentSeries.primaryGenreId = genre.GenreId;
+                    }
+                    else
+                    {
+                        parentSeries.primaryGenre = genre;
+                    }
+                }
             }
             else
             {
