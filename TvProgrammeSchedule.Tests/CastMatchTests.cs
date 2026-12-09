@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -28,6 +29,8 @@ public class CastMatchTests
             string json = "{\"page\":1,\"total_pages\":1,\"total_results\":0,\"results\":[]}";
             if (path == "/3/search/person" && query.Contains("Ann Actor"))
                 json = "{\"page\":1,\"results\":[{\"id\":1,\"name\":\"Ann Actor\"}]}";
+            else if (path == "/3/search/person" && query.Contains("query=Ann&"))
+                json = "{\"page\":1,\"results\":[{\"id\":1,\"name\":\"Ann Actor\"},{\"id\":3,\"name\":\"Ann Other\"}]}";
             else if (path == "/3/search/person" && query.Contains("Bob Actor"))
                 json = "{\"page\":1,\"results\":[{\"id\":2,\"name\":\"Bob Actor\"}]}";
             else if (path == "/3/search/tv" && query.Contains("Haikyu"))
@@ -56,6 +59,20 @@ public class CastMatchTests
     {
         HttpClient http = new HttpClient(handler) { BaseAddress = new Uri("https://api.themoviedb.org/3/") };
         return new TmdbApiClient(http, "test-token");
+    }
+
+    [TestMethod]
+    public async Task aMisspelledActorIsNamedWithTheClosestSpelling()
+    {
+        TmdbApiClient client = newClient(new CastHandler());
+
+        InvalidDataException error = await Assert.ThrowsExactlyAsync<InvalidDataException>(async () =>
+            await client.discoverMoviesAsync(first, last, 1, 0, CancellationToken.None,
+                new TmdbDiscoveryFilters { matchKind = "cast", matchText = "Ann Actr" }));
+
+        StringAssert.Contains(error.Message, "'Ann Actr'");
+        StringAssert.Contains(error.Message, "Did you mean 'Ann Actor'?");
+        Assert.AreEqual(1, TmdbApiClient.editDistance("annactr", "annactor"));
     }
 
     [TestMethod]

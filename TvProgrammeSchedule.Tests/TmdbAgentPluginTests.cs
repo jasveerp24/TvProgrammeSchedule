@@ -34,6 +34,14 @@ public class TmdbAgentPluginTests
             queries.Add(lastQuery);
             string json = "{\"page\":1,\"total_pages\":1,\"total_results\":" + totalResults +
                 ",\"results\":[{\"id\":1},{\"id\":2},{\"id\":3}]}";
+            // A series search finds the series it asks for, unless it is the made-up 'Komiko'.
+            string search = Uri.UnescapeDataString(lastQuery);
+            if (request.RequestUri.AbsolutePath == "/3/search/tv")
+            {
+                string name = search.Substring(search.IndexOf("query=") + 6).Split('&')[0];
+                json = "{\"page\":1,\"total_pages\":1,\"results\":[]}";
+                if (!name.Contains("Komiko")) json = "{\"page\":1,\"total_pages\":1,\"results\":[{\"id\":9,\"name\":\"" + name + "\"}]}";
+            }
             HttpResponseMessage response = new HttpResponseMessage(HttpStatusCode.OK);
             response.Content = new StringContent(json, Encoding.UTF8, "application/json");
             return Task.FromResult(response);
@@ -124,6 +132,9 @@ public class TmdbAgentPluginTests
         string twoSeasons = await plugin.proposeImportAsync(0, 1, seriesPicks: new[]
             { new SeriesPick { title = "Demon Slayer", seasonNumbers = new List<int> { 2, 3 }, episodeNumbers = new List<int> { 10 } } });
         string tooMany = await plugin.proposeImportAsync(0, 1, seriesPicks: new[] { new SeriesPick { title = "Chainsaw Man", episodeCount = 7 } });
+        TmdbAgentPlugin madeUp = newPlugin("Series: Komiko de Maurice, 2 episodes.");
+        string missing = await madeUp.proposeImportAsync(0, 1, seriesPicks: new[] { new SeriesPick { title = "Komiko de Maurice", episodeCount = 2 } });
+        StringAssert.Contains(missing, "TMDB has no series called 'Komiko de Maurice'");
         Assert.IsNull(plugin.proposal);
         string accepted = await plugin.proposeImportAsync(0, 2, seriesPicks: new[] { exact, counted });
 

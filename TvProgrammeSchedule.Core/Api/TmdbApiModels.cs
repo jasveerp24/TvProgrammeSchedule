@@ -25,6 +25,7 @@ public class TmdbDiscoveryFilters
     public string matchKind { get; set; } = string.Empty;
     public string matchText { get; set; } = string.Empty;
     internal int matchId { get; set; }
+    internal List<int>? keywordIds { get; set; }                // any of these TMDB keywords ('football' has no exact keyword)
     internal List<TmdbMovieSummary>? collectionMovies { get; set; }
     internal List<int>? castIds { get; set; }                   // TMDB person IDs for matchKind "cast"
     internal List<TmdbSeriesSummary>? castSeries { get; set; }  // series with those people, from their TV credits
@@ -51,6 +52,7 @@ public class TmdbDiscoveryFilters
             matchKind = matchKind,
             matchText = matchText,
             matchId = matchId,
+            keywordIds = keywordIds,
             collectionMovies = collectionMovies,
             castIds = castIds,
             castSeries = castSeries

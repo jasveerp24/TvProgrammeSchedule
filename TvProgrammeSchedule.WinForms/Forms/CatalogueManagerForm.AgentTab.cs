@@ -640,9 +640,10 @@ public sealed partial class CatalogueManagerForm
         await runOperationAsync("Filling the form from your message...", async (token, progress) =>
         {
             AgentImportRequest? filled;
+            CatalogueAgentService filler = createAgent();
             try
             {
-                filled = await createAgent().fillFormAsync(wish, current, genresIn(movieGenre), genresIn(seriesGenre), token);
+                filled = await filler.fillFormAsync(wish, current, genresIn(movieGenre), genresIn(seriesGenre), token);
             }
             catch (InvalidOperationException error)
             {
@@ -656,7 +657,7 @@ public sealed partial class CatalogueManagerForm
             }
             if (filled == null)
             {
-                reportOperationFailure("Form not filled", "The AI could not fill the form from that message. Try rewording it, or fill the form yourself.");
+                reportOperationFailure("Form not filled", filler.missingReason);
                 return;
             }
             applyFilledForm(filled);
@@ -786,8 +787,8 @@ public sealed partial class CatalogueManagerForm
                 }
                 if (proposal == null)
                 {
-                    proposalBox.Text = "The agent did not make a proposal. Try again, or use Run without AI.";
-                    outcome = "no proposal";
+                    proposalBox.Text = agent.missingReason;
+                    outcome = "no proposal: " + agent.missingReason;
                     reportOperationFailure("No proposal generated", proposalBox.Text);
                     return;
                 }
@@ -885,6 +886,10 @@ public sealed partial class CatalogueManagerForm
         if (proposal.language.Length > 0)
         {
             filters.Add($"language '{proposal.language}'");
+        }
+        foreach (MoviePick pick in proposal.moviePicks)
+        {
+            filters.Add("movies: " + pick.movieCount + " by " + describeMatch(pick.matchKind, pick.matchText));
         }
         if (proposal.seriesMatchKind.Length == 0)
         {
