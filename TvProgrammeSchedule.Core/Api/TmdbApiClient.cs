@@ -194,7 +194,8 @@ public class TmdbApiClient
             await resolveMatchAsync(filters!, "movie", genreId, cancellationToken);
 
             // A collection is a fixed list of movies, so it is paged here instead of asking TMDB.
-            if (filters!.matchKind == "collection")
+                       // if (filters!.matchKind == "collection")
+            if (filters!.matchKind == "collection-off")
             {
                 List<TmdbMovieSummary> items = filters.collectionMovies!;
                 List<TmdbMovieSummary> pageItems = items.Skip((page - 1) * 20).Take(20).ToList();
