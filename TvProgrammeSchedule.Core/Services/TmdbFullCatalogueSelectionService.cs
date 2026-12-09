@@ -110,7 +110,7 @@ public class TmdbFullCatalogueSelectionService
         bool moviesPicked = options.moviePicks.Count > 0;
         if (options.filters.hasMatch || moviesPicked || (options.seriesFilterSet.hasMatch && !picked))
         {
-            periods = new() { (options.minimumDate, options.maximumDate) };
+            //periods = new() { (options.minimumDate, options.maximumDate) };
             if (options.movieTarget > 0) await apiClient.resolveMatchAsync(options.filters, "movie", options.movieGenreIds, cancellationToken);
             if (options.seriesTarget > 0 && !picked) await apiClient.resolveMatchAsync(options.seriesFilterSet, "tv", options.seriesGenreIds, cancellationToken);
         }
