@@ -422,8 +422,7 @@ public class TmdbApiClient
         if (genreId.Count > 0)
         {
             // TMDB reads "|" as "any of" these genres.
-                        // query += "&with_genres=" + Uri.EscapeDataString(string.Join("|", genreId));
-            query += "&with_genres=" + Uri.EscapeDataString(string.Join(",", genreId));
+            query += "&with_genres=" + Uri.EscapeDataString(string.Join("|", genreId));
         }
         if (filters == null)
         {
