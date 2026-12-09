@@ -98,7 +98,7 @@ internal static class TmdbMatchCriteria
     {
         if (wanted.Count == 0) return true;
         if (titleGenres.Count == 0) return false;
-        if (anyGenre) return titleGenres.Any(wanted.Contains);
+        //if (anyGenre) return titleGenres.Any(wanted.Contains);
         return wanted.Contains(titleGenres[0]);
     }
 
