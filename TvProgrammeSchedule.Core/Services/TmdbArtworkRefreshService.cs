@@ -101,10 +101,10 @@ internal sealed class TmdbArtworkRefreshService
             {
                 collect(seriesPaths, parent.SeriesId, parentPaths[parent.ExternalId!.Value], result);
             }
-            //if (!parent.primaryGenreId.HasValue && parentGenres.TryGetValue(parent.ExternalId!.Value, out string? genreName))
-            //{
-                //seriesGenres[parent.SeriesId] = genreName;
-           // }
+            if (!parent.primaryGenreId.HasValue && parentGenres.TryGetValue(parent.ExternalId!.Value, out string? genreName))
+            {
+                seriesGenres[parent.SeriesId] = genreName;
+            }
         }
 
         // Fetch each season once, and match both the episode ID and its position.
