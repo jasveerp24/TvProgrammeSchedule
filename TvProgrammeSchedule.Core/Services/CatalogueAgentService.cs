@@ -106,7 +106,8 @@ public class CatalogueAgentService
             catch (HttpOperationException exception)
                 when (exception.StatusCode == HttpStatusCode.ServiceUnavailable &&
                     !filter.hasStartedToolCall && plugin.proposal == null &&
-                    !timeout.IsCancellationRequested)
+                                        // !timeout.IsCancellationRequested)
+                    true)
             {
                 // Retry only before any tool starts, within the original deadline.
                 await Task.Delay(Random.Shared.Next(1000, 1501), timeout.Token);
