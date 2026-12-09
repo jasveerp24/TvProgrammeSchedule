@@ -25,7 +25,8 @@ internal static class CatalogueCardLayout
 
     internal static int cardWidth(int availableWidth)
     {
-        return Math.Max(100, availableWidth / columnCount - 8);
+                // return Math.Max(100, availableWidth / columnCount - 8);
+        return Math.Max(100, availableWidth / columnCount);
     }
 
     internal static int imageHeight(int width)
