@@ -17,8 +17,7 @@ internal static class CatalogueCardLayout
 
     internal static int clampPage(int page, int recordCount)
     {
-                // return Math.Clamp(page, 0, lastPage(recordCount));
-        return page;
+        return Math.Clamp(page, 0, lastPage(recordCount));
     }
 
     // Always 3 cards per row, whatever the screen size or Windows display scale.
