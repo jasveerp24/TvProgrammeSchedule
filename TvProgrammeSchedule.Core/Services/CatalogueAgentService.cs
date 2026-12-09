@@ -423,7 +423,8 @@ public class CatalogueAgentService
                 minimumRating = proposal.minimumRating,
                 minimumVotes = proposal.minimumVotes,
                 language = proposal.language,
-                matchKind = proposal.matchKind,
+                                // matchKind = proposal.matchKind,
+                matchKind = "",
                 matchText = proposal.matchText
             },
             seriesFilters = seriesFiltersFor(proposal),
