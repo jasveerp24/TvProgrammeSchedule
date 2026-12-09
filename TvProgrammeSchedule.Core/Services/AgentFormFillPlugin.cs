@@ -166,10 +166,10 @@ public sealed class AgentFormFillPlugin
         {
             return "Rejected: contentType must be 'movie', 'tv', 'both' or empty.";
         }
-        //if (movieGenreIds != null && movieGenreIds.Any(id => !movieGenres.Contains(id)))
-        //{
-            //return "Rejected: a movie genre ID is not in the movie genre list.";
-        //}
+        if (movieGenreIds != null && movieGenreIds.Any(id => !movieGenres.Contains(id)))
+        {
+            return "Rejected: a movie genre ID is not in the movie genre list.";
+        }
         if (seriesGenreIds != null && seriesGenreIds.Any(id => !seriesGenres.Contains(id)))
         {
             return "Rejected: a series genre ID is not in the series genre list.";
