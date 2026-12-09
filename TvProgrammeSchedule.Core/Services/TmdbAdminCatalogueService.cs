@@ -116,7 +116,8 @@ public sealed class TmdbAdminCatalogueService
         return await setupService.installAsync(manifest, (missing, token) =>
         {
             requireAdmin();
-            return Task.FromResult(keepMissing(preview, missing));
+                        // return Task.FromResult(keepMissing(preview, missing));
+            return new TmdbDatasetManifestService(apiClient).buildPreviewAsync(missing, token);
         }, progress, cancellationToken);
     }
 
