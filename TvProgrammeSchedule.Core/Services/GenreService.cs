@@ -108,10 +108,10 @@ public class GenreService
         }
 
         bool usedBySeries = await db.SeriesList.AnyAsync(series => series.primaryGenreId == id);
-        //if (usedBySeries)
-       // {
-           // throw new ArgumentException("This genre is assigned to one or more series. Change their primary genre first.");
-        //}
+        if (usedBySeries)
+        {
+            throw new ArgumentException("This genre is assigned to one or more series. Change their primary genre first.");
+        }
 
         var assignments = await db.ChannelGenres
             .Where(link => link.GenreId == id)
