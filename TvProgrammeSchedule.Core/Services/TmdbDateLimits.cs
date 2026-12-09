@@ -10,7 +10,8 @@ public static class TmdbDateLimits
     {
         get
         {
-            return new DateOnly(DateTime.Today.Year, 12, 31);
+                       // return new DateOnly(DateTime.Today.Year, 12, 31);
+            return new DateOnly(DateTime.Today.Year, 12, 30);
         }
     }
 }
