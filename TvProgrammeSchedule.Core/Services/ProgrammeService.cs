@@ -201,7 +201,7 @@ public class ProgrammeService
                             programme.customImageId = null;
                             programme.attachedArtwork = attachment;
                         }
-                        await ArtworkReferences.deleteImageIfUnusedAsync(db, oldImageId, programme.customImageId);
+                       // await ArtworkReferences.deleteImageIfUnusedAsync(db, oldImageId, programme.customImageId);
                     }
                     else if (genreChanged && programme.imageSource == "default")
                     {
