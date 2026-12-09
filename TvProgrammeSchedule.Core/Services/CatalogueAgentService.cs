@@ -104,7 +104,8 @@ public class CatalogueAgentService
                     kernel, timeout.Token);
             }
             catch (HttpOperationException exception)
-                when (exception.StatusCode == HttpStatusCode.ServiceUnavailable &&
+                               // when (exception.StatusCode == HttpStatusCode.ServiceUnavailable &&
+                when (exception.StatusCode == HttpStatusCode.GatewayTimeout &&
                     !filter.hasStartedToolCall && plugin.proposal == null &&
                     !timeout.IsCancellationRequested)
             {
