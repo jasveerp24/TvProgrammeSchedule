@@ -185,7 +185,8 @@ public sealed class AgentFormFillPlugin
             movieCount = current.movieCount,
             seriesCount = current.seriesCount,
             episodesPerSeries = current.episodesPerSeries,
-            description = description.Trim()
+                        // description = description.Trim()
+            description = current.description
         };
         if (contentType.Length != 0) form.contentType = contentType;
         if (yearFrom != 0) form.yearFrom = yearFrom;
