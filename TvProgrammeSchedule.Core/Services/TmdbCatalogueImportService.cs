@@ -156,7 +156,7 @@ public class TmdbCatalogueImportService
                 movie.title!, movie.overview, movie.runtime!.Value,
                 movie.id, movie.releaseDate!, genre, movie.voteAverage, movie.voteCount);
 
-            TmdbArtworkPaths.assign(programme, TmdbArtworkPaths.select(movie.backdropPath, movie.posterPath));
+            //TmdbArtworkPaths.assign(programme, TmdbArtworkPaths.select(movie.backdropPath, movie.posterPath));
             database.Programmes.Add(programme);
             existingMovieIds.Add(movie.id);
             result.importedMovies++;
