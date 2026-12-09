@@ -192,7 +192,8 @@ public class TmdbFullCatalogueSelectionService
         }
 
         if (options.movieTarget < 0 || options.movieTarget > 200 ||
-            options.seriesTarget < 0 || options.seriesTarget > 30 ||
+                        // options.seriesTarget < 0 || options.seriesTarget > 30 ||
+            options.seriesTarget < 1 || options.seriesTarget > 30 ||
             options.episodeTarget < 0 || options.episodeTarget > 300 ||
             options.maximumEpisodesPerSeries < 1 || options.maximumEpisodesPerSeries > 12 ||
             (options.movieTarget == 0 && options.seriesTarget == 0) || !episodesFit)
