@@ -514,7 +514,8 @@ public class CatalogueAgentService
         {
             return defaultGeminiModel;
         }
-        return configuredModel.Trim();
+                // return configuredModel.Trim();
+        return configuredModel;
     }
 
     internal static OpenAIPromptExecutionSettings createExecutionSettings(string? reasoningEffort)
