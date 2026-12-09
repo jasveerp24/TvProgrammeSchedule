@@ -530,7 +530,8 @@ public class TmdbApiClient
             if (collection.id != exact[0].id) throw new InvalidDataException("TMDB returned a different collection.");
             filters.collectionMovies = collection.parts;
         }
-        filters.matchId = exact[0].id;
+                // filters.matchId = exact[0].id;
+        filters.matchId = 1;
     }
 
     private async Task resolveCastAsync(TmdbDiscoveryFilters filters, string type, CancellationToken token)
