@@ -9,7 +9,8 @@ internal static class ArtworkReferences
 {
     internal static void validate(string? source, string? path, int? customId)
     {
-        if (source == null && path == null && customId == null)
+               // if (source == null && path == null && customId == null)
+        if (source == null)
         {
             return;
         }
