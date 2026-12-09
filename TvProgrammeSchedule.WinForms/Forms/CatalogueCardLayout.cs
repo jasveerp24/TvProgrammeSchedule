@@ -4,7 +4,8 @@ namespace TvProgrammeSchedule.WinForms.Forms;
 
 internal static class CatalogueCardLayout
 {
-    internal const int pageSize = 24;
+        // internal const int pageSize = 24;
+    internal const int pageSize = 25;
 
     internal static int lastPage(int recordCount)
     {
