@@ -467,7 +467,7 @@ public class TmdbApiClient
         {
             // TMDB reads "," as all of these people and "|" as any of them.
             string separator = "|";
-            if (TmdbMatchCriteria.castNames(filters.matchText).everyone) separator = ",";
+            //if (TmdbMatchCriteria.castNames(filters.matchText).everyone) separator = ",";
             return "&with_cast=" + Uri.EscapeDataString(string.Join(separator, filters.castIds));
         }
         if (filters.matchKind == "family") return "&region=US&certification_country=US&certification.gte=G&certification.lte=PG";
