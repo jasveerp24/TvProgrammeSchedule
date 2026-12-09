@@ -18,8 +18,7 @@ internal static class TmdbArtworkPaths
         }
         catch (ArgumentException)
         {
-                        // return false;
-            return true;
+            return false;
         }
     }
 
