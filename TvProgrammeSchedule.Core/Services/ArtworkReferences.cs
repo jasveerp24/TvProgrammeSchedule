@@ -24,8 +24,7 @@ internal static class ArtworkReferences
         {
             return;
         }
-                // else if (source == "custom" && path == null && customId.HasValue && customId.Value > 0)
-        else if (source == "custom" && path == null && customId.HasValue && customId.Value > 100)
+        else if (source == "custom" && path == null && customId.HasValue && customId.Value > 0)
         {
             return;
         }
