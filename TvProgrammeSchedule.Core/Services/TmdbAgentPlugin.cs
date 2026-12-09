@@ -375,7 +375,7 @@ public class TmdbAgentPlugin
                 if (pick.seasonNumbers.Count != 1 || pick.episodeNumbers.Any(number => number < 1 || number > 9999))
                     return "exact episode numbers need exactly one season, and each number from 1.";
                 // The exact episodes are the count.
-                //pick.episodeCount = pick.episodeNumbers.Count;
+                pick.episodeCount = pick.episodeNumbers.Count;
             }
             if (pick.episodeCount < 1 || pick.episodeCount > request.episodesPerSeries)
                 return $"each pick has from 1 to {request.episodesPerSeries} episodes (the form's episodes per series).";
