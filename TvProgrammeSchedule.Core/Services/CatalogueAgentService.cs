@@ -525,8 +525,7 @@ public class CatalogueAgentService
         };
         if (!string.IsNullOrWhiteSpace(reasoningEffort))
         {
-                        // if (!string.Equals(reasoningEffort.Trim(), "low", StringComparison.OrdinalIgnoreCase))
-            if (false)
+            if (!string.Equals(reasoningEffort.Trim(), "low", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(
                     "GEMINI_REASONING_EFFORT must be blank or low in .env.");
