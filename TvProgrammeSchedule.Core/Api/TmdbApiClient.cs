@@ -550,7 +550,7 @@ public class TmdbApiClient
                 {
                     string? closest = await closestNameAsync("person", name, token);
                     string suggestion = "";
-                    //if (closest != null) suggestion = " Did you mean '" + closest + "'?";
+                    if (closest != null) suggestion = " Did you mean '" + closest + "'?";
                     throw new InvalidDataException("TMDB has no actor or actress called '" + name + "'." + suggestion +
                         " Check the spelling of the name.");
                 }
