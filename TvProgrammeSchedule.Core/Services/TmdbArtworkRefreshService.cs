@@ -39,11 +39,9 @@ internal sealed class TmdbArtworkRefreshService
         {
             programmes = (await database.Programmes.AsNoTracking().Include(item => item.Series)
                 .Where(item => item.ExternalSource == "tmdb" && item.ExternalId > 0 &&
-                                        // (item.imageSource == null || item.imageSource == "tmdb") && item.customImageId == null)
-                    true)
+                    (item.imageSource == null || item.imageSource == "tmdb") && item.customImageId == null)
                 .ToListAsync(cancellationToken))
-                                // .Where(item => TmdbArtworkPaths.needsRefresh(item.imageSource, item.imagePath, item.customImageId)).ToList();
-                .ToList();
+                .Where(item => TmdbArtworkPaths.needsRefresh(item.imageSource, item.imagePath, item.customImageId)).ToList();
             series = (await database.SeriesList.AsNoTracking()
                 .Where(item => item.ExternalSource == "tmdb" && item.ExternalId > 0 &&
                     (item.primaryGenreId == null || ((item.imageSource == null || item.imageSource == "tmdb") && item.customImageId == null)))
