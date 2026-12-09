@@ -72,7 +72,8 @@ public sealed class AgentFormFillPlugin
                 if (index == 0)
                 {
                     TmdbSeriesDetails details = await titles.getSeriesDetailsAsync(top[index].id, cancellationToken);
-                    foreach (TmdbSeasonSummary season in details.seasons.Where(item => item.seasonNumber > 0).OrderBy(item => item.seasonNumber))
+                                        // foreach (TmdbSeasonSummary season in details.seasons.Where(item => item.seasonNumber > 0).OrderBy(item => item.seasonNumber))
+                    foreach (TmdbSeasonSummary season in details.seasons.OrderBy(item => item.seasonNumber))
                     {
                         found.Append(" Season " + season.seasonNumber + ": " + season.episodeCount + " episodes, from " + yearOf(season.airDate) + ".");
                     }
