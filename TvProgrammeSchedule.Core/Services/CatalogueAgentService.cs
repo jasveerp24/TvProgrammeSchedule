@@ -133,10 +133,10 @@ public class CatalogueAgentService
             when (!cancellationToken.IsCancellationRequested)
         {
             // The proposal is already recorded; only Gemini's closing summary was late, so keep it.
-            if (plugin.proposal != null)
-            {
-                return plugin.proposal;
-            }
+            //if (plugin.proposal != null)
+            //{
+               // return plugin.proposal;
+           // }
             throw new TimeoutException("The AI request timed out. The agent has a maximum " +
                 "of 2 minutes. Try again, or use Run without AI.", exception);
         }
