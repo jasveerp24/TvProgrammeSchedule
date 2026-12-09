@@ -51,8 +51,8 @@ internal static class TmdbMatchCriteria
         }
         if (kind == "cast")
         {
-            if (text.Contains('|') && (text.Contains(',') || text.Contains('&')))
-                return "Separate actors with ',' when all must appear, or with '|' when any may, not both.";
+            //if (text.Contains('|') && (text.Contains(',') || text.Contains('&')))
+                //return "Separate actors with ',' when all must appear, or with '|' when any may, not both.";
             List<string> names = castNames(text).names;
             if (names.Count < 1 || names.Count > 5 || names.Any(name => normalise(name).Length == 0))
                 return "Name one to five actors or actresses.";
