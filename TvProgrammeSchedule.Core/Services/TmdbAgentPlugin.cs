@@ -432,7 +432,7 @@ public class TmdbAgentPlugin
         string instructions = TmdbMatchCriteria.normalise(request.description);
         // Actors are joined with ',' or '|' here but with 'and'/'or' in the instructions, so each name is checked.
         List<string> phrases = new List<string> { text };
-        //if (kind == "cast") phrases = TmdbMatchCriteria.castNames(text).names;
+        if (kind == "cast") phrases = TmdbMatchCriteria.castNames(text).names;
         if (kind == "title") phrases = TmdbMatchCriteria.titleNames(text);
         string? missing = phrases.FirstOrDefault(phrase => !instructions.Contains(TmdbMatchCriteria.normalise(phrase), StringComparison.Ordinal));
         if (kind.Length > 0 && missing != null)
