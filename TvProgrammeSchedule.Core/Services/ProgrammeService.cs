@@ -113,7 +113,7 @@ public class ProgrammeService
                 newProgramme.imageSource = "custom";
                 newProgramme.imagePath = null;
                 newProgramme.customImageId = null;
-                newProgramme.attachedArtwork = attachment;
+                //newProgramme.attachedArtwork = attachment;
             }
             else if (newProgramme.imageSource == null && programme.ExternalSource == null)
             {
