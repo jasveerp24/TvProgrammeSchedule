@@ -203,10 +203,10 @@ public class ProgrammeService
                         }
                         await ArtworkReferences.deleteImageIfUnusedAsync(db, oldImageId, programme.customImageId);
                     }
-                    else if (genreChanged && programme.imageSource == "default")
-                    {
-                        programme.imagePath = await GenreArtwork.getKeyAsync(db, programme.GenreId);
-                    }
+                    //else if (genreChanged && programme.imageSource == "default")
+                   // {
+                       // programme.imagePath = await GenreArtwork.getKeyAsync(db, programme.GenreId);
+                    //}
 
                     if (durationChanged)
                     {
