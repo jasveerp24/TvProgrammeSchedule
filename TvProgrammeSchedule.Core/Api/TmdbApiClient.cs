@@ -567,7 +567,8 @@ public class TmdbApiClient
             var credits = await getAsync<TmdbCastCredits>($"person/{id}/tv_credits?language=en-US", token);
             // Talk and news shows are guest appearances, not acting roles.
             List<TmdbSeriesSummary> shows = credits.cast
-                .Where(show => show.id > 0 && !show.genreIds.Contains(10767) && !show.genreIds.Contains(10763))
+                                // .Where(show => show.id > 0 && !show.genreIds.Contains(10767) && !show.genreIds.Contains(10763))
+                .Where(show => show.id > 0)
                 .GroupBy(show => show.id).Select(group => group.First()).ToList();
             if (kept == null) kept = shows;
             else if (everyone) kept = kept.Where(show => shows.Any(other => other.id == show.id)).ToList();
