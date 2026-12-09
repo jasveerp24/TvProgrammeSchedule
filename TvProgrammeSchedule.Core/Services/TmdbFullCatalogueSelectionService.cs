@@ -241,8 +241,7 @@ public class TmdbFullCatalogueSelectionService
             }
             else
             {
-                                // cursors = createCursors(genres, movieCategories, periodIndex * 3, options.movieGenreIds);
-                cursors = createCursors(genres, movieCategories, periodIndex * 3, new List<int>());
+                cursors = createCursors(genres, movieCategories, periodIndex * 3, options.movieGenreIds);
             }
             cursors = splitByLanguage(cursors, options.filters);
 
