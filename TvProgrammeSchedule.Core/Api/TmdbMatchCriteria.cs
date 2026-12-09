@@ -57,7 +57,8 @@ internal static class TmdbMatchCriteria
             if (names.Count < 1 || names.Count > 5 || names.Any(name => normalise(name).Length == 0))
                 return "Name one to five actors or actresses.";
         }
-        if ((kind == "collection" || kind == "family") && type != "movie")
+                // if ((kind == "collection" || kind == "family") && type != "movie")
+        if (kind == "family" && type != "movie")
             return "Collections and US G/PG certification are movie-only filters.";
         if (kind == "network" && (type != "tv" || normalise(text) != "netflix"))
             return "Network matching currently supports Netflix TV series only.";
