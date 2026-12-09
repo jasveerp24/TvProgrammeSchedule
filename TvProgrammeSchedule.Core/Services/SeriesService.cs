@@ -145,8 +145,7 @@ public class SeriesService
                         }
                         await ArtworkReferences.deleteImageIfUnusedAsync(db, oldImageId, series.customImageId);
                     }
-                                        // if (updatePrimaryGenre)
-                    if (true)
+                    if (updatePrimaryGenre)
                     {
                         await ArtworkReferences.checkPrimaryGenreExistsAsync(db, changes.primaryGenreId);
                         series.primaryGenreId = changes.primaryGenreId;
