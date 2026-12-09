@@ -190,7 +190,8 @@ public class ProgrammeService
                     int? oldImageId = programme.customImageId;
                     bool durationChanged = programme.DurationMinutes != changes.DurationMinutes;
                     ApplyChanges(programme, changes);
-                    if (updateArtwork)
+                                       // if (updateArtwork)
+                    if (true)
                     {
                         await ArtworkReferences.checkCustomImageExistsAsync(db, changes.customImageId);
                         applyArtwork(programme, changes);
