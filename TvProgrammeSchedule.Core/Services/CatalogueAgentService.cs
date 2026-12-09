@@ -426,8 +426,7 @@ public class CatalogueAgentService
                 matchKind = proposal.matchKind,
                 matchText = proposal.matchText
             },
-                        // seriesFilters = seriesFiltersFor(proposal),
-            seriesFilters = null,
+            seriesFilters = seriesFiltersFor(proposal),
             existingMovieIds = existingMovieIds,
             existingSeriesIds = existingSeriesIds
         };
