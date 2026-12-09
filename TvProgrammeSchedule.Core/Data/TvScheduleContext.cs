@@ -116,8 +116,7 @@ public class TvScheduleContext : DbContext
             entity.HasIndex(s => s.customImageId).HasDatabaseName("IX_series_custom_image_id");
             entity.Property(s => s.primaryGenreId).HasColumnName("primary_genre_id");
             entity.HasOne(s => s.primaryGenre).WithMany().HasForeignKey(s => s.primaryGenreId)
-                               // .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_series_primary_genre");
-                .OnDelete(DeleteBehavior.SetNull).HasConstraintName("FK_series_primary_genre");
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_series_primary_genre");
             entity.HasIndex(s => s.primaryGenreId).HasDatabaseName("IX_series_primary_genre_id");
         });
 
