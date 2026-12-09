@@ -510,7 +510,6 @@ public class TmdbApiClient
                 .Take(maximumRelatedKeywords).ToList();
             if (exact.Count > 0) filters.keywordIds = exact.Select(item => item.id).ToList();
         }
-        if (exact.Count == 0 && filters.keywordIds == null) return;
         if (exact.Count != 1 && filters.keywordIds == null)
         {
             string found = "it found nothing with that name";
