@@ -76,12 +76,11 @@ internal static class TmdbMatchCriteria
 
     internal static bool matchesSeries(TmdbSeriesSummary item, DateOnly first, DateOnly last, IReadOnlyCollection<int> genreId, TmdbDiscoveryFilters filters)
     {
-        
-      // if (namedTitle(filters))
-       // {
-          //  first = DateOnly.MinValue;
-           // last = DateOnly.MaxValue;
-      //  }
+        if (namedTitle(filters))
+        {
+            first = DateOnly.MinValue;
+            last = DateOnly.MaxValue;
+        }
         return !item.adult && matches(item.firstAirDate, item.genreIds, item.originalLanguage, item.voteAverage, item.voteCount, first, last, genreId, filters)
             && (filters.matchKind != "title" || titleMatches(item.name, item.originalName, filters.matchText));
     }
