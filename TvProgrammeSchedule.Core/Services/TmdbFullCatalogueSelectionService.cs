@@ -195,8 +195,7 @@ public class TmdbFullCatalogueSelectionService
             options.seriesTarget < 0 || options.seriesTarget > 30 ||
             options.episodeTarget < 0 || options.episodeTarget > 300 ||
             options.maximumEpisodesPerSeries < 1 || options.maximumEpisodesPerSeries > 12 ||
-                        // (options.movieTarget == 0 && options.seriesTarget == 0) || !episodesFit)
-            !episodesFit)
+            (options.movieTarget == 0 && options.seriesTarget == 0) || !episodesFit)
         {
             throw new ArgumentException(
                 "The targets must fit 200 movies, 30 series, 300 episodes and at most 12 episodes per series. " +
