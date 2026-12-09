@@ -30,8 +30,7 @@ internal static class CatalogueCardLayout
 
     internal static int imageHeight(int width)
     {
-                // return Math.Max(48, (int)Math.Round(width * 9.0 / 16.0));
-        return Math.Max(48, (int)Math.Round(width * 3.0 / 4.0));
+        return Math.Max(48, (int)Math.Round(width * 9.0 / 16.0));
     }
 
     internal static string descriptionText(string? description)
