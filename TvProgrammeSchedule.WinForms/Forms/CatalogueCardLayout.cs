@@ -12,8 +12,7 @@ internal static class CatalogueCardLayout
         {
             return 0;
         }
-                // return (recordCount - 1) / pageSize;
-        return recordCount / pageSize;
+        return (recordCount - 1) / pageSize;
     }
 
     internal static int clampPage(int page, int recordCount)
