@@ -507,8 +507,7 @@ public class TmdbApiClient
             // A theme with no exact TMDB keyword ('football') uses the keywords that contain it as words
             // ('football (soccer)', 'american football'), any of them.
             exact = matches.results.Where(item => item.id > 0 && TmdbMatchCriteria.hasWords(item.name, query))
-                               // .Take(maximumRelatedKeywords).ToList();
-                .Take(1).ToList();
+                .Take(maximumRelatedKeywords).ToList();
             if (exact.Count > 0) filters.keywordIds = exact.Select(item => item.id).ToList();
         }
         if (exact.Count != 1 && filters.keywordIds == null)
