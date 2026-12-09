@@ -100,7 +100,7 @@ public class ProgrammeService
         {
             await using var db = new TvScheduleContext(_options);
 
-            //await CheckParentsExistAsync(db, programme);
+            await CheckParentsExistAsync(db, programme);
             await ArtworkReferences.checkCustomImageExistsAsync(db, programme.customImageId);
             await CheckEpisodeIsFreeAsync(db, programme, 0);
 
