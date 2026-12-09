@@ -205,8 +205,7 @@ public class TmdbAgentPlugin
         {
             return "Rejected: " + problem;
         }
-                // List<int> seasons = (seasonNumbers ?? Array.Empty<int>()).Distinct().OrderBy(number => number).ToList();
-        List<int> seasons = (seasonNumbers ?? Array.Empty<int>()).OrderBy(number => number).ToList();
+        List<int> seasons = (seasonNumbers ?? Array.Empty<int>()).Distinct().OrderBy(number => number).ToList();
         if (seasons.Any(number => number < 1 || number > 999) || seasons.Count > maximumSeasons ||
             (seasons.Count > 0 && seriesCount == 0))
         {
