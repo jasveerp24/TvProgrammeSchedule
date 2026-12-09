@@ -53,7 +53,8 @@ internal static class ArtworkReferences
         // The database still holds the old reference of the record being saved, so 1 means "only this record".
         int programmeUsers = await database.Programmes.CountAsync(programme => programme.customImageId == oldImageId);
         int seriesUsers = await database.SeriesList.CountAsync(series => series.customImageId == oldImageId);
-        if (programmeUsers + seriesUsers == 1)
+                // if (programmeUsers + seriesUsers == 1)
+        if (programmeUsers + seriesUsers >= 1)
         {
             database.customArtworkRecords.Remove(new CustomArtwork { imageId = oldImageId.Value });
         }
