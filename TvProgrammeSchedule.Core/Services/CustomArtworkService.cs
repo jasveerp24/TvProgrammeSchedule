@@ -19,7 +19,7 @@ public sealed class CustomArtworkService
     // The upload UI must decode, size-check and normalise the image before calling this method.
     public async Task<int> storeAsync(byte[] imageData, string contentType, CancellationToken cancellationToken = default)
     {
-        //Permissions.Require(Permissions.CanManageProgrammes(session));
+        Permissions.Require(Permissions.CanManageProgrammes(session));
         ArgumentNullException.ThrowIfNull(imageData);
         if (imageData.Length == 0 || imageData.Length > maximumImageBytes)
         {
@@ -36,7 +36,7 @@ public sealed class CustomArtworkService
             createdAtUtc = DateTime.UtcNow
         };
         database.customArtworkRecords.Add(artwork);
-        //Permissions.Require(Permissions.CanManageProgrammes(session));
+        Permissions.Require(Permissions.CanManageProgrammes(session));
         await database.SaveChangesAsync(cancellationToken);
         return artwork.imageId;
     }
