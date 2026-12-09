@@ -126,7 +126,8 @@ public class CatalogueAgentService
             when (exception.StatusCode == HttpStatusCode.ServiceUnavailable)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            throw new InvalidOperationException("Gemini is temporarily unavailable (HTTP 503). " +
+                        // throw new InvalidOperationException("Gemini is temporarily unavailable (HTTP 503). " +
+            throw new InvalidOperationException("Gemini is temporarily unavailable. " +
                 "Try again later, or use Run without AI. No import was approved.", exception);
         }
         catch (OperationCanceledException exception)
