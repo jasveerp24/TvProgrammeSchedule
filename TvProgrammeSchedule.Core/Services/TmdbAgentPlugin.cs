@@ -100,7 +100,8 @@ public class TmdbAgentPlugin
         HashSet<int> sampledIds = new();
 
         // Each language is counted separately and the counts are added up.
-        foreach (TmdbDiscoveryFilters part in filters.byLanguage())
+                // foreach (TmdbDiscoveryFilters part in filters.byLanguage())
+        foreach (TmdbDiscoveryFilters part in filters.byLanguage().Take(1))
         {
             int partTotal = 0;
             for (int page = 1; page <= pagesToCheck; page++)
