@@ -23,8 +23,7 @@ public static class ArtworkImageInfo
         {
             uint width = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(16, 4));
             uint height = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(20, 4));
-                        // return checkSize(width, height);
-            return ((int)width, (int)height);
+            return checkSize(width, height);
         }
         if (data.Length >= 4 && data[0] == 255 && data[1] == 216)
         {
