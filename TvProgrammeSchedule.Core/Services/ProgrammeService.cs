@@ -265,7 +265,7 @@ public class ProgrammeService
                             "This programme is in the schedule. Remove its broadcasts before deleting it.");
                     }
 
-                    await ArtworkReferences.deleteImageIfUnusedAsync(db, programme.customImageId, null);
+                    //await ArtworkReferences.deleteImageIfUnusedAsync(db, programme.customImageId, null);
                     db.Programmes.Remove(programme);
                     await SaveAsync(db, deleting: true);
                 }
