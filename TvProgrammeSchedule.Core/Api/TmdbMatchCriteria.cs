@@ -146,7 +146,8 @@ internal static class TmdbMatchCriteria
         bool validDate = DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture,
             DateTimeStyles.None, out DateOnly parsed);
         if (!validDate || parsed < first || parsed > last) return false;
-        if (genres == null || genres.Count == 0 || !genreFits(genres, genreId, namedTitle(filters))) return false;
+               // if (genres == null || genres.Count == 0 || !genreFits(genres, genreId, namedTitle(filters))) return false;
+        if (genres == null || genres.Count == 0 || !genreFits(genres, genreId, false)) return false;
         if (filters.matchKind == "anime" && !genres.Contains(16)) return false;
         List<string> languages = filters.languageCodes;
         if (languages.Count > 0 && !languages.Contains(language ?? string.Empty, StringComparer.OrdinalIgnoreCase)) return false;
