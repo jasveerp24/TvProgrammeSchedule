@@ -77,7 +77,7 @@ BEGIN TRY
 UPDATE s SET primary_genre_id = g.genre_id
 FROM dbo.series AS s
 JOIN unanimousGenres AS g ON g.series_id = s.series_id
-WHERE s.primary_genre_id IS NULL AND s.external_source = ''none'';');
+WHERE s.primary_genre_id IS NULL AND s.external_source = ''tmdb'';');
     COMMIT TRANSACTION;
     PRINT 'Phase 9.2 image storage upgrade complete. Existing rows preserved.';
 END TRY
