@@ -408,8 +408,7 @@ public class TmdbAgentPlugin
 
         bool sameFilters = match.kind == kind && match.text == text && match.rating == rating &&
             match.votes == votes && match.language == language;
-                // return sameFilters && match.newCount >= requested;
-        return sameFilters;
+        return sameFilters && match.newCount >= requested;
     }
 
     private static string matchKey(string type, string? kind, string? text)
