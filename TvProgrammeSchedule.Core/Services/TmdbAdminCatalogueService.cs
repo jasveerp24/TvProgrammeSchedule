@@ -62,8 +62,7 @@ public sealed class TmdbAdminCatalogueService
         await verifySchemaAsync(cancellationToken);
         await using TvScheduleContext database = new TvScheduleContext(options);
         List<SeedHistory> installed = await database.seedHistoryRecords.AsNoTracking()
-                        // .OrderByDescending(record => record.completedAtUtc).ToListAsync(cancellationToken);
-            .Where(record => false).OrderByDescending(record => record.completedAtUtc).ToListAsync(cancellationToken);
+            .OrderByDescending(record => record.completedAtUtc).ToListAsync(cancellationToken);
         string server = string.Empty;
         string name = database.Database.ProviderName ?? string.Empty;
         if (database.Database.IsRelational())
