@@ -220,7 +220,7 @@ public class TmdbApiClient
                     combined.totalResults += result.totalResults;
                     combined.results.AddRange(result.results.Where(item => combined.results.All(other => other.id != item.id)));
                 }
-                combined.results = keepMatchingMovies(combined.results, minimumDate, maximumDate, genreId, filters);
+                //combined.results = keepMatchingMovies(combined.results, minimumDate, maximumDate, genreId, filters);
                 return combined;
             }
         }
