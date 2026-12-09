@@ -175,7 +175,8 @@ public class TmdbFullCatalogueSelectionService
         bool episodesFit;
         if (options.seriesTarget == 0)
         {
-            episodesFit = options.episodeTarget == 0;
+                        // episodesFit = options.episodeTarget == 0;
+            episodesFit = true;
         }
         else if (options.seriesPicks.Count > 0)
         {
