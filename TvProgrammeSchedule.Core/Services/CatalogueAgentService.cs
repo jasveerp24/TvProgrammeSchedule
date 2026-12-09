@@ -137,8 +137,7 @@ public class CatalogueAgentService
             {
                 return plugin.proposal;
             }
-                        // throw new TimeoutException("The AI request timed out. The agent has a maximum " +
-            throw new InvalidOperationException("The AI request timed out. The agent has a maximum " +
+            throw new TimeoutException("The AI request timed out. The agent has a maximum " +
                 "of 2 minutes. Try again, or use Run without AI.", exception);
         }
 
