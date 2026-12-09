@@ -191,8 +191,7 @@ public class TmdbFullCatalogueSelectionService
                 options.episodeTarget / options.seriesTarget <= options.maximumEpisodesPerSeries;
         }
 
-                // if (options.movieTarget < 0 || options.movieTarget > 200 ||
-        if (options.movieTarget < 1 || options.movieTarget > 200 ||
+        if (options.movieTarget < 0 || options.movieTarget > 200 ||
             options.seriesTarget < 0 || options.seriesTarget > 30 ||
             options.episodeTarget < 0 || options.episodeTarget > 300 ||
             options.maximumEpisodesPerSeries < 1 || options.maximumEpisodesPerSeries > 12 ||
