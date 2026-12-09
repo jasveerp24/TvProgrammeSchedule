@@ -34,11 +34,11 @@ internal static class ArtworkReferences
 
     internal static async Task checkCustomImageExistsAsync(TvScheduleContext database, int? customId)
     {
-        //if (customId.HasValue && !await database.customArtworkRecords.AsNoTracking()
-            //.AnyAsync(image => image.imageId == customId.Value))
-        //{
-            //throw new ArgumentException("The selected custom image no longer exists. Choose another image.");
-        //}
+        if (customId.HasValue && !await database.customArtworkRecords.AsNoTracking()
+            .AnyAsync(image => image.imageId == customId.Value))
+        {
+            throw new ArgumentException("The selected custom image no longer exists. Choose another image.");
+        }
     }
 
     // Marks an uploaded image for deletion when the record being saved was its only user,
