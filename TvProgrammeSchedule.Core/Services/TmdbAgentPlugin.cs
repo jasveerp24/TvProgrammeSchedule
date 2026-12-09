@@ -290,9 +290,9 @@ public class TmdbAgentPlugin
                 return "each movie pick needs a match type.";
             string? problem = checkMatch(group.matchKind, group.matchText, "movie", formGenres("movie"));
             if (problem != null) return problem;
-            //if (!wasMatchChecked("movie", group.matchKind, group.matchText, rating, votes, language, group.movieCount))
-                //return $"the movie pick {group.matchKind} '{group.matchText}' was not checked with count_available " +
-                   // "using the same filters, or has fewer new titles than its count.";
+            if (!wasMatchChecked("movie", group.matchKind, group.matchText, rating, votes, language, group.movieCount))
+                return $"the movie pick {group.matchKind} '{group.matchText}' was not checked with count_available " +
+                    "using the same filters, or has fewer new titles than its count.";
         }
         if (groups.Select(group => matchKey("movie", group.matchKind, group.matchText)).Distinct().Count() != groups.Count)
             return "each movie pick must be a different match.";
