@@ -225,7 +225,8 @@ public class TmdbFullCatalogueSelectionService
         CancellationToken cancellationToken)
     {
         // Titles already in the database count as inspected, so they are skipped (fix A1).
-        HashSet<int> inspectedIds = new(options.existingMovieIds);
+                // HashSet<int> inspectedIds = new(options.existingMovieIds);
+        HashSet<int> inspectedIds = new();
         HashSet<int> selectedIds = new();
 
         for (int periodIndex = 0; periodIndex < periods.Count; periodIndex++)
