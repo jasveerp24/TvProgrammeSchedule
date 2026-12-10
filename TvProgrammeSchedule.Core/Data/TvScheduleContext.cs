@@ -85,8 +85,7 @@ public class TvScheduleContext : DbContext
             entity.Property(c => c.ChannelNum).HasColumnName("channel_num");
             entity.Property(c => c.Timezone).HasColumnName("timezone").HasMaxLength(50).IsUnicode(false).IsRequired();
             // Mirrors UQ_channels_name and UQ_channels_num in the SQL schema.
-                        // entity.HasIndex(c => c.Name).IsUnique().HasDatabaseName("UQ_channels_name");
-            entity.HasIndex(c => c.Name).HasDatabaseName("UQ_channels_name");
+            entity.HasIndex(c => c.Name).IsUnique().HasDatabaseName("UQ_channels_name");
             entity.HasIndex(c => c.ChannelNum).IsUnique().HasDatabaseName("UQ_channels_num");
         });
 
