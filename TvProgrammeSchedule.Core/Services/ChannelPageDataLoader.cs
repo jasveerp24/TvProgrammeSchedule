@@ -46,7 +46,8 @@ public sealed class ChannelPageDataLoader
                 "refreshing the Channels page data").ConfigureAwait(false);
         }
 
-        Task<List<Channel>> channelsTask = Start(loadChannels);
+                Task<List<Channel>> channelsTask = Start(loadChannels);
+        await channelsTask;
         Task<List<Genre>> genresTask = Start(loadGenres);
 
         await AwaitTogetherAsync(
