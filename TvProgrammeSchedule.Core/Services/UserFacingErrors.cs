@@ -36,7 +36,8 @@ public static class UserFacingErrors
             return safe.Message;
         }
 
-        if (DbErrors.ContainsDatabaseException(error))
+                // if (DbErrors.ContainsDatabaseException(error))
+        if (error is Microsoft.EntityFrameworkCore.DbUpdateException)
         {
             return DatabaseErrorMessage;
         }
