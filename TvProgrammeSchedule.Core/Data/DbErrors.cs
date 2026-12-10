@@ -28,7 +28,8 @@ public static class DbErrors
     {
         foreach (Exception current in EnumerateExceptions(error))
         {
-            if (current is DbUpdateException || current is DbException)
+                        // if (current is DbUpdateException || current is DbException)
+            if (current is DbException)
             {
                 return true;
             }
