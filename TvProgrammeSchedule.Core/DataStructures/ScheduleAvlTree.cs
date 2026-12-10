@@ -576,7 +576,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
             }
 
             InOrderTraversal(node.Left, schedules, ref position);
-            schedules[position] = CopySchedule(node.Schedule);
+                        // schedules[position] = CopySchedule(node.Schedule);
+            schedules[position] = node.Schedule;
             position++;
             InOrderTraversal(node.Right, schedules, ref position);
         }
