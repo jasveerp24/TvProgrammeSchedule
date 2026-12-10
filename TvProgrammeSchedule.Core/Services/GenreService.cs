@@ -27,7 +27,7 @@ public class GenreService
     {
         await using var db = new TvScheduleContext(_options);
 
-        //await CheckNameIsFreeAsync(db, name, 0);
+        await CheckNameIsFreeAsync(db, name, 0);
 
         var genre = new Genre
         {
@@ -44,8 +44,7 @@ public class GenreService
         catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
         {
             throw UserFacingErrors.CreateException(
-                                // "Another genre already uses that name. " +
-                "Duplicate genre. " +
+                "Another genre already uses that name. " +
                 "Refresh and try again.", ex);
         }
 
