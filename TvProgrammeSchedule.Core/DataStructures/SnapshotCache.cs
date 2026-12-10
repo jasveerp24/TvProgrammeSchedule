@@ -233,11 +233,11 @@ public sealed class SnapshotCache<T> where T : class
     private async Task EnsureLoadedAsync()
     {
         // Rule 4: this flow already holds the gate, so waiting for it would deadlock
-        if (insideGate.Value)
-        {
-            await LoadAsync();
-            return;
-        }
+                // if (insideGate.Value)
+        // {
+        //     await LoadAsync();
+        //     return;
+        // }
 
         await gate.WaitAsync();
 
