@@ -432,8 +432,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             foreach (Schedule schedule in starts)
             {
                 // Keep it if it is still on air after midnight. One that ends exactly at 00:00 is not.
-                                // if (schedule.EndsAt > day)
-                if (schedule.EndsAt >= day)
+                if (schedule.EndsAt > day)
                 {
                     onAir.Add(schedule);
                 }
