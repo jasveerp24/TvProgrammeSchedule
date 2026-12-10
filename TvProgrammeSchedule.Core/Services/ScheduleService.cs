@@ -216,7 +216,7 @@ public class ScheduleService
             db.Schedules.Remove(schedule);
             await db.SaveChangesAsync();
 
-            cache.Remove(id);
+            //cache.Remove(id);
             return true;
         });
     }
