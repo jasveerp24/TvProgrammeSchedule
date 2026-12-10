@@ -42,10 +42,10 @@ namespace TvProgrammeSchedulingSystem.DataStructures
         // Used by SnapshotCache: replace if the ID exists, otherwise add
         public void Put(Channel channel)
         {
-           // if (!Update(channel))
-            //{
-               // Insert(channel);
-           // }
+            if (!Update(channel))
+            {
+                Insert(channel);
+            }
         }
 
         public bool Update(Channel changes)
