@@ -192,7 +192,7 @@ public class ScheduleService
                 }
             }
 
-            //await PutSavedScheduleAsync(db, id);
+            await PutSavedScheduleAsync(db, id);
             return true;
         });
     }
