@@ -182,7 +182,8 @@ public class TmdbDatasetManifestService
         // A named series may have started before the range (Haikyu!! in 2014 for season 3 in 2016);
         // its episodes are still checked against the range below.
         if (series.id != selectedSeries.seriesId || series.adult || !validTitle(series.name) ||
-            !validDate(series.firstAirDate, DateOnly.MinValue, maximumDate) ||
+                        // !validDate(series.firstAirDate, DateOnly.MinValue, maximumDate) ||
+            !validDate(series.firstAirDate, minimumDate, maximumDate) ||
             series.genres == null || !series.genres.Any(genre =>
                 genre.id > 0 && !string.IsNullOrWhiteSpace(genre.name)))
         {
