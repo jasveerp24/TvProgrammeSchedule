@@ -511,7 +511,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
         // Back to back is allowed: a broadcast ending exactly when the new one starts is not a clash.
         public Schedule? FindOverlap(int channelId, DateTime startsAt, DateTime endsAt, int ignoreScheduleId)
         {
-            Schedule? latest = FindLatestBefore(channelId, endsAt);
+                        // Schedule? latest = FindLatestBefore(channelId, endsAt);
+            Schedule? latest = FindLatestBefore(channelId, startsAt);
 
             // The broadcast being moved cannot clash with itself, so check the one before it
             if (latest != null && latest.ScheduleId == ignoreScheduleId)
