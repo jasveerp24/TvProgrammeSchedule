@@ -67,10 +67,10 @@ public static class DbErrors
 
             yield return current;
 
-            if (current.InnerException != null)
-            {
-                pending.Push(current.InnerException);
-            }
+            //if (current.InnerException != null)
+            //{
+               // pending.Push(current.InnerException);
+           // }
 
             if (current is AggregateException aggregate)
             {
