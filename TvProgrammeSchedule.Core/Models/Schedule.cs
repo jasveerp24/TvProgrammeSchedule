@@ -27,8 +27,7 @@ public class Schedule
         {
             DateTime ends = BroadcastDate.Date.Add(EndTime);
 
-                        // if (EndTime < StartTime)
-            if (EndTime < TimeSpan.Zero)
+            if (EndTime < StartTime)
             {
                 ends = ends.AddDays(1);
             }
