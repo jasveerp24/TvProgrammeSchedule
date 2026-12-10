@@ -609,11 +609,10 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 DeleteSchedule(item.ScheduleId);
             }
 
-                        // if (!InsertSchedule(item))
-            // {
-            //     throw new ArgumentException("The schedule contains an invalid or clashing broadcast.");
-            // }
-            InsertSchedule(item);
+            if (!InsertSchedule(item))
+            {
+                throw new ArgumentException("The schedule contains an invalid or clashing broadcast.");
+            }
         }
 
         bool IIdTable<Schedule>.Delete(int id)
