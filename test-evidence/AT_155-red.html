@@ -5,20 +5,36 @@
       <div class="block"><span>Total tests</span><div class="total-tests">1</div><br></div>
       <div class="block"><span>Passed  : </span><span class="passedTests">0</span><br><span>Failed  : </span><span class="failedTests">1</span><br><span>Skipped : </span><span class="skippedTests">0</span><br></div>
       <div class="block"><span>Pass percentage</span><div class="pass-percentage">0 %</div><br></div>
-      <div class="block"><span>Run duration</span><div class="test-run-time">1m 6s</div><br></div><br></div>
-    <h2>Failed Results</h2><details open=""><summary>C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\bin\Debug\net10.0\TvProgrammeSchedule.Tests.dll</summary><div class="inner-row" Id="502452955-failedResult">
+      <div class="block"><span>Run duration</span><div class="test-run-time">916ms</div><br></div><br></div>
+    <h2>Failed Results</h2><details open=""><summary>C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\bin\Debug\net10.0\TvProgrammeSchedule.Tests.dll</summary><div class="inner-row" Id="408434772-failedResult">
         <div class="leaf-division">
-          <div><span class="fail">✘</span><span> parallelInsertsLoseNothing​</span><div class="duration"><span>1m</span><br></div>
+          <div><span class="fail">✘</span><span> parallelInsertsLoseNothing​</span><div class="duration"><span>45ms</span><br></div>
           </div>
           <div class="error-info">
-    Error: <span class="error-message"><pre>Test 'parallelInsertsLoseNothing' timed out after 60000ms</pre></span><br></div>
+    Error: <span class="error-message"><pre>Assertion failed. Expected values to be equal.
+
+expected: 1000
+actual:   998
+
+Assert.AreEqual(expectedIds.Count, table.Count)</pre></span><br>
+    Stack trace: <span class="error-stack-trace"><pre>   at TvProgrammeSchedule.Tests.UserHashTableConcurrencyTests.checkTable(UserHashTable table, List`1 expectedIds) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\UserHashTableConcurrencyTests.cs:line 104
+   at TvProgrammeSchedule.Tests.UserHashTableConcurrencyTests.parallelInsertsLoseNothing() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\UserHashTableConcurrencyTests.cs:line 154
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource, TestInvocationState invocationState)</pre></span><br></div>
         </div>
-      </div></details><h2>All Results</h2><details><summary>C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\bin\Debug\net10.0\TvProgrammeSchedule.Tests.dll</summary><div class="inner-row" Id="502452955">
+      </div></details><h2>All Results</h2><details><summary>C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\bin\Debug\net10.0\TvProgrammeSchedule.Tests.dll</summary><div class="inner-row" Id="408434772">
         <div class="leaf-division">
-          <div><span class="fail">✘</span><span> parallelInsertsLoseNothing​</span><div class="duration"><span>1m</span><br></div>
+          <div><span class="fail">✘</span><span> parallelInsertsLoseNothing​</span><div class="duration"><span>45ms</span><br></div>
           </div>
           <div class="error-info">
-    Error: <span class="error-message"><pre>Test 'parallelInsertsLoseNothing' timed out after 60000ms</pre></span><br></div>
+    Error: <span class="error-message"><pre>Assertion failed. Expected values to be equal.
+
+expected: 1000
+actual:   998
+
+Assert.AreEqual(expectedIds.Count, table.Count)</pre></span><br>
+    Stack trace: <span class="error-stack-trace"><pre>   at TvProgrammeSchedule.Tests.UserHashTableConcurrencyTests.checkTable(UserHashTable table, List`1 expectedIds) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\UserHashTableConcurrencyTests.cs:line 104
+   at TvProgrammeSchedule.Tests.UserHashTableConcurrencyTests.parallelInsertsLoseNothing() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\UserHashTableConcurrencyTests.cs:line 154
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource, TestInvocationState invocationState)</pre></span><br></div>
         </div>
       </div></details><div>
       <h2>Informational messages</h2><span>Test Parallelization enabled for C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\bin\Debug\net10.0\TvProgrammeSchedule.Tests.dll (Workers: 12, Scope: MethodLevel)</span><br></div>

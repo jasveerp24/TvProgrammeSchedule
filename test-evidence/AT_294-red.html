@@ -1,0 +1,140 @@
+﻿<html xmlns:tp="http://schemas.datacontract.org/2004/07/Microsoft.VisualStudio.TestPlatform.Extensions.HtmlLogger.ObjectModel" xmlns:a="http://schemas.microsoft.com/2003/10/Serialization/Arrays" xmlns:msxsl="urn:schemas-microsoft-com:xslt">
+  <body>
+    <h1>Test run details</h1>
+    <div class="summary">
+      <div class="block"><span>Total tests</span><div class="total-tests">1</div><br></div>
+      <div class="block"><span>Passed  : </span><span class="passedTests">0</span><br><span>Failed  : </span><span class="failedTests">1</span><br><span>Skipped : </span><span class="skippedTests">0</span><br></div>
+      <div class="block"><span>Pass percentage</span><div class="pass-percentage">0 %</div><br></div>
+      <div class="block"><span>Run duration</span><div class="test-run-time">2s 825ms</div><br></div><br></div>
+    <h2>Failed Results</h2><details open=""><summary>C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\bin\Debug\net10.0\TvProgrammeSchedule.Tests.dll</summary><div class="inner-row" Id="836091573-failedResult">
+        <div class="leaf-division">
+          <div><span class="fail">✘</span><span> MovingABroadcastDeletedByAnotherUserGivesAFriendlyMessage​</span><div class="duration"><span>476ms</span><br></div>
+          </div>
+          <div class="error-info">
+    Error: <span class="error-message"><pre>Assertion failed. Expected exception of exact type ArgumentException but caught DbUpdateConcurrencyException.
+
+expected type:    System.ArgumentException
+actual exception: Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException: The database operation was expected to affect 1 row(s), but actually affected 0 row(s); data may have been modified or deleted since entities were loaded. See https://go.microsoft.com/fwlink/?LinkId=527962 for information on understanding and handling optimistic concurrency exceptions.
+                     at Microsoft.EntityFrameworkCore.Update.AffectedCountModificationCommandBatch.ThrowAggregateUpdateConcurrencyExceptionAsync(RelationalDataReader reader, Int32 commandIndex, Int32 expectedRowsAffected, Int32 rowsAffected, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.Update.AffectedCountModificationCommandBatch.ConsumeResultSetWithRowsAffectedOnlyAsync(Int32 commandIndex, RelationalDataReader reader, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.Update.AffectedCountModificationCommandBatch.ConsumeAsync(RelationalDataReader reader, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.SqlServer.Update.Internal.SqlServerModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.SqlServer.Storage.Internal.SqlServerExecutionStrategy.ExecuteAsync[TState,TResult](TState state, Func`4 operation, Func`4 verifySucceeded, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+                     at TvProgrammeSchedulingSystem.Services.ScheduleService.SaveAsync(TvScheduleContext db) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\schedule.cs:line 277
+                     at TvProgrammeSchedulingSystem.Services.ScheduleService.&lt;&gt;c__DisplayClass12_0.&lt;&lt;UpdateTimesAsync&gt;b__0&gt;d.MoveNext() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\schedule.cs:line 187
+                  --- End of stack trace from previous location ---
+                     at TvProgrammeSchedulingSystem.Services.ScheduleService.&lt;&gt;c__DisplayClass12_0.&lt;&lt;UpdateTimesAsync&gt;b__0&gt;d.MoveNext() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\schedule.cs:line 193
+                  --- End of stack trace from previous location ---
+                     at TvProgrammeSchedulingSystem.Services.ScheduleService.&lt;&gt;c__DisplayClass12_0.&lt;&lt;UpdateTimesAsync&gt;b__0&gt;d.MoveNext() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\schedule.cs:line 196
+                  --- End of stack trace from previous location ---
+                     at TvProgrammeSchedulingSystem.DataStructures.SnapshotCache`1.WriteAsync[TResult](Func`1 work) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\DataStructures\SnapshotCache.cs:line 144
+                     at TvProgrammeSchedulingSystem.Services.ScheduleService.UpdateTimesAsync(Int32 id, TimeSpan startTime) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\schedule.cs:line 139
+                     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.IsThrowsAsyncFailingAsync[TException](Func`1 action, Boolean isStrictType)
+
+Assert.ThrowsExactlyAsync&lt;ArgumentException&gt;(() =&gt; service.UpdateTimesAsync(saved.ScheduleId, new TimeSpan(21, 0, 0)))</pre></span><br>
+    Stack trace: <span class="error-stack-trace"><pre>   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowsExceptionAsync[TException](Func`1 action, Boolean isStrictType, String message, String actionExpression, String assertMethodName)
+   at TvProgrammeSchedule.Tests.ScheduleDbLockTests.MovingABroadcastDeletedByAnotherUserGivesAFriendlyMessage() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\ScheduleDbLockTests.cs:line 289
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource, TestInvocationState invocationState)</pre></span><br></div>
+        </div>
+      </div></details><h2>All Results</h2><details><summary>C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\bin\Debug\net10.0\TvProgrammeSchedule.Tests.dll</summary><div class="inner-row" Id="836091573">
+        <div class="leaf-division">
+          <div><span class="fail">✘</span><span> MovingABroadcastDeletedByAnotherUserGivesAFriendlyMessage​</span><div class="duration"><span>476ms</span><br></div>
+          </div>
+          <div class="error-info">
+    Error: <span class="error-message"><pre>Assertion failed. Expected exception of exact type ArgumentException but caught DbUpdateConcurrencyException.
+
+expected type:    System.ArgumentException
+actual exception: Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException: The database operation was expected to affect 1 row(s), but actually affected 0 row(s); data may have been modified or deleted since entities were loaded. See https://go.microsoft.com/fwlink/?LinkId=527962 for information on understanding and handling optimistic concurrency exceptions.
+                     at Microsoft.EntityFrameworkCore.Update.AffectedCountModificationCommandBatch.ThrowAggregateUpdateConcurrencyExceptionAsync(RelationalDataReader reader, Int32 commandIndex, Int32 expectedRowsAffected, Int32 rowsAffected, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.Update.AffectedCountModificationCommandBatch.ConsumeResultSetWithRowsAffectedOnlyAsync(Int32 commandIndex, RelationalDataReader reader, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.Update.AffectedCountModificationCommandBatch.ConsumeAsync(RelationalDataReader reader, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.SqlServer.Update.Internal.SqlServerModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.SqlServer.Storage.Internal.SqlServerExecutionStrategy.ExecuteAsync[TState,TResult](TState state, Func`4 operation, Func`4 verifySucceeded, CancellationToken cancellationToken)
+                     at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+                     at TvProgrammeSchedulingSystem.Services.ScheduleService.SaveAsync(TvScheduleContext db) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\schedule.cs:line 277
+                     at TvProgrammeSchedulingSystem.Services.ScheduleService.&lt;&gt;c__DisplayClass12_0.&lt;&lt;UpdateTimesAsync&gt;b__0&gt;d.MoveNext() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\schedule.cs:line 187
+                  --- End of stack trace from previous location ---
+                     at TvProgrammeSchedulingSystem.Services.ScheduleService.&lt;&gt;c__DisplayClass12_0.&lt;&lt;UpdateTimesAsync&gt;b__0&gt;d.MoveNext() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\schedule.cs:line 193
+                  --- End of stack trace from previous location ---
+                     at TvProgrammeSchedulingSystem.Services.ScheduleService.&lt;&gt;c__DisplayClass12_0.&lt;&lt;UpdateTimesAsync&gt;b__0&gt;d.MoveNext() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\schedule.cs:line 196
+                  --- End of stack trace from previous location ---
+                     at TvProgrammeSchedulingSystem.DataStructures.SnapshotCache`1.WriteAsync[TResult](Func`1 work) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\DataStructures\SnapshotCache.cs:line 144
+                     at TvProgrammeSchedulingSystem.Services.ScheduleService.UpdateTimesAsync(Int32 id, TimeSpan startTime) in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Core\Services\schedule.cs:line 139
+                     at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.IsThrowsAsyncFailingAsync[TException](Func`1 action, Boolean isStrictType)
+
+Assert.ThrowsExactlyAsync&lt;ArgumentException&gt;(() =&gt; service.UpdateTimesAsync(saved.ScheduleId, new TimeSpan(21, 0, 0)))</pre></span><br>
+    Stack trace: <span class="error-stack-trace"><pre>   at Microsoft.VisualStudio.TestTools.UnitTesting.Assert.ThrowsExceptionAsync[TException](Func`1 action, Boolean isStrictType, String message, String actionExpression, String assertMethodName)
+   at TvProgrammeSchedule.Tests.ScheduleDbLockTests.MovingABroadcastDeletedByAnotherUserGivesAFriendlyMessage() in C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\ScheduleDbLockTests.cs:line 289
+   at Microsoft.VisualStudio.TestPlatform.MSTest.TestAdapter.Execution.TestMethodInfo.ExecuteInternalAsync(Object[] arguments, CancellationTokenSource timeoutTokenSource, TestInvocationState invocationState)</pre></span><br></div>
+        </div>
+      </div></details><div>
+      <h2>Informational messages</h2><span>Test Parallelization enabled for C:\Users\Admin\OneDrive\Desktop\login\TvProgrammeSchedule\TvProgrammeSchedule.Tests\bin\Debug\net10.0\TvProgrammeSchedule.Tests.dll (Workers: 12, Scope: MethodLevel)</span><br></div>
+  </body>
+  <style>
+        body { font-family: Calibri, Verdana, Arial, sans-serif; background-color: White; color: Black; }
+        h2 {
+        margin-top: 15px;
+        margin-bottom:10px;
+        }
+        pre {
+        white-space: pre-wrap;
+        }
+        .summary {font-family:monospace;
+        display: -webkit-flex; /* Safari */
+        -webkit-flex-wrap: wrap; /* Safari 6.1+ */
+        display: flex;
+        flex-wrap: wrap;
+        }
+        .row {
+        border: 2px solid #ffffff;
+        width:100%;
+        cursor:pointer;
+        background-color:#d7e9fa;
+        }
+        .list-row {
+        border: 2px solid #ffffff;
+        width:100%;
+        cursor:pointer;
+        background-color:#ffffff;
+        }
+        .inner-row{
+        border: 2px solid #ffffff;
+        padding-left:1%;
+        margin-left:1%;
+        background-color:#ffffff;
+        }
+        .block{
+        width : 150px;
+        }
+        .leaf-division{
+        border: 2px solid #ffffff;
+        background-color:#e6eff7;
+        }
+        .pass { color: #0c0; }
+        .fail { color: #c00; }
+        .error-message { color : brown; }
+        .error-stack-trace { color: brown; }
+        .duration {float:right;padding-right:1%;}
+        .total-tests { font-size : 30px}
+        .test-run-time { font-size : 30px}
+        .pass-percentage { font-size : 30px}
+        .error-info{
+        margin-left:16px;
+        }
+      </style>
+</html>
