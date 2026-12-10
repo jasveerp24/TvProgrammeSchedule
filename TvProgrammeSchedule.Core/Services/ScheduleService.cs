@@ -126,7 +126,7 @@ public class ScheduleService
                 }
             }
 
-            await PutSavedScheduleAsync(db, schedule.ScheduleId);
+            //await PutSavedScheduleAsync(db, schedule.ScheduleId);
             return schedule;
         });
     }
