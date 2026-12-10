@@ -41,8 +41,7 @@ public static class UserFacingErrors
             return DatabaseErrorMessage;
         }
 
-                // if (error is UnauthorizedAccessException || error is ArgumentException)
-        if (error is UnauthorizedAccessException)
+        if (error is UnauthorizedAccessException || error is ArgumentException)
         {
             return error.Message;
         }
