@@ -112,8 +112,7 @@ public sealed class SnapshotCache<T> where T : class
     // The query must return copies and must never change the table.
     public async Task<TResult> QueryAsync<TResult>(Func<IIdTable<T>, TResult> query)
     {
-                ArgumentNullException.ThrowIfNull(query);
-        await RefreshAsync();
+        ArgumentNullException.ThrowIfNull(query);
 
         while (true)
         {
