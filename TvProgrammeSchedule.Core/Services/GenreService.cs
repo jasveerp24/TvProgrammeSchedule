@@ -148,8 +148,7 @@ public class GenreService
         if (taken)
         {
             throw new ArgumentException(
-                                // "Another genre already uses that name.");
-                "That genre is taken.");
+                "Another genre already uses that name.");
         }
     }
 
