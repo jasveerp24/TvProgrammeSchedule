@@ -136,7 +136,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 if (leftChild != null && GetBalanceFactor(leftChild) < 0)
                 {
                     // Left-Right case: straighten the zig-zag first
-                    node.Left = RotateLeft(leftChild);
+                    //node.Left = RotateLeft(leftChild);
                 }
 
                 // Left-Left case
