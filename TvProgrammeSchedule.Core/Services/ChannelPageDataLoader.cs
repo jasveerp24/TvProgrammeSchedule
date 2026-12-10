@@ -36,8 +36,7 @@ public sealed class ChannelPageDataLoader
     {
         Stopwatch stopwatch = Stopwatch.StartNew();
 
-                // if (refresh)
-        if (false)
+        if (refresh)
         {
             Task channelRefresh = Start(refreshChannels);
             Task genreRefresh = Start(refreshGenres);
