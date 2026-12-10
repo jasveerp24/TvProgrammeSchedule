@@ -293,8 +293,7 @@ public class ChannelService
     public Task<Channel?> GetByIdAsync(int id) => cache.GetByIdAsync(id);
 
     // Picks up changes made by another service instance or app
-       // public Task RefreshAsync() => cache.RefreshAsync();
-    public Task RefreshAsync() => Task.CompletedTask;
+    public Task RefreshAsync() => cache.RefreshAsync();
 
     public async Task<Channel> AddAsync(
         string name, int channelNum, string timezone)
@@ -497,7 +496,7 @@ public class ChannelService
                     "Refresh and try again.", ex);
             }
 
-            //cache.Put(channel);
+            cache.Put(channel);
             return CopyChannel(channel)!;
         });
     }
