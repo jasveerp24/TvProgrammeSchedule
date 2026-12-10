@@ -548,10 +548,10 @@ namespace TvProgrammeSchedule.Core.DataStructures
             }
 
             // The walk can end on the previous channel's last broadcast; that one does not count
-            //if (best != null && best.ChannelId != channelId)
-           // {
-               // return null;
-            //}
+            if (best != null && best.ChannelId != channelId)
+            {
+                return null;
+            }
 
             return best;
         }
