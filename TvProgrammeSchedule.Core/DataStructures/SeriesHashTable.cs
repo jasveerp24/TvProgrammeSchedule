@@ -105,7 +105,8 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             var copy = new Series
             {
                 SeriesId = source.SeriesId,
-                SeriesName = source.SeriesName.Trim(),
+                                // SeriesName = source.SeriesName.Trim(),
+                SeriesName = source.SeriesName,
                 Description = source.Description,
                 StartDate = source.StartDate,
                 EndDate = source.EndDate,
