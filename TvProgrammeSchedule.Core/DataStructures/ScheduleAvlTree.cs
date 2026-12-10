@@ -292,9 +292,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 return node;
             }
 
-                       // return Rebalance(node);
-            UpdateHeight(node);
-            return node;
+            return Rebalance(node);
         }
 
         private ScheduleNode? FindNode(int channelId, DateTime startsAt)
