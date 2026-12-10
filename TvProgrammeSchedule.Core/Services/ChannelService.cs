@@ -34,8 +34,8 @@ public class ChannelService
     {
         await using var db = new TvScheduleContext(_options);
 
-        //await CheckNumberIsFreeAsync(db, channelNum, 0);
-       // await CheckNameIsFreeAsync(db, name, 0);
+        await CheckNumberIsFreeAsync(db, channelNum, 0);
+        await CheckNameIsFreeAsync(db, name, 0);
 
         var channel = new Channel
         {
@@ -53,8 +53,7 @@ public class ChannelService
         catch (DbUpdateException ex) when (DbErrors.IsDuplicate(ex))
         {
             throw UserFacingErrors.CreateException(
-                                // "Another channel already uses that name or channel number. " +
-                "Duplicate channel. " +
+                "Another channel already uses that name or channel number. " +
                 "Refresh and try again.", ex);
         }
 
