@@ -335,7 +335,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             }
 
             root = DeleteNode(root, stored.ChannelId, stored.StartsAt);
-            //recordsById.Delete(scheduleId);
+            recordsById.Delete(scheduleId);
             count--;
             return true;
         }
