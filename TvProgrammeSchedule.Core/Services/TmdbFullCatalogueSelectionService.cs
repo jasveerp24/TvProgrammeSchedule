@@ -243,7 +243,7 @@ public class TmdbFullCatalogueSelectionService
             {
                 cursors = createCursors(genres, movieCategories, periodIndex * 3, options.movieGenreIds);
             }
-            //cursors = splitByLanguage(cursors, options.filters);
+            cursors = splitByLanguage(cursors, options.filters);
 
             // First pass: distribute the period quota evenly across genres.
             for (int genreIndex = 0; genreIndex < cursors.Count; genreIndex++)
