@@ -108,13 +108,13 @@ public class ScheduleService
                 // Fast check in the tree first, then SQL, which also sees other PCs' changes.
                 // Both run inside the locks, so nobody can book the slot before the save.
                 await CheckOverlapInTreeAsync(schedule, 0);
-                                // await CheckOverlapAsync(
-                //     db,
-                //     schedule.ChannelId,
-                //     schedule.BroadcastDate,
-                //     schedule.StartTime,
-                //     schedule.EndTime,
-                //     0);
+                await CheckOverlapAsync(
+                    db,
+                    schedule.ChannelId,
+                    schedule.BroadcastDate,
+                    schedule.StartTime,
+                    schedule.EndTime,
+                    0);
 
                 db.Schedules.Add(schedule);
                 await SaveAsync(db);
