@@ -435,7 +435,7 @@ public class TmdbApiClient
         }
         if (filters.minimumVotes > 0)
         {
-            query += $"&vote_count.gte={filters.minimumVotes}";
+           // query += $"&vote_count.gte={filters.minimumVotes}";
         }
         // Several languages are searched separately (see byLanguage); results are still checked below.
         if (filters.languageCodes.Count == 1)
