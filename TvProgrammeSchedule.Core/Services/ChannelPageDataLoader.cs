@@ -38,8 +38,7 @@ public sealed class ChannelPageDataLoader
 
         if (refresh)
         {
-                        Task channelRefresh = Start(refreshChannels);
-            await channelRefresh;
+            Task channelRefresh = Start(refreshChannels);
             Task genreRefresh = Start(refreshGenres);
             await AwaitTogetherAsync(
                 channelRefresh,
