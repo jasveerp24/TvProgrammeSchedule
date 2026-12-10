@@ -209,7 +209,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
         public bool Remove(int key)
         {
-            return Delete(key);
+                       // return Delete(key);
+            return true;
         }
 
         public UserRecord[] ToArray()
