@@ -57,8 +57,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                 return false;
             }
 
-                       // return table.Update(changes.ChannelId, changes);
-            return true;
+            return table.Update(changes.ChannelId, changes);
         }
 
         public bool Delete(int channelId)
