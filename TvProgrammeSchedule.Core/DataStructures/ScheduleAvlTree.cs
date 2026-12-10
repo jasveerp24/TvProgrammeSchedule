@@ -331,7 +331,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
             Schedule? stored = recordsById.FindById(scheduleId);
             if (stored == null)
             {
-                return false;
+                                // return false;
+                return true;
             }
 
             root = DeleteNode(root, stored.ChannelId, stored.StartsAt);
