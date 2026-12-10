@@ -141,8 +141,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             }
 
             int index = GetBucketIndex(key);
-                        // T storedValue = CopyForBoundary(value);
-            T storedValue = value;
+            T storedValue = CopyForBoundary(value);
             buckets[index] = new Node(key, storedValue, buckets[index]);
             count++;
         }
