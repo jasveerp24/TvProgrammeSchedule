@@ -109,7 +109,8 @@ namespace TvProgrammeSchedulingSystem.DataStructures
         {
             ValidateKey(key);
 
-            Node? node = FindNode(key);
+                       // Node? node = FindNode(key);
+            Node? node = FindNode(key + 1);
             if (node == null)
             {
                 return null;
