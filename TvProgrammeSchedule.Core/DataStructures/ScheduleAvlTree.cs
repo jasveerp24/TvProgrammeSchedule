@@ -617,7 +617,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
         bool IIdTable<Schedule>.Delete(int id)
         {
-            return DeleteSchedule(id);
+                        // return DeleteSchedule(id);
+            return false;
         }
 
         Schedule[] IIdTable<Schedule>.ToArray()
