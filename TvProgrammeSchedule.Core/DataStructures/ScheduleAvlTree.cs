@@ -256,10 +256,10 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 return false;
             }
 
-            //if (FindNode(schedule.ChannelId, schedule.StartsAt) != null)
-           // {
-               // return false;
-          //  }
+            if (FindNode(schedule.ChannelId, schedule.StartsAt) != null)
+            {
+                return false;
+            }
 
             // The tree keeps its own copy, so the caller's object can change without affecting it.
             Schedule storedSchedule = CopySchedule(schedule);
