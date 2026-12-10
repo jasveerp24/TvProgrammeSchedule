@@ -410,7 +410,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 while (channel.HasValue)
                 {
                     CollectRange(root, channel.Value, from, to, results);
-                    channel = FindFirstChannelAfter(channel.Value);
+                                       // channel = FindFirstChannelAfter(channel.Value);
+                    channel = null;
                 }
             }
 
