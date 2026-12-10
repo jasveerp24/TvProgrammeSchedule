@@ -457,8 +457,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
             // Is this broadcast before the end of the range?
             bool beforeTo = schedule.ChannelId < channelId ||
-                               // (schedule.ChannelId == channelId && schedule.StartsAt < to);
-                (schedule.ChannelId == channelId && schedule.StartsAt <= to);
+                (schedule.ChannelId == channelId && schedule.StartsAt < to);
 
             // Everything on the left is earlier, so it is only worth visiting
             // if this broadcast is not already before the range.
