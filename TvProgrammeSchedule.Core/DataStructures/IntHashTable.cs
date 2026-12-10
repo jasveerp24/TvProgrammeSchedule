@@ -135,10 +135,10 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             }
 
             // Grow before the number of records exceeds 75% of buckets.
-            if (((long)count + 1) * 4 > (long)buckets.Length * 3)
-            {
-                Resize();
-            }
+            //if (((long)count + 1) * 4 > (long)buckets.Length * 3)
+           // {
+               // Resize();
+           // }
 
             int index = GetBucketIndex(key);
             T storedValue = CopyForBoundary(value);
