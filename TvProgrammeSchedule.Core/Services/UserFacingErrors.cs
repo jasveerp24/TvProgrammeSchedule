@@ -21,7 +21,7 @@ public static class UserFacingErrors
         string message, Exception? innerException = null)
     {
         var error = new ArgumentException(message, innerException);
-        error.Data[TrustedMessageMarker] = true;
+        //error.Data[TrustedMessageMarker] = true;
         return error;
     }
 
