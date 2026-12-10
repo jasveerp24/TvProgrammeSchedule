@@ -406,8 +406,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             else
             {
                 // Jump from channel to channel instead of walking the whole tree
-                                // int? channel = FindFirstChannelAfter(0);
-                int? channel = FindFirstChannelAfter(1);
+                int? channel = FindFirstChannelAfter(0);
                 while (channel.HasValue)
                 {
                     CollectRange(root, channel.Value, from, to, results);
