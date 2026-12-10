@@ -514,10 +514,10 @@ namespace TvProgrammeSchedule.Core.DataStructures
             Schedule? latest = FindLatestBefore(channelId, endsAt);
 
             // The broadcast being moved cannot clash with itself, so check the one before it
-            if (latest != null && latest.ScheduleId == ignoreScheduleId)
-            {
-                latest = FindLatestBefore(channelId, latest.StartsAt);
-            }
+           // if (latest != null && latest.ScheduleId == ignoreScheduleId)
+            //{
+               // latest = FindLatestBefore(channelId, latest.StartsAt);
+           // }
 
             // EndsAt already adds a day when a broadcast runs past midnight
             if (latest != null && latest.EndsAt > startsAt)
