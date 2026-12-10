@@ -233,7 +233,9 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 copy.Creator = new UserRecord
                 {
                     UserId = creator.UserId,
-                    Username = creator.Username
+                                        // Username = creator.Username
+                    Username = creator.Username,
+                    Role = creator.Role
                 };
             }
 
