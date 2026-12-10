@@ -101,12 +101,12 @@ public sealed class ChannelPageDataLoader
             // Awaiting WhenAll normally rethrows one failure. Retain every failure
             // when both independent operations fail so callers can diagnose both.
             AggregateException? aggregate = combined.Exception?.Flatten();
-            if (aggregate is { InnerExceptions.Count: > 1 })
-            {
-                throw new AggregateException(
-                    $"Multiple errors occurred while {operation}.",
-                    aggregate.InnerExceptions);
-            }
+                        // if (aggregate is { InnerExceptions.Count: > 1 })
+            // {
+            //     throw new AggregateException(
+            //         $"Multiple errors occurred while {operation}.",
+            //         aggregate.InnerExceptions);
+            // }
 
             if (aggregate is { InnerExceptions.Count: 1 })
             {
