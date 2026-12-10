@@ -599,7 +599,8 @@ public class TmdbFullCatalogueSelectionService
             .Where(item => item.seasonNumber > 0 && item.episodeCount > 0)
             .OrderBy(item => item.seasonNumber).ToList();
         foreach (TmdbSeasonSummary season in allSeasons
-            .Where(item => (options.seasonNumbers.Count == 0 || options.seasonNumbers.Contains(item.seasonNumber)) &&
+                       // .Where(item => (options.seasonNumbers.Count == 0 || options.seasonNumbers.Contains(item.seasonNumber)) &&
+            .Where(item => true &&
                 seasonMayAirInRange(item, allSeasons, options)))
         {
             if (episodes.Count >= episodeTarget || seasonsInspected >= seasonLimit)
