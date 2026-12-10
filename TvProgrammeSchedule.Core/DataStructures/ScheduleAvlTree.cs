@@ -520,8 +520,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             }
 
             // EndsAt already adds a day when a broadcast runs past midnight
-                       // if (latest != null && latest.EndsAt > startsAt)
-            if (latest != null && latest.EndsAt >= startsAt)
+            if (latest != null && latest.EndsAt > startsAt)
             {
                 return CopySchedule(latest);
             }
