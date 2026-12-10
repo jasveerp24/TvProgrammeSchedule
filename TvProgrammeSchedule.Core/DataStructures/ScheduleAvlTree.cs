@@ -185,10 +185,10 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
             // Same rule as the database (CK_schedule_times).
             // An end time before the start time is allowed: it means the broadcast ends the next day.
-            //if (schedule.EndTime == schedule.StartTime)
-            //{
-              //  return false;
-            //}
+            if (schedule.EndTime == schedule.StartTime)
+            {
+                return false;
+            }
 
             return true;
         }
