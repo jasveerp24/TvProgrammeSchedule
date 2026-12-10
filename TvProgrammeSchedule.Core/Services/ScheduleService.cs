@@ -182,7 +182,8 @@ public class ScheduleService
                     schedule.ScheduleId);
 
                 schedule.StartTime = startTime;
-                schedule.EndTime = endTime;
+                                schedule.EndTime = endTime;
+                cache.Put(schedule);
 
                 await SaveAsync(db);
 
