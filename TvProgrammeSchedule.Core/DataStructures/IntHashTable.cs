@@ -162,7 +162,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                 return false;
             }
 
-            node.Value = CopyForBoundary(value);
+            //node.Value = CopyForBoundary(value);
             return true;
         }
 
