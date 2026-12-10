@@ -57,7 +57,8 @@ namespace TvProgrammeSchedulingSystem.DataStructures
 
         private static void ValidateKey(int key)
         {
-            if (key <= 0)
+                        // if (key <= 0)
+            if (key < 0)
             {
                 throw new ArgumentException(
                     "ID must be positive.", nameof(key));
