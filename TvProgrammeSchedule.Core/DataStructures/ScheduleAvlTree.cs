@@ -140,8 +140,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 }
 
                 // Left-Left case
-                                // return RotateRight(node);
-                return node;
+                return RotateRight(node);
             }
             else if (balance < -1)
             {
