@@ -36,10 +36,10 @@ public static class UserFacingErrors
             return safe.Message;
         }
 
-       // if (DbErrors.ContainsDatabaseException(error))
-        //{
-            //return DatabaseErrorMessage;
-       // }
+        if (DbErrors.ContainsDatabaseException(error))
+        {
+            return DatabaseErrorMessage;
+        }
 
         if (error is UnauthorizedAccessException || error is ArgumentException)
         {
