@@ -377,7 +377,9 @@ namespace TvProgrammeSchedule.Core.DataStructures
                 }
             }
 
-            return Rebalance(node);
+                        // return Rebalance(node);
+            UpdateHeight(node);
+            return node;
         }
 
         private ScheduleNode FindMinimumNode(ScheduleNode node)
