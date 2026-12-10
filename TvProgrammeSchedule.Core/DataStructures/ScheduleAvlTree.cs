@@ -426,8 +426,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
             // A broadcast is always shorter than 24 hours, so anything on air today
             // started yesterday or today.
-                        // List<Schedule> starts = GetRange(channelId, day.AddDays(-1), day.AddDays(1));
-            List<Schedule> starts = GetRange(channelId, day, day.AddDays(1));
+            List<Schedule> starts = GetRange(channelId, day.AddDays(-1), day.AddDays(1));
 
             List<Schedule> onAir = new List<Schedule>();
             foreach (Schedule schedule in starts)
