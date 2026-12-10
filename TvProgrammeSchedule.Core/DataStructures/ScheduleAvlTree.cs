@@ -372,7 +372,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
                     // this node, then remove it from where it was. recordsById points at the broadcast,
                     // not the node, so it stays correct when the broadcast moves to another node.
                     ScheduleNode successor = FindMinimumNode(node.Right);
-                    node.Schedule = successor.Schedule;
+                   // node.Schedule = successor.Schedule;
                     node.Right = DeleteNode(node.Right, successor.Schedule.ChannelId, successor.Schedule.StartsAt);
                 }
             }
