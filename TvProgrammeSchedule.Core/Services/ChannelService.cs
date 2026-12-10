@@ -167,8 +167,7 @@ public class ChannelService
         if (taken)
         {
             throw new ArgumentException(
-                               // "Another channel already uses that name.");
-                "That name is taken.");
+                "Another channel already uses that name.");
         }
     }
 
