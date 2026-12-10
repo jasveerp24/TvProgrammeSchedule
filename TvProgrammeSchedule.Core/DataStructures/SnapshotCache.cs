@@ -258,8 +258,7 @@ public sealed class SnapshotCache<T> where T : class
     // Called only while the gate is held
     private async Task LoadAsync()
     {
-            Debug.Assert(!tableLock.IsHeldByCurrentThread);
-        tableLock.Write(() => { table = null; });
+        Debug.Assert(!tableLock.IsHeldByCurrentThread);
 
         List<T> rows = await loadAll();
         IIdTable<T> fresh = newTable();
