@@ -11,8 +11,10 @@ namespace TvProgrammeSchedulingSystem.Data
     // Columns: userid, username, password, role, active, creation_date
     public class UserRepository : IUserRepository
     {
+        // The database options used to open a new context for each lookup.
         private readonly DbContextOptions<TvScheduleContext> options;
 
+        // Creates the repository. Throws an exception when no options are given.
         public UserRepository(DbContextOptions<TvScheduleContext> options)
         {
             if (options == null)
@@ -23,6 +25,7 @@ namespace TvProgrammeSchedulingSystem.Data
             this.options = options;
         }
 
+        // Finds a user by username, or returns null when there is no such user or the username is invalid.
         public User? GetByUsername(string username)
         {
             try
