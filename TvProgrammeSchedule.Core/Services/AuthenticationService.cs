@@ -4,6 +4,7 @@ using TvProgrammeSchedulingSystem.Security;
 
 namespace TvProgrammeSchedulingSystem.Services
 {
+    // Signs users in and out, remembers who is signed in and times out a username after too many wrong passwords.
     public class AuthenticationService
     {
         // After this many wrong passwords in a row, the username is timed out
@@ -12,12 +13,14 @@ namespace TvProgrammeSchedulingSystem.Services
         // How long a timed-out username must wait before trying again
         public static readonly TimeSpan LockoutDuration = TimeSpan.FromSeconds(30);
 
+        // The failed-attempt record for one username.
         private sealed class LoginAttempts
         {
             public int FailedCount;
             public DateTime LockedUntil;
         }
 
+        // Where user accounts are read from.
         private readonly IUserRepository userRepository;
 
         // Gives the current time. Tests pass their own clock so they do not have to wait 30 seconds.
@@ -30,6 +33,7 @@ namespace TvProgrammeSchedulingSystem.Services
         // Login runs on a background thread, so the attempts dictionary is locked
         private readonly object attemptsGate = new object();
 
+        // The user who is signed in now, or null when nobody is.
         public User? CurrentUser { get; private set; }
 
         // The repository is passed in, for example:
@@ -39,6 +43,7 @@ namespace TvProgrammeSchedulingSystem.Services
         {
         }
 
+        // Creates the service with a custom clock. Tests use this so they do not have to wait 30 seconds.
         public AuthenticationService(IUserRepository repository, Func<DateTime> clock)
         {
             if (repository == null)
@@ -55,6 +60,8 @@ namespace TvProgrammeSchedulingSystem.Services
             this.clock = clock;
         }
 
+        // Signs in with a username and password. Returns true on success. Returns false for a wrong password, an
+        // unknown or disabled account, or a username that is timed out.
         public bool Login(string username, string password)
         {
             // Clear any previous authenticated user.
@@ -142,6 +149,10 @@ namespace TvProgrammeSchedulingSystem.Services
             }
         }
 
+        // Counts one wrong password for the username. After the maximum, starts the timeout.
+        // Mutual exclusion with the lock statement is adapted.
+        // Adapted so the background sign-in thread and the screen thread never change the attempts dictionary at the
+        // same moment.
         private void RecordFailedAttempt(string username)
         {
             lock (attemptsGate)
@@ -163,6 +174,7 @@ namespace TvProgrammeSchedulingSystem.Services
             }
         }
 
+        // Forgets the failed attempts for the username after a successful sign-in.
         private void ClearFailedAttempts(string username)
         {
             lock (attemptsGate)
@@ -171,11 +183,13 @@ namespace TvProgrammeSchedulingSystem.Services
             }
         }
 
+        // Signs the current user out.
         public void Logout()
         {
             CurrentUser = null;
         }
 
+        // Returns true when someone is signed in and has exactly this role.
         public bool HasRole(UserRole requiredRole)
         {
             return CurrentUser != null &&
