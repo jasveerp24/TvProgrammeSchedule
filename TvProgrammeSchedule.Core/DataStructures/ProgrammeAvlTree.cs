@@ -5,7 +5,7 @@ using TvProgrammeSchedulingSystem.DataStructures;
 namespace TvProgrammeSchedule.Core.DataStructures
 {
     // Stores programmes by unique ID in a self-balancing binary search tree.
-    // AVL tree (a binary search tree that keeps its height balanced)
+    // AVL tree(a binary search tree that keeps its height balanced)
     // Adapted to store Programme objects ordered by programme ID.
     public class ProgrammeAvlTree : TvProgrammeSchedulingSystem.DataStructures.IIdTable<Programme>
     {
