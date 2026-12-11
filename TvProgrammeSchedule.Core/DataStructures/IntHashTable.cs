@@ -6,14 +6,21 @@ namespace TvProgrammeSchedulingSystem.DataStructures
     // A separate-chaining hash table for positive integer keys.
     // It has no lock of its own: in the app every table sits inside a SnapshotCache,
     // whose gate and WriteLock already stop two threads using it at the same time.
+    // Separate chaining collision handling adapted.
+    // Adapted to store records of any class, keyed by a positive integer ID.
     public class IntHashTable<T> where T : class
     {
+        // One entry in a bucket's chain. Each node points to the next node that landed in the same bucket.
         private sealed class Node
         {
+            // The ID that identifies the record.
             public int Key;
+            // The record stored under this ID.
             public T Value;
+            // The next node in the same bucket, or null at the end of the chain.
             public Node? Next;
 
+            // Creates a node that sits at the front of a chain, in front of the given next node.
             public Node(int key, T value, Node? next)
             {
                 Key = key;
@@ -22,7 +29,9 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             }
         }
 
+        // The buckets. Each one holds the first node of a chain, or null when the bucket is empty.
         private Node?[] buckets;
+        // How many records the table holds.
         private int count;
         private readonly Func<T, T>? copyValue;
 
@@ -55,6 +64,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             this.copyValue = copyValue;
         }
 
+        // Throws an ArgumentException when the ID is not positive.
         private static void ValidateKey(int key)
         {
             if (key <= 0)
@@ -64,11 +74,14 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             }
         }
 
+        // Hash function: the division method (key mod number of buckets) from Cormen et al. (2009, section 11.3.1).
+        // Adapted to use the record's ID directly as the key.
         private int GetBucketIndex(int key)
         {
             return key % buckets.Length;
         }
 
+        // Walks the chain in the key's bucket and returns the node with this key, or null when it is not there.
         private Node? FindNode(int key)
         {
             int index = GetBucketIndex(key);
@@ -87,6 +100,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             return null;
         }
 
+        // Returns the value passed in, or a copy of it when a copy function was supplied. Never returns null.
         private T CopyForBoundary(T value)
         {
             T result = value;
@@ -134,6 +148,8 @@ namespace TvProgrammeSchedulingSystem.DataStructures
                     "A record with this ID already exists.");
             }
 
+            // Table doubling when the table gets too full follows the dynamic tables.
+            // Adapted to grow at a load factor of 0.75 and to build the new bucket array before swapping it in.
             // Grow before the number of records exceeds 75% of buckets.
             if (((long)count + 1) * 4 > (long)buckets.Length * 3)
             {
