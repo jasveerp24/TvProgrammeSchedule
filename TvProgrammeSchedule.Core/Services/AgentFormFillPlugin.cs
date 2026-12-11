@@ -10,14 +10,25 @@ namespace TvProgrammeSchedule.Core.Services;
 // Nothing is written to the database.
 public sealed class AgentFormFillPlugin
 {
+    // The form values as they are now. Fields the AI does not change keep these values.
     private readonly AgentImportRequest current;
+
+    // The movie genre IDs the form offers, used to reject a genre that does not exist.
     private readonly HashSet<int> movieGenres;
+
+    // The series genre IDs the form offers, used to reject a genre that does not exist.
     private readonly HashSet<int> seriesGenres;
+
+    // The TMDB client used to look up titles and people. Null when no lookups are allowed.
     private readonly TmdbApiClient? titles;
+    
+    // The most results one lookup returns to the AI.
     private const int maximumLookupResults = 3;
 
+    // The form values the AI chose. Null until it calls fill_form.
     public AgentImportRequest? filled { get; private set; }
 
+    // Creates the plugin with the current form, the genre IDs the form offers and an optional TMDB client.
     public AgentFormFillPlugin(AgentImportRequest current, IEnumerable<int> movieGenreIds, IEnumerable<int> seriesGenreIds,
         TmdbApiClient? titles = null)
     {
@@ -27,6 +38,8 @@ public sealed class AgentFormFillPlugin
         seriesGenres = new HashSet<int>(seriesGenreIds);
     }
 
+    // Tool for the AI: looks up a title on TMDB and returns its years and, for a series, its seasons and episode
+    // counts.
     [KernelFunction("lookup_title")]
     [Description("Looks up a movie or series by name on TMDB and returns its years, and for a series its seasons and episode counts.")]
     public async Task<string> lookupTitleAsync(
@@ -98,6 +111,7 @@ public sealed class AgentFormFillPlugin
         return found.ToString().Trim();
     }
 
+    // Returns the year of a date as text, or empty text when the date is missing.
     private static string yearOf(string? date)
     {
         if (date != null && date.Length >= 4)
@@ -107,6 +121,7 @@ public sealed class AgentFormFillPlugin
         return "an unknown year";
     }
 
+    // Tool for the AI: looks up a person on TMDB so a real name is used for the cast filter.
     [KernelFunction("lookup_person")]
     [Description("Checks that an actor or actress exists on TMDB, by the name exactly as the administrator typed it.")]
     public async Task<string> lookupPersonAsync(
@@ -146,6 +161,8 @@ public sealed class AgentFormFillPlugin
         return found;
     }
 
+    // Tool for the AI: checks the values it chose against the form's limits and records them. Nothing is saved to the
+    // database.
     [KernelFunction("fill_form")]
     [Description("Fills the administrator's import form. Leave a field at its keep value when the request does not mention it.")]
     public string fillForm(
