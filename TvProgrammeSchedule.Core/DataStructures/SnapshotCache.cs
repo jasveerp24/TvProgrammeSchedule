@@ -19,21 +19,35 @@ namespace TvProgrammeSchedulingSystem.DataStructures;
 //   4. A read inside WriteAsync that finds the table empty loads it directly,
 //      because that operation already holds the gate.
 //   5. Copies go in and out, so callers never hold a reference into the shared table.
+// Async-friendly mutual exclusion with SemaphoreSlim is adapted.
+// Adapted to hold one gate across a whole change (including the awaited database work) and a separate reader-writer
+// lock for the table.
 public sealed class SnapshotCache<T> where T : class
 {
+    // The gate. Only one change or reload can hold it at a time. It is not re-entrant.
     private readonly SemaphoreSlim gate = new(1, 1);
+    // The lock that protects the table itself. Many threads can read at once, but only one can write.
     private readonly WriteLock tableLock = new();
 
     // True while the current async flow is inside WriteAsync on this cache
+    // AsyncLocal ambient flag adapted from Microsoft (2026d).
+    // Adapted to detect a nested WriteAsync call in the same async flow, which would otherwise wait for itself
+    // forever.
     private readonly AsyncLocal<bool> insideGate = new();
 
+    // Creates a new, empty table of the right kind.
     private readonly Func<IIdTable<T>> newTable;
+
+    // Reads every row from the database. Used to fill the table.
     private readonly Func<Task<List<T>>> loadAll;
+
+    // Copies one item, so callers never share objects with the table.
     private readonly Func<T, T> copy;
 
     // null means "not loaded yet" or "thrown away after a failed change"
     private IIdTable<T>? table;
 
+    // Creates a cache. Throws an exception when any of the three functions is missing.
     public SnapshotCache(
         Func<IIdTable<T>> newTable,
         Func<Task<List<T>>> loadAll,
@@ -47,6 +61,7 @@ public sealed class SnapshotCache<T> where T : class
     // Used by the tests
     internal bool IsLoaded => tableLock.Read(() => table != null);
 
+    // Returns a copy of every item. Loads the table from the database first when it is not loaded yet.
     public async Task<T[]> GetAllAsync()
     {
         while (true)
@@ -70,6 +85,7 @@ public sealed class SnapshotCache<T> where T : class
         }
     }
 
+    // Returns a copy of the item with this ID, or null when there is none. Loads the table first when needed.
     public async Task<T?> GetByIdAsync(int id)
     {
         if (id <= 0)
@@ -140,6 +156,8 @@ public sealed class SnapshotCache<T> where T : class
     }
 
     // Runs one change while holding the gate. Save to SQL first, then call Put/Remove.
+    // Releasing the gate in a finally block is adapted.
+    // Adapted to also set and clear the insideGate flag around the work.
     public async Task<TResult> WriteAsync<TResult>(Func<Task<TResult>> work)
     {
         if (insideGate.Value)
@@ -163,6 +181,7 @@ public sealed class SnapshotCache<T> where T : class
         }
     }
 
+    // The same as WriteAsync, for work that returns nothing.
     public Task WriteAsync(Func<Task> work) =>
         WriteAsync(async () =>
         {
@@ -203,6 +222,8 @@ public sealed class SnapshotCache<T> where T : class
         });
     }
 
+    // Applies one change to the table under the write lock. If the change fails, the table is thrown away so the next
+    // read reloads it.
     private void ChangeTable(Action<IIdTable<T>> change)
     {
         // Changing the table outside the gate could race with a reload
@@ -230,6 +251,8 @@ public sealed class SnapshotCache<T> where T : class
         });
     }
 
+    // Makes sure the table is loaded. If this flow already holds the gate it loads directly, otherwise it waits for
+    // the gate and loads only if nobody else has.
     private async Task EnsureLoadedAsync()
     {
         // Rule 4: this flow already holds the gate, so waiting for it would deadlock
@@ -275,6 +298,7 @@ public sealed class SnapshotCache<T> where T : class
         });
     }
 
+    // Returns copies of all the items, so the caller never holds the table's own objects.
     private T[] CopyAll(T[] items)
     {
         var copies = new T[items.Length];
