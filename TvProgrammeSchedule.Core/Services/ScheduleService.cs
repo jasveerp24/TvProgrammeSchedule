@@ -17,9 +17,14 @@ public class ScheduleService
     private const string OverlapMessage =
         "This channel already has a programme scheduled in that time slot.";
 
+    // The database options used to open a new context for each operation.
     private readonly DbContextOptions<TvScheduleContext> _options;
+    
+    // The cache that holds every broadcast in a ScheduleAvlTree.
     private readonly SnapshotCache<Schedule> cache;
 
+    // Creates the service and sets up the broadcast cache. The tree already copies its records, so no extra copy is
+    // needed.
     public ScheduleService(DbContextOptions<TvScheduleContext> options)
     {
         _options = options;
@@ -52,6 +57,7 @@ public class ScheduleService
         return cache.RefreshAsync();
     }
 
+    // Returns every broadcast sorted by start time, then by channel.
     public async Task<List<Schedule>> GetAllAsync()
     {
         Schedule[] schedules = await cache.GetAllAsync();
@@ -77,6 +83,7 @@ public class ScheduleService
         return cache.QueryAsync(table => Tree(table).GetRange(channelId, day, day.AddDays(1)));
     }
 
+    // Returns the broadcast with this ID, or null when there is none.
     public Task<Schedule?> GetByIdAsync(int id)
     {
         return cache.GetByIdAsync(id);
@@ -197,6 +204,8 @@ public class ScheduleService
         });
     }
 
+    // Deletes a broadcast. Returns false when it no longer exists. Takes no database lock, because removing a
+    // broadcast can never cause an overlap.
     public async Task<bool> DeleteAsync(int id)
     {
         return await cache.WriteAsync(async () =>
@@ -328,6 +337,8 @@ public class ScheduleService
     }
 
     
+    // Throws an exception when another broadcast on the channel overlaps the given time, including broadcasts that
+    // run past midnight.
     private static async Task CheckOverlapAsync(
         TvScheduleContext db,
         int channelId,
@@ -359,6 +370,7 @@ public class ScheduleService
     }
 
     
+    // Throws an exception when the start time is not between 00:00 and 23:59.
     private static void ValidateStartTime(TimeSpan startTime)
     {
         if (startTime < TimeSpan.Zero || startTime >= TimeSpan.FromDays(1))
