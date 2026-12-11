@@ -5,28 +5,39 @@ using TvProgrammeSchedulingSystem.DataStructures;
 namespace TvProgrammeSchedule.Core.DataStructures
 {
     // Stores programmes by unique ID in a self-balancing binary search tree.
+    // AVL tree (a binary search tree that keeps its height balanced)
+    // Adapted to store Programme objects ordered by programme ID.
     public class ProgrammeAvlTree : TvProgrammeSchedulingSystem.DataStructures.IIdTable<Programme>
     {
+        // The top node of the tree, or null when the tree is empty.
         private ProgrammeNode? root;
+        // How many programmes the tree holds.
         private int count;
 
+        // The number of programmes stored.
         public int Count
         {
             get { return count; }
         }
 
+        // Creates an empty tree.
         public ProgrammeAvlTree()
         {
             root = null;
             count = 0;
         }
 
+        // Lets SnapshotCache find a programme by ID.
         Programme? IIdTable<Programme>.FindById(int id) => SearchProgramme(id);
 
+        // Lets SnapshotCache remove a programme by ID.
         bool IIdTable<Programme>.Delete(int id) => DeleteProgramme(id);
 
+        // Lets SnapshotCache read every programme in ID order.
         Programme[] IIdTable<Programme>.ToArray() => GetAllProgrammes();
 
+        // Lets SnapshotCache add a programme, or replace the one with the same ID. Throws an exception when the
+        // record is invalid.
         void IIdTable<Programme>.Put(Programme item)
         {
             if (!UpdateProgramme(item.ProgrammeId, item) && !InsertProgramme(item))
@@ -35,6 +46,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             }
         }
 
+        // Returns the height of a node, counting a missing node as 0.
         private int GetHeight(ProgrammeNode? node)
         {
             if (node == null)
@@ -47,6 +59,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             }
         }
 
+        // Recalculates a node's height from the heights of its two children.
         private void UpdateHeight(ProgrammeNode node)
         {
             int leftHeight = GetHeight(node.Left);
@@ -54,6 +67,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
             node.Height = 1 + Math.Max(leftHeight, rightHeight);
         }
 
+        // Returns the left height minus the right height. A value above 1 or below -1 means the node is out of
+        // balance.
         private int GetBalanceFactor(ProgrammeNode? node)
         {
             if (node == null)
@@ -66,6 +81,10 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return leftHeight - rightHeight;
         }
 
+        // Left and right rotations adapted.
+        // Adapted to keep AVL heights up to date instead of red-black colours.
+        // Rotates the subtree to the right: the left child becomes the new top and the old top becomes its right
+        // child.
         private ProgrammeNode RotateRight(ProgrammeNode node)
         {
             ProgrammeNode? newRoot = node.Left;
@@ -84,6 +103,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return newRoot;
         }
 
+        // Rotates the subtree to the left: the right child becomes the new top and the old top becomes its left
+        // child.
         private ProgrammeNode RotateLeft(ProgrammeNode node)
         {
             ProgrammeNode? newRoot = node.Right;
@@ -103,6 +124,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
         }
 
         // Corrects the four AVL imbalance cases after a structural change.
+        // The four imbalance cases (left-left, left-right, right-right, right-left)
         private ProgrammeNode Rebalance(ProgrammeNode node)
         {
             UpdateHeight(node);
@@ -134,6 +156,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             }
         }
 
+        // Returns true when the programme has the minimum valid values: an ID, a title, a genre and positive numbers.
         private bool ValidateProgramme(Programme? programme)
         {
             if (programme == null)
@@ -230,6 +253,9 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return copy;
         }
 
+        // Binary search tree search adapted.
+        // Adapted to compare programme IDs and to use a loop instead of recursion.
+        // Returns the node with this ID, or null when it is not in the tree.
         private ProgrammeNode? FindNode(int programmeId)
         {
             if (programmeId <= 0)
@@ -257,6 +283,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return null;
         }
 
+        // Returns a copy of the programme with this ID, or null when there is none.
         public Programme? SearchProgramme(int programmeId)
         {
             ProgrammeNode? node = FindNode(programmeId);
@@ -268,6 +295,9 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return CopyProgramme(node.Programme);
         }
 
+        // Binary search tree insertion adapted followed by AVL rebalancing.
+        // Adapted to reject duplicate IDs and to store a copy of the programme. Returns false when it cannot be
+        // added.
         public bool InsertProgramme(Programme? programme)
         {
             if (programme == null || !ValidateProgramme(programme))
@@ -287,6 +317,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return true;
         }
 
+        // Adds the programme below this node by going left or right, then rebalances on the way back up. Returns the
+        // new top of the subtree.
         private ProgrammeNode InsertNode(ProgrammeNode? node, Programme programme)
         {
             if (node == null)
@@ -310,6 +342,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return Rebalance(node);
         }
 
+        // Returns the node with the smallest ID in a subtree by following the left children.
         private ProgrammeNode FindMinimumNode(ProgrammeNode node)
         {
             ProgrammeNode currentNode = node;
@@ -321,6 +354,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return currentNode;
         }
 
+        // Removes the programme with this ID. Returns false when there is none.
         public bool DeleteProgramme(int programmeId)
         {
             if (FindNode(programmeId) == null)
@@ -333,6 +367,9 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return true;
         }
 
+        // Binary search tree deletion adapted followed by AVL rebalancing.
+        // Adapted to copy the in-order successor's record into the node instead of moving nodes. Returns the new top
+        // of the subtree.
         private ProgrammeNode? DeleteNode(ProgrammeNode? node, int programmeId)
         {
             if (node == null)
@@ -370,6 +407,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return Rebalance(node);
         }
 
+        // Replaces the stored programme that has this ID. Returns false when there is none or the new record is
+        // invalid.
         public bool UpdateProgramme(int programmeId, Programme? updatedProgramme)
         {
             ProgrammeNode? node = FindNode(programmeId);
@@ -393,6 +432,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return true;
         }
 
+        // Returns a copy of every programme in ID order.
         public Programme[] GetAllProgrammes()
         {
             Programme[] programmes = new Programme[count];
@@ -402,6 +442,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
         }
 
         // Shares the array position across recursive calls to preserve ID order.
+        // In-order traversal adapted.
+        // Adapted to fill an array with copies of the programmes instead of printing them.
         private void InOrderTraversal(ProgrammeNode? node, Programme[] programmes, ref int position)
         {
             if (node == null)
