@@ -1,30 +1,48 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using Microsoft.SemanticKernel;
 using TvProgrammeSchedule.Core.Api;
 
 namespace TvProgrammeSchedule.Core.Services;
 
-// The agent's two tools. count_available asks TMDB (step 11); step 12 extends
+// The agent's two tools. count_available asks TMDB ;extends
 // propose_import. Keep the names, parameters and descriptions stable.
 public class TmdbAgentPlugin
 {
     // 3 pages of 20 titles: enough for an estimate at 1 request per page.
     private const int pagesToCheck = 3;
+
+    // The most languages one search may use.
     private const int maximumLanguages = 5;
+
+    // The most seasons one named series may ask for.
     private const int maximumSeasons = 20;
+
+    // The most separate movie groups one proposal may have.
     private const int maximumMoviePicks = 5;
 
+    // The administrator's form.
     private readonly AgentImportRequest request;
+
+    // The TMDB client used to count titles.
     private readonly TmdbApiClient apiClient;
+
+    // The TMDB IDs of the movies already in the database, so they are not counted as new.
     private readonly HashSet<int> existingMovieIds;
+
+    // The TMDB IDs of the series already in the database, so they are not counted as new.
     private readonly HashSet<int> existingSeriesIds;
+
     // Per content type, match type and phrase: the matches count_available checked; and per type, whether one was tried.
+    // Thread-safe dictionaries, because the AI may run several tool calls at once.
     private readonly ConcurrentDictionary<string, CheckedMatch> verifiedMatches = new();
+    
     private readonly ConcurrentDictionary<string, bool> attemptedMatches = new();
 
+    // The settings of a match that count_available has already checked, and how many new titles it found.
     private sealed record CheckedMatch(string kind, string text, double rating, int votes, string language, int newCount);
 
+    // Creates the plugin. Throws an exception when any of the four values is missing.
     public TmdbAgentPlugin(AgentImportRequest request, TmdbApiClient apiClient,
         HashSet<int> existingMovieIds, HashSet<int> existingSeriesIds)
     {
@@ -34,8 +52,11 @@ public class TmdbAgentPlugin
         this.existingSeriesIds = existingSeriesIds ?? throw new ArgumentNullException(nameof(existingSeriesIds));
     }
 
+    // The proposal the AI recorded with propose_import. Null until it calls that tool.
     public AgentImportProposal? proposal { get; private set; }
 
+    // Tool for the AI: counts the TMDB titles that match the filters and how many of them are not yet in our
+    // database.
     [KernelFunction("count_available")]
     [Description("Counts TMDB titles that match the filters, and how many of them " +
         "are not yet in our database.")]
@@ -166,6 +187,8 @@ public class TmdbAgentPlugin
             $"in our database, so about {estimate} are new.";
     }
 
+    // Tool for the AI: checks the proposal against the form and what count_available found, then records it. Nothing
+    // is saved to the database.
     [KernelFunction("propose_import")]
     [Description("Proposes an import within the administrator's criteria. " +
         "It never writes to the database.")]
@@ -334,6 +357,7 @@ public class TmdbAgentPlugin
         return $"TMDB has '{text}' but no {what}" + filtersNote;
     }
 
+    // Returns " Did you mean 'X'?" for the closest TMDB name, or empty text when there is none.
     private async Task<string> suggestionAsync(string kind, string name, CancellationToken cancellationToken)
     {
         string? closest = await apiClient.suggestNameAsync(kind, name, cancellationToken);
@@ -383,6 +407,7 @@ public class TmdbAgentPlugin
         return null;
     }
 
+    // Returns an error message when the proposed match was not checked first, or null when it is fine.
     private string? checkProposedMatch(string type, int count, string kind, string text, double rating, int votes, string language)
     {
         if (count == 0) return null;
@@ -399,6 +424,7 @@ public class TmdbAgentPlugin
         return null;
     }
 
+    // Returns true when the same match, with the same filters, was already checked and found enough new titles.
     private bool wasMatchChecked(string type, string kind, string text, double rating, int votes, string language, int requested)
     {
         if (!verifiedMatches.TryGetValue(matchKey(type, kind, text), out CheckedMatch? match))
@@ -411,11 +437,13 @@ public class TmdbAgentPlugin
         return sameFilters && match.newCount >= requested;
     }
 
+    // Builds the key used to store a checked match: the type, match kind and match text joined together.
     private static string matchKey(string type, string? kind, string? text)
     {
         return type + "|" + kind + "|" + text;
     }
 
+    // Returns the genre IDs from the form for movies or for series.
     private IReadOnlyCollection<int> formGenres(string type)
     {
         if (type == "movie")
@@ -425,6 +453,7 @@ public class TmdbAgentPlugin
         return request.seriesGenreIds;
     }
 
+    // Returns an error message when the match type or text is not valid for these genres, or null when it is fine.
     private string? checkMatch(string kind, string text, string type, IReadOnlyCollection<int> genreId)
     {
         string? problem = TmdbMatchCriteria.validate(kind, text, type, genreId);
