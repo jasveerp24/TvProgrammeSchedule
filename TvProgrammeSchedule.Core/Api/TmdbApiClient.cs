@@ -1,32 +1,69 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 
 namespace TvProgrammeSchedule.Core.Api;
 
+// Talks to the TMDB web service. It checks the token once, limits how many requests run at the same time and retries
+// when TMDB says "too many requests".
 public class TmdbApiClient
 {
+    // The HTTP client used to send every request.
     private readonly HttpClient httpClient;
+    
+    // The TMDB read access token, with spaces trimmed. Null when none was given.
     private readonly string? accessToken;
+    
+    // The lock that protects the token check state (validationTask, retryValidation and lastValidationResult).
+    // Mutual exclusion with the lock statement
+    // Adapted so that callers share one token check instead of each starting their own.
     private readonly object validationGate = new object();
+    
+    // The token check that is running or finished. Callers share it.
     private Task<TmdbTokenValidationResult>? validationTask;
+    
+    // True when the last check failed for a temporary reason, so the next caller should try again.
     private bool retryValidation;
+    
+    // The outcome of the last token check.
     private TmdbTokenValidationResult? lastValidationResult;
+    
+    // Limiting concurrent requests with SemaphoreSlim
+    // Adapted to allow at most 4 TMDB requests at the same time.
     private readonly SemaphoreSlim requestSlots = new SemaphoreSlim(4, 4);
+    
+    // The lock that makes "send a request" and "check the token was not rejected" one short step. Also protects
+    // retryNotBefore.
     private readonly object dispatchGate = new object();
+    
+    // Cancelled as soon as TMDB rejects the token, which stops every request that is still waiting.
     private readonly CancellationTokenSource invalidTokenCancellation = new();
+    
+    // True once TMDB has rejected the token. After that, no more requests are sent.
     private volatile bool tokenRejected;
+    
+    // The earliest time the next request may be sent after TMDB asked us to slow down.
     private DateTimeOffset retryNotBefore = DateTimeOffset.MinValue;
+    
+    // How many times one request is retried after a "too many requests" reply.
     private const int maximumRetries = 2;
+    
+    // The most related keywords used when a theme has no exact TMDB keyword.
     private const int maximumRelatedKeywords = 5;
+    
+    // The longest wait for a retry that the client accepts. A longer wait is treated as a failure.
     private static readonly TimeSpan maximumRetryWait = TimeSpan.FromSeconds(30);
+    
+    // The JSON settings used to read TMDB replies (camelCase names).
     private static readonly JsonSerializerOptions jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
+    // Creates a client that uses the bearer token already set on the HTTP client.
     public TmdbApiClient(HttpClient httpClient)
         : this(httpClient, readBearerToken(httpClient))
     {
     }
 
+    // Creates a client with an explicit token. Throws an exception when no HTTP client is given.
     public TmdbApiClient(HttpClient httpClient, string? accessToken)
     {
         if (httpClient == null)
@@ -38,6 +75,7 @@ public class TmdbApiClient
         this.accessToken = accessToken?.Trim();
     }
 
+    // Reads the bearer token from the HTTP client's Authorization header, or returns null when there is none.
     private static string? readBearerToken(HttpClient? client)
     {
         AuthenticationHeaderValue? header = client?.DefaultRequestHeaders.Authorization;
@@ -48,6 +86,8 @@ public class TmdbApiClient
         return null;
     }
 
+    // Checks the token with TMDB once and shares the result. A temporary failure can be retried later. Cancelling one
+    // caller does not cancel the check for the others.
     public Task<TmdbTokenValidationResult> ValidateTokenAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -76,6 +116,7 @@ public class TmdbApiClient
         return sharedTask.WaitAsync(cancellationToken);
     }
 
+    // Runs the token check and records whether a later caller should retry.
     private async Task<TmdbTokenValidationResult> checkTokenAsync()
     {
         TmdbTokenValidationResult result = await requestValidationAsync().ConfigureAwait(false);
@@ -88,6 +129,8 @@ public class TmdbApiClient
         return result;
     }
 
+    // Sends the token check to TMDB and turns the reply into a result: valid, missing, invalid, rate limited or
+    // unavailable.
     private async Task<TmdbTokenValidationResult> requestValidationAsync()
     {
         if (string.IsNullOrWhiteSpace(accessToken))
@@ -144,6 +187,7 @@ public class TmdbApiClient
         }
     }
 
+    // Builds a GET request for an endpoint with the bearer token attached.
     private HttpRequestMessage createRequest(string endpoint)
     {
         HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, endpoint);
@@ -151,6 +195,7 @@ public class TmdbApiClient
         return request;
     }
 
+    // Throws an exception unless the token has been checked and is valid.
     private async Task ensureValidatedAsync(CancellationToken cancellationToken)
     {
         TmdbTokenValidationResult result = await ValidateTokenAsync(cancellationToken).ConfigureAwait(false);
@@ -167,6 +212,7 @@ public class TmdbApiClient
         return await getJsonDocumentAsync($"movie/{movieId}?language=en-US");
     }
 
+    // Returns the raw JSON for a series.
     public async Task<JsonDocument> GetSeriesAsync(int seriesId)
     {
         validateId(seriesId);
@@ -304,18 +350,21 @@ public class TmdbApiClient
         return series;
     }
 
+    // Keeps only the movies that fit the dates, genres and filters.
     private static List<TmdbMovieSummary> keepMatchingMovies(List<TmdbMovieSummary> movies,
         DateOnly minimumDate, DateOnly maximumDate, IReadOnlyCollection<int> genreId, TmdbDiscoveryFilters filters)
     {
         return movies.Where(movie => TmdbMatchCriteria.matchesMovie(movie, minimumDate, maximumDate, genreId, filters)).ToList();
     }
 
+    // Keeps only the series that fit the dates, genres and filters.
     private static List<TmdbSeriesSummary> keepMatchingSeries(List<TmdbSeriesSummary> series,
         DateOnly minimumDate, DateOnly maximumDate, IReadOnlyCollection<int> genreId, TmdbDiscoveryFilters filters)
     {
         return series.Where(show => TmdbMatchCriteria.matchesSeries(show, minimumDate, maximumDate, genreId, filters)).ToList();
     }
 
+    // Returns TMDB's list of movie genres.
     public async Task<List<TmdbGenre>> getMovieGenresAsync(CancellationToken cancellationToken = default)
     {
         TmdbGenreResponse response = await getAsync<TmdbGenreResponse>(
@@ -323,6 +372,7 @@ public class TmdbApiClient
         return response.genres ?? new List<TmdbGenre>();
     }
 
+    // Returns TMDB's list of series genres.
     public async Task<List<TmdbGenre>> getSeriesGenresAsync(CancellationToken cancellationToken = default)
     {
         TmdbGenreResponse response = await getAsync<TmdbGenreResponse>(
@@ -330,12 +380,14 @@ public class TmdbApiClient
         return response.genres ?? new List<TmdbGenre>();
     }
 
+    // Returns the full details of one movie.
     public async Task<TmdbMovieDetails> getMovieDetailsAsync(int movieId, CancellationToken cancellationToken = default)
     {
         validateId(movieId);
         return await getAsync<TmdbMovieDetails>($"movie/{movieId}?language=en-US", cancellationToken);
     }
 
+    // Returns the full details of one series.
     public async Task<TmdbSeriesDetails> getSeriesDetailsAsync(int seriesId, CancellationToken cancellationToken = default)
     {
         validateId(seriesId);
@@ -349,6 +401,7 @@ public class TmdbApiClient
             "search/movie?query=" + Uri.EscapeDataString(query) + "&include_adult=false&language=en-US&page=1", cancellationToken);
     }
 
+    // Searches TMDB for series by name.
     public async Task<TmdbDiscoveryPage<TmdbSeriesSummary>> searchSeriesAsync(string query, CancellationToken cancellationToken = default)
     {
         return await getAsync<TmdbDiscoveryPage<TmdbSeriesSummary>>(
@@ -363,6 +416,7 @@ public class TmdbApiClient
         return people.results.Where(item => item.id > 0 && !string.IsNullOrEmpty(item.name)).Select(item => item.name!).ToList();
     }
 
+    // Returns one season of a series with its episodes. Season 0 (specials) is not allowed.
     public async Task<TmdbSeasonDetails> getSeasonDetailsAsync(
         int seriesId, int seasonNumber, CancellationToken cancellationToken = default)
     {
@@ -376,6 +430,7 @@ public class TmdbApiClient
             $"tv/{seriesId}/season/{seasonNumber}?language=en-US", cancellationToken);
     }
 
+    // Throws an exception when the ID is not positive.
     private static void validateId(int id)
     {
         if (id <= 0)
@@ -398,6 +453,8 @@ public class TmdbApiClient
         return new[] { genreId };
     }
 
+    // Throws an exception when the dates are the wrong way round, the page is outside 1 to 500 or a genre ID is
+    // invalid.
     private static void validateDiscovery(DateOnly minimumDate, DateOnly maximumDate, int page, IReadOnlyCollection<int> genreId)
     {
         if (minimumDate > maximumDate)
@@ -416,6 +473,7 @@ public class TmdbApiClient
         }
     }
 
+    // Builds the genre, rating, vote and language part of a discover request.
     private static string buildFilterQuery(IReadOnlyCollection<int> genreId, TmdbDiscoveryFilters? filters)
     {
         string query = string.Empty;
@@ -445,6 +503,7 @@ public class TmdbApiClient
         return query;
     }
 
+    // Returns the genres to search with. Anime defaults to Animation when no genre was chosen.
     private static IReadOnlyCollection<int> effectiveGenre(IReadOnlyCollection<int> genreId, TmdbDiscoveryFilters? filters)
     {
         // 16 is TMDB's Animation genre, used as an approximation for anime.
@@ -452,6 +511,8 @@ public class TmdbApiClient
         return genreId;
     }
 
+    // Builds the extra part of a discover request for the chosen match type (keyword, company, network, cast or
+    // family).
     private static string advancedQuery(TmdbDiscoveryFilters? filters)
     {
         if (filters == null) return string.Empty;
@@ -474,6 +535,8 @@ public class TmdbApiClient
         return string.Empty;
     }
 
+    // Looks up the TMDB ID behind the match text (a keyword, company, collection and so on) and stores it in the
+    // filters. Throws an exception when the name is unknown or unclear.
     internal async Task resolveMatchAsync(TmdbDiscoveryFilters filters, string type, IReadOnlyCollection<int> genreId, CancellationToken token)
     {
         string? problem = TmdbMatchCriteria.validate(filters.matchKind, filters.matchText, type, genreId);
@@ -533,6 +596,7 @@ public class TmdbApiClient
         filters.matchId = exact[0].id;
     }
 
+    // Turns the actors' names into TMDB person IDs, checking each name carefully so the wrong person is never used.
     private async Task resolveCastAsync(TmdbDiscoveryFilters filters, string type, CancellationToken token)
     {
         (List<string> names, bool everyone) = TmdbMatchCriteria.castNames(filters.matchText);
@@ -616,6 +680,8 @@ public class TmdbApiClient
         return null;
     }
 
+    // Returns how many single-letter changes turn one text into the other (the Levenshtein distance). Used to suggest
+    // the closest name.
     internal static int editDistance(string first, string second)
     {
         int[] previous = Enumerable.Range(0, second.Length + 1).ToArray();
@@ -647,27 +713,40 @@ public class TmdbApiClient
         return (match.name ?? query, collection.parts);
     }
 
+    // The part of a TMDB "person credits" reply that holds the series the person was in.
     private sealed class TmdbCastCredits
     {
+        // Creates an empty credits object. Needed so the JSON reader can build it.
         public TmdbCastCredits() { }
+        // The series the person appears in.
         public List<TmdbSeriesSummary> cast { get; set; } = new();
     }
 
+    // A TMDB search result with an ID and a name (or a title for movies).
     private sealed class TmdbNamedMatch
     {
+        // Creates an empty match. Needed so the JSON reader can build it.
         public TmdbNamedMatch() { }
+        // The TMDB ID of the match.
         public int id { get; set; }
+        // The name of the match.
         public string? name { get; set; }
         public string? title { get; set; }   // movies have a title instead of a name
     }
 
+    // A TMDB movie collection with its movies.
     private sealed class TmdbCollectionMatch
     {
+        // Creates an empty collection. Needed so the JSON reader can build it.
         public TmdbCollectionMatch() { }
+        // The collection's TMDB ID.
         public int id { get; set; }
+        // The movies that belong to the collection.
         public List<TmdbMovieSummary> parts { get; set; } = new();
     }
 
+    // Sends a GET request and reads the JSON reply into an object. Checks the token first and turns every failure
+    // into a safe message that never shows the token.
     private async Task<T> getAsync<T>(string endpoint, CancellationToken cancellationToken)
     {
         await ensureValidatedAsync(cancellationToken).ConfigureAwait(false);
@@ -705,15 +784,18 @@ public class TmdbApiClient
         }
     }
 
+    // The result returned for every request once TMDB has rejected the token.
     private static readonly TmdbTokenValidationResult rejectedResult = new(TmdbTokenStatus.invalid,
         "TMDB rejected the configured access token. Further requests have been stopped. Check your API Read Access Token.",
         HttpStatusCode.Unauthorized);
 
+    // Returns the shared "token rejected" result.
     private static TmdbTokenValidationResult rejectedTokenResult()
     {
         return rejectedResult;
     }
 
+    // Marks the token as rejected and cancels every request that is still waiting.
     private void rejectToken()
     {
         lock (dispatchGate)
@@ -724,6 +806,7 @@ public class TmdbApiClient
         invalidTokenCancellation.Cancel();
     }
 
+    // Throws an exception when the token has already been rejected.
     private void ensureTokenNotRejected()
     {
         if (tokenRejected)
@@ -732,6 +815,9 @@ public class TmdbApiClient
         }
     }
 
+    // Releasing the semaphore slot in a finally block adapted from the SemaphoreSlim example in Microsoft (2026a).
+    // Adapted to retry a "too many requests" reply up to twice, waiting as TMDB asks and sharing the cooldown between
+    // all requests.
     private async Task<HttpResponseMessage> sendWithRetryAsync(string endpoint, CancellationToken cancellationToken)
     {
         ensureTokenNotRejected();
@@ -825,6 +911,7 @@ public class TmdbApiClient
         }
     }
 
+    // Returns how long every request must still wait before the next one may be sent.
     private TimeSpan remainingCooldown()
     {
         lock (dispatchGate)
@@ -833,6 +920,8 @@ public class TmdbApiClient
         }
     }
 
+    // Works out how long to wait before a retry: TMDB's Retry-After time when given, otherwise one more second each
+    // time.
     private static TimeSpan getRetryDelay(HttpResponseMessage response, int retryCount)
     {
         RetryConditionHeaderValue? retryAfter = response.Headers.RetryAfter;
@@ -852,11 +941,13 @@ public class TmdbApiClient
         return delay;
     }
 
+    // Reads a TMDB reply as raw JSON, without a cancellation token.
     private async Task<JsonDocument> getJsonDocumentAsync(string endpoint)
     {
         return await getAsync<JsonDocument>(endpoint, CancellationToken.None).ConfigureAwait(false);
     }
 
+    // Throws a safe error when TMDB did not reply with a success code.
     private static void ensureSuccess(HttpResponseMessage response)
     {
         if (!response.IsSuccessStatusCode)
@@ -865,6 +956,7 @@ public class TmdbApiClient
         }
     }
 
+    // Builds an error that shows the HTTP code but never any reply content, so no secret can leak.
     private static HttpRequestException safeHttpError(HttpStatusCode? status)
     {
         if (status.HasValue)
