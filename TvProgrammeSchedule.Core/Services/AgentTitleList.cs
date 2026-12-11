@@ -5,6 +5,7 @@ namespace TvProgrammeSchedule.Core.Services;
 // The titles in a selection, one line each, for the proposal panel and the run log.
 public static class AgentTitleList
 {
+    // Turns a preview into one text line per movie or series, listing the episodes of each series.
     public static List<string> describe(TmdbDatasetPreview? preview)
     {
         List<string> lines = new List<string>();
@@ -29,6 +30,7 @@ public static class AgentTitleList
         return lines;
     }
 
+    // Returns the year of a date as " (2024)", or empty text when the date is missing.
     private static string yearOf(string? date)
     {
         if (date == null || date.Length < 4)
