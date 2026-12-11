@@ -6,13 +6,16 @@ using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedulingSystem.Services;
 
+// Manages series: listing, adding, editing and deleting. A cache of the series sits in front of the database.
 public class SeriesService
 {
+    // The database options used to open a new context for each operation.
     private readonly DbContextOptions<TvScheduleContext> _options;
 
     // Holds the SeriesHashTable and both locks (see SnapshotCache for the locking rules)
     private readonly SnapshotCache<Series> cache;
 
+    // Creates the service and sets up the series cache.
     public SeriesService(DbContextOptions<TvScheduleContext> options)
     {
         _options = options;
@@ -23,17 +26,20 @@ public class SeriesService
             CopySeries);
     }
 
+    // Returns every series sorted by name. Episodes are not included.
     public async Task<List<Series>> GetAllAsync()
     {
         Series[] series = await cache.GetAllAsync();
         return series.OrderBy(s => s.SeriesName).ToList();
     }
 
+    // Returns the series with this ID, or null when there is none.
     public Task<Series?> GetByIdAsync(int id) => cache.GetByIdAsync(id);
 
     // Picks up changes made by another PC, the TMDB import or SSMS
     public Task RefreshAsync() => cache.RefreshAsync();
 
+    // Adds a series after checking its values and artwork. An uploaded image, when given, is saved with it.
     public async Task<Series> AddAsync(Series series, byte[]? customImageData = null, AuthenticationService? artworkSession = null)
     {
         Validate(series);
@@ -180,6 +186,8 @@ public class SeriesService
         });
     }
 
+    // Deletes a series. Throws an exception while episodes still belong to it. Returns false when the series no
+    // longer exists.
     public Task<bool> DeleteAsync(int id)
     {
         return cache.WriteAsync(async () =>
@@ -260,6 +268,7 @@ public class SeriesService
         }
     }
 
+    // Reads every series from the database. Used to fill the cache.
     private async Task<List<Series>> LoadAllAsync()
     {
         await using var db = new TvScheduleContext(_options);
