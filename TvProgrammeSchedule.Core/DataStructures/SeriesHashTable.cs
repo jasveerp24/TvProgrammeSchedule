@@ -10,14 +10,19 @@ namespace TvProgrammeSchedulingSystem.DataStructures
     // access and keeps caller-owned Series/Programme objects separate from
     // the values stored internally.
     
+    // The hash table that holds the series, keyed by series ID. It is built on IntHashTable.
     public class SeriesHashTable : IIdTable<Series>
     {
+        // The hash table that stores the series (as copies).
         private readonly IntHashTable<Series> table;
 
+        // The number of series stored.
         public int Count => table.Count;
 
+        // The number of buckets in the table.
         public int Capacity => table.Capacity;
 
+        // Creates an empty table with the given starting number of buckets.
         public SeriesHashTable(int capacity = 8)
         {
             table = new IntHashTable<Series>(capacity, Copy);
@@ -30,6 +35,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             table.Insert(series.SeriesId, series);
         }
 
+        // Returns a copy of the series with this ID, or null when there is none.
         public Series? FindById(int seriesId)
         {
             return table.FindById(seriesId);
@@ -52,16 +58,19 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             return table.Update(changes.SeriesId, changes);
         }
 
+        // Removes the series with this ID. Returns false when there is no such series.
         public bool Delete(int seriesId)
         {
             return table.Delete(seriesId);
         }
 
+        // Returns a copy of every series in a new array.
         public Series[] ToArray()
         {
             return table.ToArray();
         }
 
+        // Checks that the underlying hash table is not corrupt. Used by the tests.
         public void ValidateInvariants()
         {
             table.ValidateInvariants();
@@ -124,6 +133,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
             return copy;
         }
 
+        // Copies one episode, including its genre but not its series (copying the series would create a loop).
         private static Programme CopyProgramme(Programme source)
         {
             var copy = new Programme
