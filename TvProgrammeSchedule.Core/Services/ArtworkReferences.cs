@@ -5,8 +5,12 @@ using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedulingSystem.Services;
 
+// Checks that an artwork reference (source, path and custom image ID) is valid and that the things it points to
+// exist.
 internal static class ArtworkReferences
 {
+    // Throws an exception unless the reference is empty or one of the three valid forms: a TMDB path, a default image
+    // name or a custom image ID.
     internal static void validate(string? source, string? path, int? customId)
     {
         if (source == null && path == null && customId == null)
@@ -32,6 +36,7 @@ internal static class ArtworkReferences
         throw new ArgumentException("Choose a valid artwork reference.");
     }
 
+    // Throws an exception when a custom image ID points to an image that no longer exists.
     internal static async Task checkCustomImageExistsAsync(TvScheduleContext database, int? customId)
     {
         if (customId.HasValue && !await database.customArtworkRecords.AsNoTracking()
@@ -59,6 +64,7 @@ internal static class ArtworkReferences
         }
     }
 
+    // Throws an exception when a genre ID is not empty and does not exist.
     internal static async Task checkPrimaryGenreExistsAsync(TvScheduleContext database, int? genreId)
     {
         if (genreId.HasValue && (genreId.Value <= 0 || !await database.Genres.AsNoTracking()
