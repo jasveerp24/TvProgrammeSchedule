@@ -1,8 +1,10 @@
 namespace TvProgrammeSchedulingSystem.Models;
 
 
+// One broadcast: a programme shown on a channel at a set date and time. Stored in the dbo.schedule table.
 public class Schedule
 {
+    // The unique ID of the broadcast (the primary key).
     public int ScheduleId { get; set; }
 
     // Foreign key to channels
@@ -11,10 +13,13 @@ public class Schedule
     // Foreign key to programs
     public int ProgrammeId { get; set; }
 
+    // The day the broadcast starts.
     public DateTime BroadcastDate { get; set; }
 
+    // The time of day the broadcast starts.
     public TimeSpan StartTime { get; set; }
 
+    // The time of day the broadcast ends. It is the start time plus the programme's duration.
     public TimeSpan EndTime { get; set; }
 
     // When the broadcast starts and ends. An end time before the start time means it runs
@@ -42,7 +47,9 @@ public class Schedule
     // Navigation properties: empty until EF Core loads them
     public Channel? Channel { get; set; }
 
+    // The programme record, filled in when EF Core loads it.
     public Programme? Programme { get; set; }
 
+    // The user who created the broadcast, filled in when EF Core loads it.
     public UserRecord? Creator { get; set; }
 }
