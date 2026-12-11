@@ -37,6 +37,7 @@ public static class DbErrors
         return false;
     }
 
+    // Returns true when any exception in the chain is a SQL error that matches the test.
     private static bool FindSqlException(
         Exception error, Func<SqlException, bool> predicate)
     {
@@ -51,6 +52,8 @@ public static class DbErrors
         return false;
     }
 
+    // Walks an exception and everything inside it (inner and aggregate exceptions) once each, without looping
+    // forever.
     private static IEnumerable<Exception> EnumerateExceptions(Exception error)
     {
         var pending = new Stack<Exception>();
