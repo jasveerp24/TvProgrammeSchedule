@@ -9,32 +9,49 @@ using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedule.Core.Services;
 
+// What an install would do: which titles are missing and whether the dataset is already installed.
 public class TmdbSeedPlan
 {
+    // True when this dataset version was already installed.
     public bool alreadyInstalled { get; init; }
+
+    // How many movies are missing.
     public int missingMovies { get; init; }
+
+    // How many series are missing.
     public int missingSeries { get; init; }
+
+    // How many episodes are missing.
     public int missingEpisodes { get; init; }
+
+    // A manifest that lists only the missing titles.
     internal TmdbDatasetManifest missingManifest { get; init; } = new();
 }
 
+// The outcome of an install.
 public class TmdbSeedResult
 {
+    // True when nothing was done because the dataset was already installed.
     public bool alreadyInstalled { get; init; }
+    
+    // The numbers of titles that were added.
     public TmdbImportResult imported { get; init; } = new();
 }
 
 // Coordinates fixed-ID retrieval and records completion in the same SQL transaction as the import.
 public class TmdbCatalogueSetupService
 {
+    // The database options used to open a new context.
     private readonly DbContextOptions<TvScheduleContext> databaseOptions;
 
+    // Creates the service. Throws an exception when no database options are given.
     public TmdbCatalogueSetupService(DbContextOptions<TvScheduleContext> databaseOptions)
     {
         ArgumentNullException.ThrowIfNull(databaseOptions);
         this.databaseOptions = databaseOptions;
     }
 
+    // Works out what is missing for a manifest, without changing anything.
     public async Task<TmdbSeedPlan> getPlanAsync(TmdbDatasetManifest manifest,
         CancellationToken cancellationToken = default)
     {
@@ -43,6 +60,8 @@ public class TmdbCatalogueSetupService
         return await buildPlanAsync(database, manifest, cancellationToken);
     }
 
+    // Installs the missing titles of a manifest and records the dataset version, all in one transaction. Does nothing
+    // when it is already installed.
     public async Task<TmdbSeedResult> installAsync(TmdbDatasetManifest manifest,
         Func<TmdbDatasetManifest, CancellationToken, Task<TmdbDatasetPreview>> retrieveMissingAsync,
         IProgress<string>? progress = null, CancellationToken cancellationToken = default)
@@ -145,11 +164,13 @@ public class TmdbCatalogueSetupService
         }
     }
 
+    // Returns true when any movies or episodes are missing.
     private static bool hasMissingProgrammes(TmdbSeedPlan plan)
     {
         return plan.missingMovies > 0 || plan.missingEpisodes > 0;
     }
 
+    // Compares the manifest with the database and counts the movies, series and episodes that are missing.
     private static async Task<TmdbSeedPlan> buildPlanAsync(TvScheduleContext database,
         TmdbDatasetManifest manifest, CancellationToken cancellationToken)
     {
@@ -235,6 +256,7 @@ public class TmdbCatalogueSetupService
         };
     }
 
+    // Throws an exception when the downloaded preview does not match the titles that were missing.
     private static void validatePreviewIdentities(TmdbDatasetPreview preview, TmdbDatasetManifest missing)
     {
         ArgumentNullException.ThrowIfNull(preview);
