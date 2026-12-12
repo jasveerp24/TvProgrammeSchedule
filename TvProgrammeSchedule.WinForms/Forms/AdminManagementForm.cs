@@ -13,24 +13,46 @@ using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
-    // Task 22: Admin-only accounts page, backed by dbo.users through UserService.
+    // Admin-only accounts page, backed by dbo.users through UserService.
     public partial class AdminManagementForm : Form
     {
+        // The signed-in session.
         private readonly AuthenticationService session;
+
+        // The service that reads and changes user accounts.
         private readonly UserService userService;
+
+        // The table of users.
         private readonly DataGridView grid = Ui.Grid();
+
+        // The search box above the table.
         private readonly TextBox search = Ui.TextBox("Search users");
+        
+        // The filter that shows only one role.
         private readonly ComboBox roleFilter = Ui.Combo("All Roles", "Admin", "Scheduler", "Viewer");
+
+        // The filter that shows only active or only disabled accounts.
         private readonly ComboBox statusFilter = Ui.Combo("All Statuses", "Active", "Disabled");
+
+        // The count of all users, shown in the first summary card.
         private readonly Label totalCount = Ui.Label("0", 20, true);
+
+        // The count of active users, shown in the second summary card.
         private readonly Label activeCount = Ui.Label("0", 20, true);
+
+        // The count of disabled users, shown in the third summary card.
         private readonly Label disabledCount = Ui.Label("0", 20, true);
+
         // Scrolls only if the window is shrunk below the usable minimum; the grid scrolls its own rows.
         private readonly Panel scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, AutoScrollMinSize = new Size(700, 480) };
+
+        // The layout that holds the summary cards, the filter bar and the table.
         private readonly TableLayoutPanel layout = new TableLayoutPanel();
 
+        // Every user loaded from the service.
         private List<UserRecord> allUsers = new List<UserRecord>();
 
+        // Creates the page for the signed-in user. Requires permission to manage users.
         public AdminManagementForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
             InitializeComponent();
@@ -52,6 +74,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             get { return session.CurrentUser!.UserId; }
         }
 
+        // Builds the page: the three summary cards, the filter bar and the user table.
         private void BuildPage()
         {
             layout.ColumnCount = 1;
@@ -151,6 +174,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             layout.Controls.Add(listCard, 0, 3);
         }
 
+        // Adds one summary card with an icon, a caption and a number.
         private void AddStat(TableLayoutPanel stats, int index, string caption, string icon, Label value)
         {
             Panel card = Ui.Card();
@@ -198,6 +222,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             stats.Controls.Add(new HoverCardHost(card, 4, 320, Ui.Background), index, 0);
         }
 
+        // Returns "Active" or "Disabled" for an account.
         private static string GetUserStatus(UserRecord account)
         {
             if (account.Active)
@@ -210,6 +235,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Loads the users in the background and refreshes the table. A refresh reloads them from the database first.
         private async Task LoadUsersAsync(bool refresh = false)
         {
             using IDisposable loading = Ui.beginGridLoad(grid);
@@ -226,6 +252,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Fills the table with the users that match the search and the filters, and updates the three counts.
         private void RefreshGrid()
         {
             List<UserRecord> all = allUsers;
@@ -245,6 +272,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Draws the role badge and the status badge in the table cells.
         private void PaintSpecialCell(object? sender, DataGridViewCellPaintingEventArgs e)
         {
             if (e.Graphics == null) return;
@@ -368,6 +396,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             e.Handled = true;
         }
 
+        // Opens the add-user dialog and creates the user. Shows a message when something is wrong.
         private async void AddUser()
         {
             try
@@ -402,6 +431,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Handles a click on the Edit, Disable or Delete button in a table row.
         private async void GridAction(object? sender, DataGridViewCellEventArgs e)
         {
             if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
@@ -471,16 +501,31 @@ namespace TvProgrammeSchedule.WinForms.Forms
     // Add/edit dialog for Task 22. The password is only asked for when creating an account.
     public class UserEditorDialog : Form
     {
+        // The username box.
         private readonly TextBox username = Ui.TextBox("Username");
+
+        // The password box.
         private readonly TextBox password = Ui.TextBox("Password");
+
+        // The box to type the password again.
         private readonly TextBox confirmPassword = Ui.TextBox("Confirm password");
+
+        // The drop-down that chooses the role.
         private readonly ComboBox role = Ui.Combo("Admin", "Scheduler", "Viewer");
+
+        // True when a new user is being created, false when an existing user is being edited.
         private readonly bool creating;
 
+        // The username the user typed, after the dialog is saved.
         public string ResultUsername { get; private set; } = string.Empty;
+
+        // The role the user chose, after the dialog is saved.
         public UserRole ResultRole { get; private set; } = UserRole.Viewer;
+        
+        // The password the user typed. Empty when an existing user's password is not being changed.
         public string NewPassword { get { return password.Text; } }
 
+        // Creates the dialog for a new user, or for an existing user when one is given.
         public UserEditorDialog(UserRecord? existing)
         {
             creating = existing == null;
@@ -622,6 +667,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Shown += delegate { username.Focus(); };
         }
 
+        // Adds a bold label above an input.
         private static void addFieldLabel(Panel card, string text, int top)
         {
             Label label = Ui.Label(text, 10, true);
@@ -629,6 +675,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Controls.Add(label);
         }
 
+        // Adds an input in a styled box with an icon and returns the box.
         private static AuthInputStyle addInput(Panel card, Control input, string icon, int top,
             int tabIndex, Button? toggle = null)
         {
@@ -640,6 +687,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return shell;
         }
 
+        // Adds the small icon and the hint text under an input.
         private static Label addHint(Panel card, int top, string icon, string colour)
         {
             PictureBox image = new PictureBox
@@ -656,6 +704,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return hint;
         }
 
+        // Shows a plain-English description of what the chosen role can do.
         private void updateRoleHelp(Label hint)
         {
             if (role.Text == "Admin")
@@ -672,6 +721,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Shows which password rules are met as the user types.
         private void updatePasswordFeedback(Label rules, PictureBox icon, AuthInputStyle shell)
         {
             if (password.TextLength == 0)
@@ -703,6 +753,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             shell.Invalidate();
         }
 
+        // Shows whether the two password boxes match.
         private void updateMatchFeedback(Label match, AuthInputStyle shell)
         {
             if (confirmPassword.TextLength == 0)
@@ -726,6 +777,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             shell.Invalidate();
         }
 
+        // Checks the values and closes the dialog with a result. Shows a message when something is wrong.
         private void Save(object? sender, EventArgs e)
         {
             try
