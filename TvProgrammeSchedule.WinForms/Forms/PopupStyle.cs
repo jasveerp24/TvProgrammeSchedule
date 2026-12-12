@@ -3,8 +3,10 @@ using System.Windows.Forms;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// Gives every popup dialog the same look.
 internal static class PopupStyle
 {
+    // Sets the title, size and fixed dialog style of a popup window.
     public static void configure(Form dialog, string title, Size clientSize)
     {
         dialog.Text = title;
@@ -18,6 +20,7 @@ internal static class PopupStyle
         dialog.Font = Ui.SharedFont("Segoe UI", 10);
     }
 
+    // Builds the header panel with the dialog's title.
     public static Panel createHeader(string title)
     {
         Panel header = new Panel
@@ -42,6 +45,7 @@ internal static class PopupStyle
         return header;
     }
 
+    // Builds the footer row that holds the action buttons.
     public static FlowLayoutPanel createFooter()
     {
         FlowLayoutPanel footer = new FlowLayoutPanel
@@ -63,6 +67,7 @@ internal static class PopupStyle
         return footer;
     }
 
+    // Adds a button to the footer with the standard size and spacing.
     public static void addAction(FlowLayoutPanel footer, Button button, int tabIndex)
     {
         button.Size = new Size(124, 40);
@@ -71,6 +76,7 @@ internal static class PopupStyle
         footer.Controls.Add(button);
     }
 
+    // Builds a rounded square tile holding an icon.
     public static Panel createIconTile(string iconName, string iconColour, Color background)
     {
         Panel tile = new RoundedSurfacePanel
