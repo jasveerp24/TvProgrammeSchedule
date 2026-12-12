@@ -4,12 +4,19 @@ using System.Drawing.Text;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// Animates the heading of an editor card when it changes between modes such as add, edit and details.
 internal sealed class EditorTransition
 {
+    // The heading label whose text is replaced.
     private readonly Label title;
+
+    // The control that draws the animated heading.
     private readonly EditorHeaderSurface header;
+
+    // The current mode, for example "add" or "edit".
     private string mode = string.Empty;
 
+    // Creates the transition for an editor card, its top bar, its heading label and its icon tile.
     public EditorTransition(Panel card, Panel bar, Label title, PictureBox tile)
     {
         this.title = title;
@@ -24,6 +31,7 @@ internal sealed class EditorTransition
         tile.Visible = false;
     }
 
+    // Switches to a new mode and heading, with an animation when the mode really changed.
     public void setMode(string nextMode, string heading)
     {
         bool animate = mode.Length > 0 && mode != nextMode;
@@ -32,6 +40,8 @@ internal sealed class EditorTransition
         header.setMode(nextMode, heading, animate);
     }
 
+    // After a save, selects the grid row of the record being edited again, or clears the selection when nothing is
+    // being edited.
     public static void restoreSelection<T>(DataGridView grid, int editingId, bool canEdit, Func<T, int> getId)
     {
         grid.CurrentCell = null;
@@ -53,25 +63,58 @@ internal sealed class EditorTransition
     }
 }
 
+// The control that draws the editor's heading and slides between the old and new heading.
 internal sealed class EditorHeaderSurface : Control
 {
+    // How long the animation takes, in milliseconds.
     private const int duration = 440;
+
+    // Runs the animation.
     private readonly UiMotion motion;
+
+    // The font used for the heading.
     private readonly Font headingFont;
+
+    // The font used for the small mode badge.
     private readonly Font badgeFont = new Font("Segoe UI", 8, FontStyle.Bold);
+
+    // The white "plus" icon shown in add mode.
     private readonly Image? addIcon = Ui.SmallIcon("plus", "white", 18);
+
+    // The blue "edit" icon shown in edit mode.
     private readonly Image? editIcon = Ui.SmallIcon("edit", "blue", 18);
+
+    // The icon shown in details mode.
     private readonly Image? detailsIcon;
+
+    // True for the catalogue style of header, which has a different layout.
     private readonly bool catalogueStyle;
+
+    // The font used for the subtitle.
     private readonly Font subtitleFont = new Font("Segoe UI", 8, FontStyle.Regular);
+
+    // A picture of the heading before the change.
     private Bitmap? previousFrame;
+
+    // A picture of the heading after the change.
     private Bitmap? targetFrame;
+
+    // The current mode.
     private string mode = string.Empty;
+
+    // The current heading text.
     private string heading;
+
+    // How far the animation has gone, from 0 to 1. A value of 1 means it is finished.
     private float progress = 1;
+
+    // A counter used to ignore frames from an animation that was replaced.
     private int transitionVersion;
+    
+    // True when a transition is waiting for the control to become visible.
     private bool pending;
 
+    // Creates the header with its font, icon and first heading.
     public EditorHeaderSurface(Font font, Image? icon, string initialHeading)
     {
         headingFont = (Font)font.Clone();
@@ -92,6 +135,7 @@ internal sealed class EditorHeaderSurface : Control
         };
     }
 
+    // Changes the mode and heading, with or without an animation.
     public void setMode(string nextMode, string nextHeading, bool animate)
     {
         if (mode == nextMode && heading == nextHeading) return;
@@ -131,6 +175,7 @@ internal sealed class EditorHeaderSurface : Control
         }));
     }
 
+    // Takes pictures of the old and new heading and starts the animation between them.
     private void beginTransition()
     {
         motion.stop();
@@ -163,6 +208,7 @@ internal sealed class EditorHeaderSurface : Control
         }, true);
     }
 
+    // Creates an empty picture the size of the control, at the screen's DPI.
     private Bitmap createFrame()
     {
         Bitmap frame = new Bitmap(Math.Max(1, ClientSize.Width), Math.Max(1, ClientSize.Height));
@@ -170,6 +216,7 @@ internal sealed class EditorHeaderSurface : Control
         return frame;
     }
 
+    // Draws the heading for a mode into a picture.
     private Bitmap renderFrame(string frameMode, string frameHeading)
     {
         Bitmap frame = createFrame();
@@ -259,6 +306,7 @@ internal sealed class EditorHeaderSurface : Control
         return frame;
     }
 
+    // Draws the heading in the catalogue style.
     private void drawCatalogueHeader(Graphics graphics, string frameMode, string frameHeading,
         int width, int height, float scale, Image? icon)
     {
@@ -346,6 +394,7 @@ internal sealed class EditorHeaderSurface : Control
         }
     }
 
+    // Draws a line of text inside the bounds with the given alignment.
     private static void drawText(Graphics graphics, string text, Font font, Color color,
         Rectangle bounds, StringAlignment alignment)
     {
@@ -360,6 +409,7 @@ internal sealed class EditorHeaderSurface : Control
         graphics.DrawString(text, font, brush, bounds, format);
     }
 
+    // Draws the old and new heading pictures blended by the animation progress.
     private void drawComposite(Graphics graphics, Rectangle bounds)
     {
         if (targetFrame == null) targetFrame = renderFrame(mode, heading);
@@ -377,11 +427,13 @@ internal sealed class EditorHeaderSurface : Control
             GraphicsUnit.Pixel, attributes);
     }
 
+    // Does not paint a background, because the stored picture covers the whole control.
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         // The cached frame covers the entire surface.
     }
 
+    // Draws the current frame.
     protected override void OnPaint(PaintEventArgs e)
     {
         if (ClientSize.Width < 1 || ClientSize.Height < 1) return;
@@ -393,6 +445,7 @@ internal sealed class EditorHeaderSurface : Control
         base.OnPaint(e);
     }
 
+    // Draws the coloured stripe that sweeps across during the animation.
     private void paintAccentSweep(Graphics graphics)
     {
         int stripeSize = 3;
@@ -411,6 +464,7 @@ internal sealed class EditorHeaderSurface : Control
         graphics.FillRectangle(brush, stripe);
     }
 
+    // Frees the stored pictures.
     private void clearFrames()
     {
         previousFrame?.Dispose();
@@ -419,6 +473,7 @@ internal sealed class EditorHeaderSurface : Control
         targetFrame = null;
     }
 
+    // Stops the animation and frees the fonts and pictures when the control is closed.
     protected override void Dispose(bool disposing)
     {
         if (disposing)
