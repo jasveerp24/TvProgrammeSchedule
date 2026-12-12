@@ -7,22 +7,52 @@ namespace TvProgrammeSchedule.WinForms.Forms;
 // Paints only the glow tile; no database calls or background threads are needed.
 internal sealed class GlowAnimation : Control
 {
+    // Ticks about every 25 ms to redraw the glow.
     private readonly System.Windows.Forms.Timer animationTimer = new() { Interval = 25 };
+
+    // Measures the time since the animation started.
     private readonly Stopwatch animationClock = new();
+
+    // The icon drawn on the tile, or null for none.
     private readonly Image? icon;
+
+    // The colour of the tile behind the icon.
     private Color tileColour;
+
+    // The colour of the glow.
     private readonly Color glowColour;
+
+    // True for a round tile, false for a rounded square.
     private readonly bool circular;
+
+    // How long one glow cycle takes, in milliseconds.
     private readonly int cycleMilliseconds;
+
+    // How many cycles to play. Zero repeats until stopped.
     private readonly int repetitions;
+
+    // The size of the tile in pixels.
     private readonly int tileSize;
+
+    // True to glow around the icon only, without a tile.
     private readonly bool iconOnly;
+
+    // The soft outline drawn around the icon. It is built once and reused.
     private Bitmap? glyphHalo;
+
+    // The icon size the halo was built for.
     private int haloIconSize;
+
+    // How many pixels the halo spreads beyond the icon.
     private const int glyphSpread = 3;
+
+    // The current glow strength, from 0 to 1.
     private float intensity;
+    
+    // True once the control has been disposed.
     private bool animationDisposed;
 
+    // Creates the glow with its icon, colours, size, cycle length and number of repeats.
     public GlowAnimation(Image? icon, Color tileColour, Color glowColour,
         int tileSize, int cycleMilliseconds, int repetitions, bool circular = false, bool iconOnly = false)
     {
@@ -41,6 +71,7 @@ internal sealed class GlowAnimation : Control
         animationTimer.Tick += updateGlow;
     }
 
+    // Starts the glow, unless it is already running.
     public void start()
     {
         if (animationDisposed || animationTimer.Enabled) return;
@@ -50,12 +81,14 @@ internal sealed class GlowAnimation : Control
         animationTimer.Start();
     }
 
+    // Changes the tile colour and redraws.
     public void setTileColour(Color colour)
     {
         tileColour = colour;
         Invalidate();
     }
 
+    // Stops the glow.
     public void stop()
     {
         if (animationDisposed) return;
@@ -65,6 +98,8 @@ internal sealed class GlowAnimation : Control
         Invalidate();
     }
 
+    // Runs on each timer tick: works out the glow strength and stops when the cycles are finished or the logo glow is
+    // switched off.
     private void updateGlow(object? sender, EventArgs e)
     {
         bool glowTurnedOff = iconOnly && !PreferencesService.device.logoGlow;
@@ -80,12 +115,14 @@ internal sealed class GlowAnimation : Control
         Invalidate();
     }
 
+    // Stops the animation when the control is hidden.
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
         if (!Visible) stop();
     }
 
+    // Builds the outline of the tile: a circle or a rounded square.
     private GraphicsPath makeShape(Rectangle bounds)
     {
         if (circular)
@@ -97,6 +134,7 @@ internal sealed class GlowAnimation : Control
         return Ui.RoundedPath(bounds, 15);
     }
 
+    // Draws the tile, the glow and the icon.
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
@@ -140,6 +178,7 @@ internal sealed class GlowAnimation : Control
         }
     }
 
+    // Draws the soft halo around the icon.
     private void paintGlyphGlow(Graphics graphics, Rectangle tile, Rectangle iconBounds)
     {
         if (icon == null) return;
@@ -169,6 +208,7 @@ internal sealed class GlowAnimation : Control
         }
     }
 
+    // Builds a blurred outline of the icon, used for the halo.
     private Bitmap createGlyphHalo(Image source, int size)
     {
         int dimension = size + glyphSpread * 2;
@@ -211,6 +251,7 @@ internal sealed class GlowAnimation : Control
         return halo;
     }
 
+    // Stops the timer and frees the pictures when the control is closed.
     protected override void Dispose(bool disposing)
     {
         if (disposing && !animationDisposed)
