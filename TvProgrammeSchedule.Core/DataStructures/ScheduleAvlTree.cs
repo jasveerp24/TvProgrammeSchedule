@@ -606,8 +606,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
         {
             if (recordsById.FindById(item.ScheduleId) != null)
             {
-                                // DeleteSchedule(item.ScheduleId);
-                return;
+                DeleteSchedule(item.ScheduleId);
             }
 
             if (!InsertSchedule(item))
