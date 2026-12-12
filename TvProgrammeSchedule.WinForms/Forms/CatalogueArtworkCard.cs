@@ -6,20 +6,47 @@ namespace TvProgrammeSchedule.WinForms.Forms;
 // All painting stays inside a fixed hit area; hover never changes the grid layout.
 internal sealed class CatalogueArtworkCard : Button
 {
+    // Limiting concurrent loads with SemaphoreSlim is adapted.
+    // Adapted to allow at most 4 card pictures to load at the same time.
     private static readonly SemaphoreSlim imageLoads = new SemaphoreSlim(4, 4);
+
+    // The programme or series this card shows.
     internal readonly CatalogueCardEntry entry;
+
+    // Loads the card's picture.
     private readonly ArtworkImageService imageService;
+
+    // True when the signed-in user may edit or delete the record.
     private readonly bool canEdit;
+
+    // Runs the hover animation.
     private readonly UiMotion motion;
+
+    // Cancelled when the card is closed, which stops its picture from loading.
     private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
+
+    // The full picture.
     private Bitmap? artwork;
+
+    // The picture cropped to the card's picture area.
     private Bitmap? cover;
+
+    // The right-click menu with Edit and Delete, or null when the user may not edit.
     private ContextMenuStrip? actions;
+
+    // True once the picture has started loading.
     private bool started;
+
+    // True when this is the selected card.
     private bool selected;
+
+    // How strongly the card is highlighted by the mouse, from 0 to 1.
     private float hover;
+    
+    // The height of the picture area, in pixels.
     private int imageHeight;
 
+    // Creates the card for a record.
     internal CatalogueArtworkCard(CatalogueCardEntry entry, ArtworkImageService imageService, bool canEdit)
     {
         this.entry = entry;
@@ -41,6 +68,7 @@ internal sealed class CatalogueArtworkCard : Button
         setWidth(220);
     }
 
+    // Sets what the Edit and Delete menu items do.
     internal void setActions(Action edit, Action delete)
     {
         actions = new ContextMenuStrip();
@@ -49,6 +77,7 @@ internal sealed class CatalogueArtworkCard : Button
         ContextMenuStrip = actions;
     }
 
+    // Sets the card width. The picture and card heights follow from it.
     internal void setWidth(int width)
     {
         int newImageHeight = CatalogueCardLayout.imageHeight(width - 24);
@@ -65,6 +94,7 @@ internal sealed class CatalogueArtworkCard : Button
         }
     }
 
+    // Marks the card as selected or not.
     internal void setSelected(bool value)
     {
         if (selected != value)
@@ -74,6 +104,7 @@ internal sealed class CatalogueArtworkCard : Button
         }
     }
 
+    // Loads the card's picture in the background. Does nothing when it has already started.
     internal async void loadArtwork()
     {
         if (started || IsDisposed)
@@ -116,6 +147,7 @@ internal sealed class CatalogueArtworkCard : Button
         }
     }
 
+    // Crops the picture to fit the card's picture area.
     private void rebuildCover()
     {
         cover?.Dispose();
@@ -127,6 +159,7 @@ internal sealed class CatalogueArtworkCard : Button
         Invalidate();
     }
 
+    // Fades the hover highlight in or out.
     private void animateHover(float target)
     {
         float from = hover;
@@ -137,30 +170,35 @@ internal sealed class CatalogueArtworkCard : Button
         });
     }
 
+    // Starts the hover animation.
     protected override void OnMouseEnter(EventArgs args)
     {
         base.OnMouseEnter(args);
         animateHover(1);
     }
 
+    // Starts the reverse animation.
     protected override void OnMouseLeave(EventArgs args)
     {
         base.OnMouseLeave(args);
         animateHover(0);
     }
 
+    // Redraws the card to show the focus outline.
     protected override void OnGotFocus(EventArgs args)
     {
         base.OnGotFocus(args);
         Invalidate();
     }
 
+    // Redraws the card to hide the focus outline.
     protected override void OnLostFocus(EventArgs args)
     {
         base.OnLostFocus(args);
         Invalidate();
     }
 
+    // Draws the card: picture, title, description, rating and status.
     protected override void OnPaint(PaintEventArgs args)
     {
         if (Width < 50 || Height < 50)
@@ -289,6 +327,7 @@ internal sealed class CatalogueArtworkCard : Button
         }
     }
 
+    // Draws the rating and the status text (for example whether a series is active).
     private void drawRatingAndStatus(Graphics graphics, Rectangle bounds, Color ink)
     {
         int ratingWidth = bounds.Width;
@@ -336,12 +375,14 @@ internal sealed class CatalogueArtworkCard : Button
             new Rectangle(ratingLeft, bounds.Y, Math.Max(1, ratingWidth), bounds.Height), ink);
     }
 
+    // Draws one line of text inside the bounds.
     private static void drawLine(Graphics graphics, string text, Font font, Rectangle bounds, Color colour)
     {
         TextRenderer.DrawText(graphics, text, font, bounds, colour,
             TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
     }
 
+    // Cancels the picture load and frees the pictures when the card is closed.
     protected override void Dispose(bool disposing)
     {
         if (disposing && !IsDisposed)
