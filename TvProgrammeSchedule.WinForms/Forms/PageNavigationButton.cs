@@ -2,15 +2,28 @@ using System.Drawing.Drawing2D;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// A button in the left menu. It animates when hovered and when selected.
 internal sealed class PageNavigationButton : Button
 {
+    // Runs the selection animation.
     private readonly UiMotion selectionMotion;
+
+    // Runs the hover animation.
     private readonly UiMotion hoverMotion;
+
+    // True when this is the page being shown.
     private bool selected;
+
+    // True while the mouse button is held down on the button.
     private bool pressed;
+
+    // How selected the button looks, from 0 to 1.
     private float selectionAmount;
+
+    // How hovered the button looks, from 0 to 1.
     private float hoverAmount;
 
+    // Creates the button with its own painting and animations.
     public PageNavigationButton()
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
@@ -19,6 +32,7 @@ internal sealed class PageNavigationButton : Button
         hoverMotion = new UiMotion(this);
     }
 
+    // Marks the button as the current page, with an animation.
     internal void setSelected(bool value)
     {
         if (selected == value) return;
@@ -33,6 +47,7 @@ internal sealed class PageNavigationButton : Button
         }, true);
     }
 
+    // Fades the hover highlight in or out.
     private void animateHover(float target)
     {
         float initial = hoverAmount;
@@ -43,18 +58,32 @@ internal sealed class PageNavigationButton : Button
         });
     }
 
+    // Starts the hover animation.
     protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); animateHover(1); }
+
+    // Starts the reverse animation and clears the pressed state.
     protected override void OnMouseLeave(EventArgs e) { pressed = false; base.OnMouseLeave(e); animateHover(0); }
+
+    // Remembers that the left mouse button is held down.
     protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) pressed = true; base.OnMouseDown(e); Invalidate(); }
+
+    // Clears the pressed state when the mouse button is released.
     protected override void OnMouseUp(MouseEventArgs e) { pressed = false; base.OnMouseUp(e); Invalidate(); }
+
+    // Redraws the button to show the focus outline.
     protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+
+    // Clears the pressed state and redraws without the focus outline.
     protected override void OnLostFocus(EventArgs e) { pressed = false; base.OnLostFocus(e); Invalidate(); }
+    
+    // Clears the pressed state when the mouse capture is lost.
     protected override void OnMouseCaptureChanged(EventArgs e)
     {
         base.OnMouseCaptureChanged(e);
         if (!Capture && pressed) { pressed = false; Invalidate(); }
     }
 
+    // Draws the button: background, selection bar, icon and text.
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics graphics = e.Graphics;
