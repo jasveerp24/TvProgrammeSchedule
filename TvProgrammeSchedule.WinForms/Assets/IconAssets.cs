@@ -12,6 +12,8 @@ namespace TvProgrammeSchedule.WinForms.Assets
         private static readonly Dictionary<string, Image> iconCache =
             new Dictionary<string, Image>(StringComparer.OrdinalIgnoreCase);
 
+        // Returns the icon with this name and colour from the embedded resources, or null when it does not exist.
+        // Icons are cached after the first load.
         public static Image? getIcon(string iconName, string iconColour)
         {
             if (string.IsNullOrWhiteSpace(iconName) || string.IsNullOrWhiteSpace(iconColour))
@@ -42,6 +44,8 @@ namespace TvProgrammeSchedule.WinForms.Assets
             }
         }
 
+        // Returns the icon scaled to a square of the given size (1 to 256 pixels), or null when the icon does not
+        // exist.
         public static Image? getSmallIcon(string iconName, string iconColour, int size)
         {
             if (size < 1 || size > 256)
