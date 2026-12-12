@@ -5,12 +5,15 @@ namespace TvProgrammeSchedulingSystem.Services;
 // Keeps the WinForms presentation policy testable without a Windows Forms dependency.
 public static class UserFacingErrors
 {
+    // A hidden marker stored on an exception to show that its message was written by us and is safe to show.
     private const string TrustedMessageMarker =
         "TvProgrammeSchedulingSystem.UserFacingErrors.TrustedMessage";
 
+    // The message shown for an unexpected error.
     public const string GenericErrorMessage =
         "Something went wrong. Please try again or contact an administrator.";
 
+    // The message shown when the database fails. The real database text is never shown.
     public const string DatabaseErrorMessage =
         "The operation could not be completed because of a database error. " +
         "Please try again or contact an administrator.";
@@ -25,6 +28,8 @@ public static class UserFacingErrors
         return error;
     }
 
+    // Chooses the message to show the user for an exception: our own message, a safe database message, or a generic
+    // one.
     public static string GetMessage(Exception error)
     {
         ArgumentNullException.ThrowIfNull(error);
