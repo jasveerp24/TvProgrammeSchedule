@@ -49,8 +49,7 @@ namespace TvProgrammeSchedulingSystem.DataStructures
         public bool Update(Series changes)
         {
             Validate(changes);
-                       // return table.Update(changes.SeriesId, changes);
-            return true;
+            return table.Update(changes.SeriesId, changes);
         }
 
         public bool Delete(int seriesId)
