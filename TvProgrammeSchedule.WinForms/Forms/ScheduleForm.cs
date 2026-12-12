@@ -12,40 +12,98 @@ using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
-    // Task 18: Television schedule loaded from the database.
+    // Television schedule loaded from the database.
     // Admin and Scheduler can add broadcasts, change their times and delete them.
     public partial class ScheduleForm : Form
     {
+        // The signed-in session.
         private readonly AuthenticationService session;
+
+        // The service that reads channels.
         private readonly ChannelService channelService;
+
+        // The service that reads and changes broadcasts.
         private readonly ScheduleService scheduleService;
+
+        // The service that reads programmes.
         private readonly ProgrammeService programmeService;
+
+        // True when the user may add, move and delete broadcasts.
         private readonly bool canManage;
+
+        // Every channel loaded from the service.
         private List<Channel> allChannels = new List<Channel>();
+
+        // A counter that lets the form ignore results of out-of-date timeline requests.
         private int loadVersion;
+
+        // The broadcast that is selected, or null.
         private Schedule? selectedEntry;
+
+        // The button that changes the selected broadcast's start time.
         private readonly Button changeTimes = Ui.IconButton("Change times", "clock", true, "white");
+
+        // The button that deletes the selected broadcast.
         private readonly Button deleteEntry = Ui.IconButton("Delete", "trash-2", false, "red");
+
+        // The scrolling area that holds the timeline.
         private readonly Panel timeline = new Panel();
+
+        // The timeline for the day shown now, or null while it loads.
         private ScheduleTimeline? timelineView;
+
+        // The column of channel names at the left of the timeline.
         private readonly ScheduleChannelColumn channelColumn;
+
+        // The status line in the details panel, for example "On air now".
         private readonly Label detailStatus = Ui.Label("", 9, true);
+
+        // The button that scrolls the timeline to the current time.
         private readonly Button nowButton = Ui.IconButton("Now", "locate-fixed", false, "blue");
+
+        // The duration line in the details panel.
         private readonly Label detailDuration = Ui.Label("", 9, false);
+
+        // The message shown while the timeline is loading.
         private readonly Label loadingTimeline = Ui.Label("Loading schedule…", 10, true);
+
+        // The date picker that chooses the day.
         private readonly DateTimePicker date = new DateTimePicker();
+
+        // The filter that shows only one channel.
         private readonly ComboBox channelFilter = Ui.Combo("All Channels");
+
+        // The search box that highlights matching broadcasts.
         private readonly TextBox search = Ui.TextBox("Search schedule");
+
+        // The programme title in the details panel.
         private readonly Label detailTitle = Ui.Label("Select a programme", 13, true);
+
+        // The programme subtitle in the details panel.
         private readonly Label detailSubtitle = Ui.Label("Choose a scheduled broadcast to view details.", 9, false);
+
+        // The start and end time in the details panel.
         private readonly Label detailTime = Ui.Label("", 9, false);
+
+        // The channel in the details panel.
         private readonly Label detailChannel = Ui.Label("", 9, false);
+
+        // The genre in the details panel.
         private readonly Label detailGenre = Ui.Label("", 9, false);
+
+        // The rating in the details panel.
         private readonly Label detailRating = Ui.Label("", 9, false);
+
+        // The programme description in the details panel.
         private readonly Label detailDescription = Ui.Label("", 9, false);
+
+        // The programme's picture in the details panel.
         private readonly BroadcastArtworkSurface art;
+
+        // Loads the pictures.
         private readonly ArtworkImageService imageService;
 
+        // Creates the page for the signed-in user. Requires permission to view.
         public ScheduleForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
             InitializeComponent();
@@ -101,6 +159,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             };
         }
 
+        // Builds the filter bar with the day buttons, the date picker, the channel filter and the search box.
         private Panel BuildFilters()
         {
             Panel panel = Ui.FilterPanel();
@@ -142,6 +201,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return panel;
         }
 
+        // Builds the colour key below the timeline.
         private TableLayoutPanel buildTimelineLegend()
         {
             TableLayoutPanel footer = new TableLayoutPanel
@@ -178,6 +238,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return footer;
         }
 
+        // Builds one item of the colour key.
         private static Panel createLegendItem(string title, Color first, Color second)
         {
             Panel item = new Panel { Height = 28, Margin = new Padding(0, 0, 9, 0) };
@@ -204,6 +265,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return item;
         }
 
+        // Builds the details panel on the right.
         private Panel BuildDetails()
         {
             Panel card = Ui.Card();
@@ -266,6 +328,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return Ui.ScrollingCard(card);
         }
 
+        // Adds a detail line with an icon and a label.
         private static void addDetailMetric(TableLayoutPanel content, Label label, string iconName, string colour, int bottomMargin)
         {
             TableLayoutPanel row = new() { ColumnCount = 2, RowCount = 1, AutoSize = true,
@@ -285,6 +348,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             row.Visible = !string.IsNullOrEmpty(label.Text);
         }
 
+        // Adds a control to the bottom of the details panel.
         private static void addDetailRow(TableLayoutPanel content, Control child, int bottomMargin)
         {
             int row = content.RowCount++;
@@ -294,6 +358,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             content.Controls.Add(child, 0, row);
         }
 
+        // Updates the status line to say whether the broadcast is live, upcoming or finished.
         private void updateDetailStatus()
         {
             string text = string.Empty;
@@ -352,6 +417,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Returns the date and time a broadcast starts.
         private static DateTime StartOf(Schedule entry)
         {
             return entry.StartsAt;
@@ -370,6 +436,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return Math.Max(0, (StartOf(entry) - day).TotalMinutes);
         }
 
+        // Loads the day's broadcasts in the background and rebuilds the timeline. A newer request makes an older one
+        // stop.
         private async Task RefreshTimelineAsync()
         {
             if (IsDisposed || Disposing || channelFilter.SelectedItem == null) return;
@@ -473,6 +541,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Loads the pictures of the cards that are visible after scrolling.
         private void loadVisibleArtwork()
         {
             if (IsDisposed || Disposing || timeline.IsDisposed || timelineView == null || timelineView.IsDisposed || !timelineView.IsHandleCreated) return;
@@ -480,6 +549,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             timelineView.loadVisibleArtwork(visible);
         }
 
+        // Shows a broadcast's details in the panel.
         private void ShowDetails(Schedule entry, Programme programme, Channel channel)
         {
             selectedEntry = entry;
@@ -517,6 +587,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             detailDescription.Text = programme.Description ?? "";
         }
 
+        // Clears the details panel.
         private void ShowEmptyDetails()
         {
             selectedEntry = null;
@@ -534,6 +605,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             detailRating.Text = "";
             detailDescription.Text = "";
         }
+        // Opens the add-broadcast dialog and saves the new broadcast. Shows a message when something is wrong, for
+        // example an overlap.
         private async void AddBroadcast()
         {
             try
@@ -580,6 +653,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Opens the dialog to change the selected broadcast's start time and saves it.
         private async void ChangeTimes()
         {
             // Copy the field: the timeline may refresh (and change it) while we wait
@@ -621,6 +695,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Deletes the selected broadcast after the user confirms.
         private async void DeleteBroadcast()
         {
             Schedule? entry = selectedEntry;
@@ -651,22 +726,46 @@ namespace TvProgrammeSchedule.WinForms.Forms
     // Add a broadcast (all fields) or change an existing broadcast's times (times only).
     public class BroadcastDialog : Form
     {
+        // The drop-down for the channel.
         private readonly ComboBox channel = Ui.Combo();
+
+        // The drop-down for the programme, with search as you type.
         private readonly ComboBox programme = Ui.Combo();
+
+        // The date picker for the broadcast day.
         private readonly DateTimePicker day = new DateTimePicker();
+
+        // The time picker for the start time.
         private readonly DateTimePicker start = new DateTimePicker();
+
+        // The read-only time picker for the end time.
         private readonly DateTimePicker end = new DateTimePicker();
 
+        // The channel the user chose, after the dialog is saved.
         public int ChannelId { get; private set; }
+
+        // The programme the user chose, after the dialog is saved.
         public int ProgrammeId { get; private set; }
+
+        // The day the user chose, after the dialog is saved.
         public DateTime BroadcastDate { get; private set; }
+
+        // The start time the user chose, after the dialog is saved.
         public TimeSpan StartTime { get; private set; }
+
+        // The end time, worked out from the start time and the programme's duration.
         public TimeSpan EndTime { get; private set; }
 
+        // Every programme that can be chosen.
         private readonly List<Programme> programmeList;
+
+        // The programmes that match what the user has typed.
         private readonly List<ListChoice> programmeChoices = new List<ListChoice>();
+        
+        // The label of the end time box, which also warns about a next-day end or a missing duration.
         private readonly Label endLabel = Ui.Label("End time (from duration)", 9, false);
 
+        // Creates the dialog for a new broadcast, or for changing an existing one when it is given.
         public BroadcastDialog(List<Channel> channels, List<Programme> programmes, DateTime initialDate, Schedule? existing)
         {
             bool editing = existing != null;
@@ -826,6 +925,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             };
         }
 
+        // Adds an input with an icon and a label to the dialog card.
         private static void addBroadcastField(Panel card, Control field, Label label, string iconName,
             int left, int top, int width, int tabIndex)
         {
@@ -860,6 +960,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             programme.Leave += delegate { pickTypedProgramme(); };
         }
 
+        // Narrows the programme drop-down to the titles that match what the user typed.
         private void filterProgrammes()
         {
             string typed = programme.Text;
@@ -900,6 +1001,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Chooses the item with this ID in a drop-down.
         private static void SelectChoice(ComboBox combo, int id)
         {
             foreach (object item in combo.Items)
@@ -912,11 +1014,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Returns only the hours and minutes of a date and time.
         private static TimeSpan ToMinutes(DateTime value)
         {
             return new TimeSpan(value.Hour, value.Minute, 0);
         }
 
+        // Returns the programme chosen in the drop-down, or null.
         private Programme? SelectedProgramme()
         {
             if (programme.SelectedItem is not ListChoice choice || choice.Id == null) return null;
@@ -951,6 +1055,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Checks the choices and closes the dialog with a result. Shows a message when something is wrong.
         private void Save(object? sender, EventArgs e)
         {
             if (channel.SelectedItem is not ListChoice chosenChannel || chosenChannel.Id == null ||
