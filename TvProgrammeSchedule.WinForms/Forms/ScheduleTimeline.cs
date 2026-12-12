@@ -4,32 +4,76 @@ using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// The schedule for one day: a row for each channel, an hour scale, a card for each broadcast and a red line at the
+// current time.
 internal sealed class ScheduleTimeline : Panel
 {
+    // The width of the channel name column, in pixels.
     internal const int channelColumnWidth = 154;
+
+    // The width of the area the cards start after. It is zero because the channel names are drawn in a separate
+    // column.
     private const int channelWidth = 0;
+
+    // The height of the hour scale at the top, in pixels.
     internal const int headerHeight = 49;
+
+    // The height of each channel row, in pixels.
     internal const int rowHeight = 58;
+
+    // The width of one hour on the scale, in pixels.
     private const int hourWidth = 120;
+
+    // The day shown.
     private readonly DateTime day;
+
+    // The first hour shown on the scale.
     private readonly int firstHour;
+
+    // The last hour shown on the scale.
     private readonly int lastHour;
+
+    // The channels, one row each.
     private readonly List<Channel> channels;
+
+    // The broadcast cards.
     private readonly List<ScheduleBroadcastCard> cards = new();
+
+    // The tooltip that shows details when the mouse rests on a card.
     private readonly ToolTip hints = PreferencesService.createToolTip();
+
+    // Ticks every second to move the current-time line.
     private readonly System.Windows.Forms.Timer clock = new() { Interval = 1000 };
+
+    // True when there are no channels or no broadcasts to show.
     private readonly bool isEmpty;
+
+    // The horizontal position of the badge, or -1 when it is not shown.
     private int markerX = -1;
+
+    // The horizontal position of the current time, or -1 when it is not on this day.
     private int currentX = -1;
+
+    // The time text shown in the badge.
     private string markerText = string.Empty;
+
+    // The ID of the selected broadcast.
     private int selectedId;
+
+    // True while the clock may move the line.
     private bool clockEnabled = true;
+
+    // True once the control has been disposed.
     private bool disposed;
 
     public event EventHandler? liveTimeChanged;
+    // The day this timeline shows.
     internal DateTime displayedDay => day;
+    
+    // The horizontal position of the current time line, or -1 when it is not shown.
     internal int currentTimePosition => currentX;
 
+    // Creates the timeline for a day and builds a card for each broadcast.
     public ScheduleTimeline(DateTime day, int firstHour, int lastHour, List<Channel> channels,
         List<Schedule> entries, Action<Schedule, Programme, Channel> select, ArtworkImageService imageService)
     {
@@ -75,6 +119,7 @@ internal sealed class ScheduleTimeline : Panel
         updateClock(DateTime.Now);
     }
 
+    // Loads the pictures of the cards that are on screen.
     internal void loadVisibleArtwork(Rectangle visible)
     {
         foreach (ScheduleBroadcastCard card in cards)
@@ -84,6 +129,7 @@ internal sealed class ScheduleTimeline : Panel
         }
     }
 
+    // Returns the background colour of a channel row. Rows alternate.
     internal static Color rowColour(int index)
     {
         if (SystemInformation.HighContrast) return SystemColors.Window;
@@ -91,12 +137,14 @@ internal sealed class ScheduleTimeline : Panel
         return ColorTranslator.FromHtml("#F0FAFB");
     }
 
+    // Returns the accent colour of a channel row. Rows alternate.
     internal static Color accentColour(int index)
     {
         if (index % 2 == 0) return Ui.Blue;
         return ColorTranslator.FromHtml("#087F95");
     }
 
+    // Selects the broadcast with this ID and redraws the cards.
     internal void selectEntry(int id)
     {
         if (selectedId == id) return;
@@ -104,6 +152,7 @@ internal sealed class ScheduleTimeline : Panel
         foreach (ScheduleBroadcastCard card in cards) card.setSelected(card.entry.ScheduleId == id);
     }
 
+    // Switches the moving current-time line on or off.
     internal void setClockEnabled(bool enabled)
     {
         if (disposed) return;
@@ -113,6 +162,7 @@ internal sealed class ScheduleTimeline : Panel
         updateClock(DateTime.Now);
     }
 
+    // Starts or stops the clock when the timeline is shown or hidden.
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
@@ -125,6 +175,7 @@ internal sealed class ScheduleTimeline : Panel
         else clock.Stop();
     }
 
+    // Starts the clock when the control gets its window.
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
@@ -136,12 +187,14 @@ internal sealed class ScheduleTimeline : Panel
         }
     }
 
+    // Stops the clock when the window is destroyed.
     protected override void OnHandleDestroyed(EventArgs e)
     {
         if (!disposed) clock.Stop();
         base.OnHandleDestroyed(e);
     }
 
+    // Moves the current-time line and live highlights to the given time.
     private void updateClock(DateTime now)
     {
         bool today = clockEnabled && day == now.Date;
@@ -172,6 +225,7 @@ internal sealed class ScheduleTimeline : Panel
         liveTimeChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    // Redraws the area around the time badge, including its soft edges.
     private void invalidateMarker(int x)
     {
         if (x < 0) return;
@@ -181,6 +235,7 @@ internal sealed class ScheduleTimeline : Panel
         if (right > left) Invalidate(new Rectangle(left, 0, right - left, Height));
     }
 
+    // Draws the row backgrounds, the hour lines and the current-time line.
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
@@ -211,6 +266,7 @@ internal sealed class ScheduleTimeline : Panel
         if (markerX >= 0) drawMarker(graphics);
     }
 
+    // Draws a channel's name and number in its row.
     internal static void drawChannel(Graphics graphics, Channel channel, int index, int top, Color textColour)
     {
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -232,6 +288,7 @@ internal sealed class ScheduleTimeline : Panel
             TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
     }
 
+    // Draws the "no broadcasts" message.
     private void drawEmpty(Graphics graphics)
     {
         Rectangle area = new(channelWidth + 12, headerHeight + 10, 340, 66);
@@ -248,6 +305,7 @@ internal sealed class ScheduleTimeline : Panel
             new Point(area.X + 50, area.Y + 35), Ui.Muted);
     }
 
+    // Draws the red current-time line and its badge.
     private void drawMarker(Graphics graphics)
     {
         Color markerColour = Ui.currentTimeRed;
@@ -276,6 +334,7 @@ internal sealed class ScheduleTimeline : Panel
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }
 
+    // Stops the clock and frees the resources when the control is closed.
     protected override void Dispose(bool disposing)
     {
         if (disposing && !disposed)
