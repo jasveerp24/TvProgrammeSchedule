@@ -19,6 +19,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             showNotice("Action completed", message, false);
         }
 
+        // Shows a success message in a dialog.
         public static void Success(string heading, string message)
         {
             showNotice(heading, message, false);
@@ -30,6 +31,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             showNotice("Action not completed", message, true, true);
         }
 
+        // Shows an error dialog. The message is always a safe, friendly one: raw database or system text is never
+        // shown.
         public static void Error(Exception error)
         {
             // UserFacingErrors exposes only validated application messages. Raw SQL/EF
@@ -40,6 +43,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             showNotice("Action not completed", message, true);
         }
 
+        // Asks the user to confirm signing out. Returns true when they agree.
         public static bool ConfirmLogout(IWin32Window owner)
         {
             return Confirm(owner, "Log out of ChannelGuru?",
@@ -102,6 +106,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Shows a message dialog with a heading, a message and an OK button.
         private static void showNotice(string heading, string message, bool danger, bool warning = false)
         {
             using (Form dialog = createDialog(heading, message, danger, null, out FlowLayoutPanel footer, warning))
@@ -146,6 +151,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             openDialog = next;
         }
 
+        // Returns the icon name to show on a confirmation dialog: the given icon, or one that fits the action.
         private static string? getConfirmationIcon(string action, string? icon)
         {
             if (!string.IsNullOrWhiteSpace(icon))
@@ -167,6 +173,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return null;
         }
 
+        // Builds a dialog with an icon, a heading, a message and an empty footer for buttons.
         private static Form createDialog(string heading, string message, bool danger, string? icon,
             out FlowLayoutPanel footer, bool warning = false)
         {
@@ -264,6 +271,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return dialog;
         }
 
+        // Returns how tall the label's text will be at the given width.
         private static int measureTextHeight(Label label, int width)
         {
             return TextRenderer.MeasureText(label.Text, label.Font, new Size(width, int.MaxValue),
