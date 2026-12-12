@@ -2,16 +2,31 @@ using System.Drawing.Drawing2D;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// One line in the sign-in page's feature list: an icon, a title and a description. It lights up when hovered.
 internal sealed class LoginFeatureRow : Panel
 {
+    // Runs the hover animation.
     private readonly UiMotion motion;
+
+    // The row's icon.
     private readonly Image? icon;
+
+    // The row's normal background colour.
     private readonly Color resting = ColorTranslator.FromHtml("#1D304D");
+
+    // The background colour while hovered.
     private readonly Color hovered = ColorTranslator.FromHtml("#2D486B");
+
+    // The icon tile's normal colour.
     private readonly Color iconResting = ColorTranslator.FromHtml("#284366");
+
+    // How far the hover animation has gone, from 0 to 1.
     private float hoverAmount;
+    
+    // True when the row is animating towards the hovered colour.
     private bool hoverTarget;
 
+    // Creates the row with its icon, title and description.
     public LoginFeatureRow(string iconName, string title, string description)
     {
         DoubleBuffered = true;
@@ -38,16 +53,19 @@ internal sealed class LoginFeatureRow : Panel
         }
     }
 
+    // Starts the hover animation when the mouse enters.
     private void enterRow(object? sender, EventArgs e)
     {
         animateHover(true);
     }
 
+    // Starts the reverse animation when the mouse leaves the row (not when it only moves onto a child control).
     private void leaveRow(object? sender, EventArgs e)
     {
         if (!ClientRectangle.Contains(PointToClient(Cursor.Position))) animateHover(false);
     }
 
+    // Animates to the hovered or resting colour.
     private void animateHover(bool target)
     {
         if (target == hoverTarget) return;
@@ -62,6 +80,7 @@ internal sealed class LoginFeatureRow : Panel
         });
     }
 
+    // Paints the row's resting background.
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         using SolidBrush background = new(resting);
@@ -73,6 +92,7 @@ internal sealed class LoginFeatureRow : Panel
         e.Graphics.FillPath(brush, path);
     }
 
+    // Draws the hover colour, the icon tile and the icon.
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
