@@ -2,13 +2,22 @@ using System.Drawing.Drawing2D;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// The Settings window. Changes are saved as soon as a switch or choice is changed.
 internal sealed class SettingsForm : Form
 {
+    // Called after a setting has been saved, so the screens can update.
     private readonly Action preferencesChanged;
+
+    // Actions that set each control to the saved value.
     private readonly List<Action> refreshControls = new();
+
+    // The text that says whether the settings were saved.
     private readonly Label saveStatus = Ui.Label("Changes are saved automatically on this computer.", 9, false);
+    
+    // True while the controls are being set by code, so the changes are not saved again.
     private bool updating;
 
+    // Creates the window and builds its sections.
     public SettingsForm(Action preferencesChanged)
     {
         this.preferencesChanged = preferencesChanged;
@@ -34,6 +43,7 @@ internal sealed class SettingsForm : Form
         }
     }
 
+    // Sizes the content to the window width, between 520 and 1120 pixels.
     private static void fitContent(Panel scroll, TableLayoutPanel content)
     {
         int width = Math.Max(520, Math.Min(1120, scroll.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4));
@@ -48,6 +58,7 @@ internal sealed class SettingsForm : Form
         if (content.Left != left) content.Left = left;
     }
 
+    // Builds the heading at the top of the window.
     private Panel buildHeading()
     {
         Panel heading = new() { Height = 92, BackColor = Ui.Background };
@@ -70,6 +81,7 @@ internal sealed class SettingsForm : Form
         return heading;
     }
 
+    // Builds the Appearance section: animations, login background and logo glow.
     private TableLayoutPanel buildAppearance()
     {
         TableLayoutPanel section = createSection("Appearance & animations", "palette", "Device preferences · apply to everyone using this Windows account.");
@@ -87,6 +99,7 @@ internal sealed class SettingsForm : Form
         return section;
     }
 
+    // Builds the Schedule section: current-time marker, live highlight, jump to current time and clock format.
     private TableLayoutPanel buildSchedule()
     {
         TableLayoutPanel section = createSection("Schedule preferences", "calendar-clock", "Personal preferences · for your signed-in account on this computer.");
@@ -106,6 +119,7 @@ internal sealed class SettingsForm : Form
         return section;
     }
 
+    // Builds the Workspace section: the landing page, the card or list views and tooltips.
     private TableLayoutPanel buildWorkspace()
     {
         TableLayoutPanel section = createSection("Workspace preferences", "layout-dashboard", "Personal preferences · saved for your account.");
@@ -128,12 +142,14 @@ internal sealed class SettingsForm : Form
         return section;
     }
 
+    // Converts the card or table choice into its saved text value.
     private static string viewPreference(bool cards)
     {
         if (cards) return "cards";
         return "table";
     }
 
+    // Builds the Restore section with the button that resets the preferences.
     private TableLayoutPanel buildRestore()
     {
         TableLayoutPanel section = createSection("Restore preferences", "rotate-ccw", "Reset this device's visual preferences and your account's personal settings. Other accounts’ personal settings and database records are not affected.");
@@ -156,6 +172,7 @@ internal sealed class SettingsForm : Form
         return section;
     }
 
+    // Builds an empty vertical stack of rows.
     private static TableLayoutPanel createStack(Color background, Padding padding)
     {
         TableLayoutPanel stack = new RoundedSurfaceTable
@@ -167,6 +184,7 @@ internal sealed class SettingsForm : Form
         return stack;
     }
 
+    // Adds a control to the bottom of a stack.
     private static void addRow(TableLayoutPanel stack, Control control, int bottom)
     {
         int row = stack.RowCount++;
@@ -176,6 +194,7 @@ internal sealed class SettingsForm : Form
         stack.Controls.Add(control, 0, row);
     }
 
+    // Builds a section card with an icon, a title and a summary.
     private static TableLayoutPanel createSection(string title, string icon, string summary)
     {
         TableLayoutPanel section = createStack(Color.White, new Padding(22));
@@ -202,6 +221,7 @@ internal sealed class SettingsForm : Form
         return section;
     }
 
+    // Builds one row of a section: a title and description on the left and a control on the right.
     private static Panel preferenceRow(TableLayoutPanel section, string title, string description, Control editor)
     {
         Panel separator = new() { Height = 1, BackColor = Ui.Border };
@@ -228,6 +248,7 @@ internal sealed class SettingsForm : Form
         return row;
     }
 
+    // Adds a row with an on/off switch.
     private void addToggle(TableLayoutPanel section, string title, string description, Func<bool> read, Action<bool> write, Func<bool>? enabled = null)
     {
         PreferenceToggle toggle = new();
@@ -236,6 +257,7 @@ internal sealed class SettingsForm : Form
         toggle.CheckedChanged += delegate { if (!updating) write(toggle.Checked); };
     }
 
+    // Adds a row with a drop-down choice.
     private void addChoice(TableLayoutPanel section, string title, string description, string[] labels, string[] values, Func<string> read, Action<string> write)
     {
         ComboBox choice = new()
@@ -250,6 +272,7 @@ internal sealed class SettingsForm : Form
         choice.SelectedIndexChanged += delegate { if (!updating && choice.SelectedIndex >= 0) write(values[choice.SelectedIndex]); };
     }
 
+    // Sets every control to the saved value without saving again.
     private void syncControls()
     {
         updating = true;
@@ -263,6 +286,7 @@ internal sealed class SettingsForm : Form
         }
     }
 
+    // Saves the preferences and updates the status text. Returns true on success.
     private bool save(DevicePreferences device, AccountPreferences account)
     {
         bool saved = PreferencesService.trySave(device, account, out string message);
@@ -283,11 +307,15 @@ internal sealed class SettingsForm : Form
     }
 }
 
+// An on/off switch whose knob slides when it changes.
 internal sealed class PreferenceToggle : CheckBox
 {
+    // Runs the slide animation.
     private readonly UiMotion motion;
+    // How far the knob has moved, from 0 (off) to 1 (on).
     private float amount;
 
+    // Creates the switch with its size and animation.
     public PreferenceToggle()
     {
         AutoSize = false;
@@ -306,6 +334,7 @@ internal sealed class PreferenceToggle : CheckBox
         };
     }
 
+    // Draws the track and the knob.
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics graphics = e.Graphics;
