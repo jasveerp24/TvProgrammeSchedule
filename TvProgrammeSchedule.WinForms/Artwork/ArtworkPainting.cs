@@ -4,8 +4,10 @@ using TvProgrammeSchedule.WinForms.Forms;
 
 namespace TvProgrammeSchedule.WinForms.Artwork;
 
+// Drawing helpers for artwork: cropping a picture to a size and painting it with rounded corners.
 internal static class ArtworkPainting
 {
+    // Scales and crops an image so it fills the given size without stretching.
     internal static Bitmap createCover(Image image, Size size)
     {
         Bitmap result = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
@@ -24,6 +26,8 @@ internal static class ArtworkPainting
         return result;
     }
 
+    // Draws a cover picture inside the bounds with rounded corners and a background colour. Draws nothing when the
+    // area is too small.
     internal static void drawRounded(Graphics graphics, Bitmap? cover, Rectangle bounds, int radius, Color background, float zoom = 1f)
     {
         if (bounds.Width <= 1 || bounds.Height <= 1)
