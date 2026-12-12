@@ -13,22 +13,52 @@ namespace TvProgrammeSchedule.WinForms.Forms
     // Task 21: A signed-in user sees their own account and can change their password.
     public partial class MyProfileForm : Form
     {
+        // The signed-in session.
         private readonly AuthenticationService session;
+
+        // The service that reads the user and changes the password.
         private readonly UserService userService;
+
+        // Shows the username.
         private readonly TextBox usernameBox = new TextBox();
+
+        // Shows the role.
         private readonly TextBox roleBox = new TextBox();
+
+        // Shows when the account was created.
         private readonly TextBox createdBox = new TextBox();
+
+        // Shows whether the account is active.
         private readonly TextBox statusBox = new TextBox();
+
+        // The box for the current password.
         private readonly TextBox currentPasswordBox = new TextBox();
+
+        // The box for the new password.
         private readonly TextBox newPasswordBox = new TextBox();
+
+        // The box for the new password again.
         private readonly TextBox confirmPasswordBox = new TextBox();
+
+        // The user's name at the top of the page.
         private readonly Label profileName = Ui.Label("", 15, true);
+
+        // The user's role at the top of the page.
         private readonly Label profileRole = Ui.roundedLabel("", 10, false);
+
+        // The message shown after a password change succeeds or fails.
         private readonly Label message = Ui.Label("", 9, false);
+
+        // The hint under the current password box.
         private readonly Label currentHint = Ui.Label("", 9, false);
+
+        // The list of password rules, ticked as they are met.
         private readonly PasswordRequirementDisplay passwordHint = new();
+        
+        // The hint under the confirmation box.
         private readonly Label confirmationHint = Ui.Label("", 9, false);
 
+        // Creates the page for the signed-in user.
         public MyProfileForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
             InitializeComponent();
@@ -42,6 +72,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Load += async delegate { await LoadMyProfileAsync(); };
         }
 
+        // Builds the page: the profile details and the change-password form.
         private void BuildPage()
         {
             TableLayoutPanel layout = new TableLayoutPanel
@@ -268,6 +299,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             arrangePasswordSection();
         }
 
+        // Adds a labelled text box to a grid cell.
         private static void AddField(TableLayoutPanel parent, string label, TextBox box, int column, int row, bool readOnly, bool password)
         {
             Panel cell = new Panel { BackColor = Color.White, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 13, 7) };
@@ -317,6 +349,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             parent.Controls.Add(cell, column, row);
         }
 
+        // Adds a hint label under a password box.
         private static void addPasswordHint(TableLayoutPanel fields, int column, Label hint)
         {
             Control? cell = fields.GetControlFromPosition(column, 0);
@@ -332,6 +365,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             arrange();
         }
 
+        // Updates the hints under the password boxes as the user types.
         private void updatePasswordHints()
         {
             currentHint.Text = "Enter your existing password.";
@@ -385,6 +419,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (currentPasswordBox.TextLength > 0) setPasswordBorder(currentPasswordBox, false);
         }
 
+        // Shows or hides the red outline on a password box.
         private static void setPasswordBorder(TextBox box, bool invalid)
         {
             if (box.Parent is AuthInputStyle shell)
@@ -394,6 +429,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Loads the user's account details and shows them.
         private async Task LoadMyProfileAsync()
         {
             try
@@ -435,6 +471,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Checks the three password boxes and changes the password. Shows a message when something is wrong.
         private async void ChangePassword(object? sender, EventArgs e)
         {
             Control? button = sender as Control;
@@ -492,6 +529,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Clears the three password boxes.
         private void ClearPasswords()
         {
             currentPasswordBox.Clear();
