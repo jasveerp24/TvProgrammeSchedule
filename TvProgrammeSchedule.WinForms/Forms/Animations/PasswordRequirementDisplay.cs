@@ -7,11 +7,19 @@ namespace TvProgrammeSchedule.WinForms.Forms;
 // Presentation only: the existing PasswordValidator still decides whether a password is valid.
 internal sealed class PasswordRequirementDisplay : Label
 {
+    // Runs the fade animations.
     private readonly UiMotion motion;
+
+    // How strongly each rule is shown as met, from 0 to 1.
     private readonly float[] levels = new float[5];
+
+    // Whether each rule is met by the password typed so far.
     private readonly bool[] met = new bool[5];
+    
+    // The five password rules shown to the user.
     private readonly string[] rules = { "At least 8 characters", "Uppercase letter", "Lowercase letter", "One digit", "Special character" };
 
+    // Creates the display with its font and colours.
     public PasswordRequirementDisplay()
     {
         Font = Ui.SharedFont("Segoe UI", 9);
@@ -23,6 +31,7 @@ internal sealed class PasswordRequirementDisplay : Label
         motion = new UiMotion(this);
     }
 
+    // Checks the password against each rule and fades the ticks in or out.
     internal void setPassword(string password)
     {
         bool[] next = { password.Length >= PasswordValidator.MinimumPasswordLength,
@@ -49,6 +58,7 @@ internal sealed class PasswordRequirementDisplay : Label
         });
     }
 
+    // Draws the list of rules with a tick or a cross for each.
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics graphics = e.Graphics;
