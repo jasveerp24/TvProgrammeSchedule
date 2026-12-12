@@ -3,21 +3,47 @@ using System.Diagnostics;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// Wraps a text box in a rounded box with an icon, a focus highlight and a "shake" for invalid input. Used on the
+// sign-in and password screens.
 internal sealed class AuthInputStyle : Panel
 {
+    // The text box inside the wrapper.
     private readonly Control input;
+
+    // The icon shown at the left.
     private readonly Image? leadingIcon;
+
+    // The button that shows or hides the password, or null when there is none.
     private readonly Button? toggle;
+
+    // Ticks about every 15 ms to fade the focus highlight.
     private readonly System.Windows.Forms.Timer focusTimer = new() { Interval = 15 };
+
+    // Measures the time for the focus fade.
     private readonly Stopwatch focusClock = new();
+
+    // How strong the focus highlight is now, from 0 to 1.
     private float focusAmount;
+
+    // The highlight strength when the fade started.
     private float startAmount;
+
+    // The highlight strength the fade is moving towards.
     private float targetAmount;
+
+    // True while the mouse is over the box.
     private bool hovered;
+
+    // How far the box is shifted sideways during the shake, in pixels.
     private float shakeOffset;
+
+    // How strong the red "invalid" outline is, from 0 to 1.
     private float invalidPulse;
+    
+    // Runs the shake animation.
     private readonly UiMotion shakeMotion;
 
+    // Creates the wrapper for a text box, with its icon and an optional show-password button.
     public AuthInputStyle(Control input, string iconName, Button? toggle = null)
     {
         this.input = input;
@@ -72,6 +98,7 @@ internal sealed class AuthInputStyle : Panel
         focusTimer.Tick += updateFrame;
     }
 
+    // Creates the button that shows or hides the characters of a password box.
     public static Button createPasswordToggle(TextBox input)
     {
         Button toggle = new Button
@@ -104,6 +131,7 @@ internal sealed class AuthInputStyle : Panel
         return toggle;
     }
 
+    // Changes the show-password button's icon to match whether the password is hidden or shown.
     private static void updateEye(TextBox input, Button toggle)
     {
         if (input.UseSystemPasswordChar)
@@ -118,6 +146,7 @@ internal sealed class AuthInputStyle : Panel
         }
     }
 
+    // Shakes the box and flashes its outline red to show that the input is invalid.
     public void shakeInvalid()
     {
         Tag = true;
@@ -131,6 +160,7 @@ internal sealed class AuthInputStyle : Panel
         }, true);
     }
 
+    // Starts the focus highlight fade when the text box or its button gains or loses focus.
     private void updateFocus(object? sender, EventArgs e)
     {
         if (IsDisposed || !IsHandleCreated) return;
@@ -153,6 +183,7 @@ internal sealed class AuthInputStyle : Panel
         }));
     }
 
+    // Moves the focus highlight one step and stops the timer when it has arrived.
     private void updateFrame(object? sender, EventArgs e)
     {
         float progress = Math.Min(1f, (float)focusClock.Elapsed.TotalMilliseconds / 100f);
@@ -161,18 +192,21 @@ internal sealed class AuthInputStyle : Panel
         if (progress >= 1) focusTimer.Stop();
     }
 
+    // Uses the parent's background colour.
     protected override void OnParentChanged(EventArgs e)
     {
         base.OnParentChanged(e);
         if (Parent != null) BackColor = Parent.BackColor;
     }
 
+    // Places the text box again when the layout changes.
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
         arrangeInput();
     }
 
+    // Places the text box and button inside the wrapper, shifted by the shake offset.
     private void arrangeInput()
     {
         if (input == null) return;
@@ -189,6 +223,7 @@ internal sealed class AuthInputStyle : Panel
             Math.Max(1, Width - 38 - trailingInset), inputHeight);
     }
 
+    // Draws the rounded box, its border, the highlight and the icon.
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
@@ -229,6 +264,7 @@ internal sealed class AuthInputStyle : Panel
         }
     }
 
+    // Stops the timer when the control is closed.
     protected override void Dispose(bool disposing)
     {
         if (disposing) focusTimer.Dispose();
