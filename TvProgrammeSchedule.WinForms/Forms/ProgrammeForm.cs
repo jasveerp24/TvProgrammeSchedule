@@ -12,40 +12,100 @@ using TvProgrammeSchedule.WinForms.Artwork;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
-    // Task 19: Browse, search, filter, sort and (if permitted) manage programmes.
+    // Browse, search, filter, sort and (if permitted) manage programmes.
     public partial class ProgrammeForm : Form
     {
+        // The text of the first item in the genre filter, which shows every genre.
         private const string AllGenres = "All Genres";
 
+        // The signed-in session.
         private readonly AuthenticationService session;
+
+        // The service that reads and changes programmes.
         private readonly ProgrammeService programmeService;
+
+        // The service that reads genres.
         private readonly GenreService genreService;
+
+        // The service that reads series.
         private readonly SeriesService seriesService;
+
+        // True when the user may add, edit and delete programmes.
         private readonly bool canEdit;
+
+        // The panel that previews and changes the programme's artwork.
         private readonly ArtworkEditor artwork;
+
+        // The card view of the programmes, shown instead of the table when cards are chosen.
         private readonly CatalogueCardView cardView;
+
+        // True while a save is running, so a second save is ignored.
         private bool saving;
+
+        // The table of programmes.
         private readonly DataGridView grid = Ui.Grid();
+
+        // The search box above the table.
         private readonly TextBox search = Ui.TextBox("Search programmes");
+
+        // The filter that shows only one genre.
         private readonly ComboBox genreFilter = Ui.Combo(AllGenres);
+
+        // The drop-down that chooses how the programmes are sorted.
         private readonly ComboBox sorting = Ui.Combo("Title A-Z", "Title Z-A", "Genre A-Z", "Rating high-low");
+
+        // The text box for the programme's title.
         private readonly TextBox title = Ui.TextBox("Title");
+
+        // The text box for the programme's description.
         private readonly TextBox description = Ui.TextBox("Description");
+
+        // The drop-down for the genre.
         private readonly ComboBox genre = Ui.Combo();
+
+        // The drop-down for the series. "None" means a film.
         private readonly ComboBox series = Ui.Combo();
+
+        // The box for the season number.
         private readonly NumericUpDown season = new NumericUpDown();
+
+        // The box for the episode number.
         private readonly NumericUpDown episode = new NumericUpDown();
+
+        // The box for the hours of the running time.
         private readonly NumericUpDown durationHours = new NumericUpDown();
+
+        // The box for the minutes of the running time.
         private readonly NumericUpDown durationMinutes = new NumericUpDown();
+
+        // The read-only box that shows the TMDB rating.
         private readonly TextBox rating = Ui.TextBox("Not rated");
+
+        // The heading of the editor card.
         private readonly Label editorTitle = Ui.Label("Programme details", 11, true);
+
+        // The text at the bottom that shows how many programmes are listed.
         private readonly Label footer = Ui.Label("", 8, false);
+
+        // Every programme loaded from the service.
         private List<Programme> allProgrammes = new List<Programme>();
+
+        // The programmes that match the search, filter and sort.
         private List<Programme> filteredProgrammes = new List<Programme>();
+
+        // The ID of the programme being edited, or 0 when adding a new one.
         private int editingId;
+
+        // Animates the editor heading.
         private EditorTransition editorMotion = null!;
+
+        // True once the editor has been set up.
         private bool editorInitialized;
+
+        // The ID of the programme to select after the next reload.
         private int selectAfterLoad;
+        
+        // True while the table is being refreshed by code, so selection events are ignored.
         private bool refreshing;
 
         // selectProgrammeId: a programme to select once the list has loaded (used by the Series page)
@@ -102,6 +162,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Load += async delegate { await LoadAllAsync(); };
         }
 
+        // Builds the bar with the search box, the genre filter, the sort box, the view switch and the Add button.
         private Panel BuildFilterBar()
         {
             Panel filter = Ui.FilterPanel();
@@ -127,6 +188,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return filter;
         }
 
+        // Builds the editor card with its fields and the artwork panel.
         private Panel BuildEditor()
         {
             Panel body = new Panel
@@ -255,6 +317,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Fills the table and the cards with the programmes that match the search, the filter and the sort.
         private void RefreshGrid(bool reloadEditor = false)
         {
             if (genreFilter.SelectedItem == null || sorting.SelectedItem == null) return;
@@ -313,6 +376,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (reloadEditor) editorInitialized = true;
         }
 
+        // Builds the data for one programme card.
         private static CatalogueCardEntry createCardEntry(Programme programme)
         {
             string genreName = GenreName(programme);
@@ -337,6 +401,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 programme.imageSource, programme.imagePath, programme.customImageId, GenreName(programme));
         }
 
+        // Selects a programme when its card is clicked.
         private void selectCard(int id)
         {
             if (saving || refreshing)
@@ -358,6 +423,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Selects the table row of the programme being edited again after a refresh.
         private void restoreTableSelection()
         {
             bool wasRefreshing = refreshing;
@@ -381,6 +447,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Deletes the programme of a card after the user confirms.
         private async void deleteCard(int id)
         {
             Programme? record = allProgrammes.FirstOrDefault(item => item.ProgrammeId == id);
@@ -390,11 +457,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Returns the programme's genre name, or empty text when it has none.
         private static string GenreName(Programme p)
         {
             return p.Genre?.Name ?? "";
         }
 
+        // Returns the season and episode as "S1 E2", or empty text for a film.
         private static string EpisodeText(Programme p)
         {
             if (p.SeasonNumber != null && p.EpisodeNumber != null) return "S" + p.SeasonNumber + " E" + p.EpisodeNumber;
@@ -403,11 +472,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return "";
         }
 
+        // Returns the programme that is selected in the table, or null.
         private Programme? Selected()
         {
             return grid.CurrentRow?.Tag as Programme;
         }
 
+        // Shows the programme that is selected in the table.
         private void ShowSelected()
         {
             Programme? p = Selected();
@@ -416,6 +487,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             showRecord(p);
         }
 
+        // Shows a programme in the editor.
         private void showRecord(Programme p)
         {
             editingId = p.ProgrammeId;
@@ -448,12 +520,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             combo.SelectedIndex = Ui.FirstIndex(combo);
         }
 
+        // Clears the editor so a new programme can be typed.
         private void StartAdding()
         {
             ClearEditor();
             title.Focus();
         }
 
+        // Empties the editor fields and switches to add mode.
         private void ClearEditor()
         {
             bool wasRefreshing = refreshing;
@@ -483,6 +557,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             artwork.setRecord(null, null, null, (genre.SelectedItem as ListChoice)?.Text, canEdit);
         }
 
+        // Saves the programme as a new programme or as changes to the one being edited, with its artwork. Shows a
+        // message when something is wrong.
         private async void Save(object? sender, EventArgs e)
         {
             if (saving || artwork.isPreparing())
@@ -548,6 +624,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Handles a click on the Edit or Delete button in a table row.
         private async void GridAction(object? sender, DataGridViewCellEventArgs e)
         {
             if (e.RowIndex < 0 || e.ColumnIndex < 0 || !canEdit || saving)
@@ -570,6 +647,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Deletes a programme after the user confirms. Shows a message when it cannot be deleted.
         private async Task deleteRecordAsync(Programme record)
         {
             if (!canEdit || saving)
@@ -623,9 +701,12 @@ namespace TvProgrammeSchedule.WinForms.Forms
     // Id is null for "(none)" choices, e.g. a programme with no series.
     public sealed class ListChoice
     {
+        // The ID of the choice, or null for "None".
         public int? Id { get; }
+        // The text shown in the drop-down.
         public string Text { get; }
 
+        // Creates a drop-down choice with an ID and a text.
         public ListChoice(int? id, string text)
         {
             Id = id;
