@@ -14,8 +14,8 @@ namespace TvProgrammeSchedule.Tests;
 // Run: dotnet test -c Release --filter TestCategory=Timing --logger "console;verbosity=detailed"
 // Each test also checks the results are correct, so a fast-but-wrong structure still fails.
 //
-// To time a new data structure (for example a series hash table or a schedule AVL tree),
-// add one test that calls TimeAllOperations with its insert, find, update and delete.
+// To time a new data structure, add one test that calls TimeAllOperations
+// with its insert, find, update and delete.
 [TestClass]
 [DoNotParallelize] // other tests running at the same time would skew the times
 [TestCategory("Timing")]
@@ -173,6 +173,107 @@ public class TimingTests
             (t, i) => t.Delete(i));
 
         Assert.AreEqual(0, table.Count);
+    }
+
+    [TestMethod]
+    public void SeriesHashTable_AllOperations()
+    {
+        SeriesHashTable table = TimeAllOperations("SeriesHashTable", Sizes,
+            () => new SeriesHashTable(),
+            (t, i, name) => t.Insert(new Series { SeriesId = i, SeriesName = name }),
+            (t, i) => t.FindById(i)?.SeriesName,
+            (t, i, name) => t.Update(new Series { SeriesId = i, SeriesName = name }),
+            (t, i) => t.Delete(i));
+
+        Assert.AreEqual(0, table.Count);
+    }
+
+    private const int ScheduleChannels = 20;
+    private static readonly DateTime ScheduleStart = new(2026, 1, 1);
+
+    // Broadcast i: 20 channels, one 50-minute broadcast per channel per hour, in time order.
+    // The name is kept in the programme title so find and update can be checked.
+    private static Schedule Broadcast(int i, string name)
+    {
+        int slot = (i - 1) / ScheduleChannels;
+        DateTime startsAt = ScheduleStart.AddHours(slot);
+        return new Schedule
+        {
+            ScheduleId = i,
+            ChannelId = (i - 1) % ScheduleChannels + 1,
+            ProgrammeId = 1,
+            CreatedBy = 1,
+            BroadcastDate = startsAt.Date,
+            StartTime = startsAt.TimeOfDay,
+            EndTime = startsAt.TimeOfDay.Add(TimeSpan.FromMinutes(50)),
+            Programme = Prog(1, name)
+        };
+    }
+
+    // Broadcasts arrive in time order, the worst case for a plain BST.
+    // Find uses the tree's ID index; update is Put, which takes the broadcast out and puts it back (as the cache does).
+    [TestMethod]
+    public void ScheduleAvlTree_AllOperations()
+    {
+        ScheduleAvlTree table = TimeAllOperations("ScheduleAvlTree", Sizes,
+            () => new ScheduleAvlTree(),
+            (t, i, name) => Assert.IsTrue(t.InsertSchedule(Broadcast(i, name))),
+            (t, i) => ((IIdTable<Schedule>)t).FindById(i)?.Programme?.Title,
+            (t, i, name) =>
+            {
+                IIdTable<Schedule> ids = t;
+                if (ids.FindById(i) == null) return false;
+                ids.Put(Broadcast(i, name));
+                return true;
+            },
+            (t, i) => t.DeleteSchedule(i));
+
+        Assert.AreEqual(0, table.Count);
+    }
+
+    // The two scheduling algorithms: the clash check (FindOverlap) and one channel's day (GetDay).
+    // Time per call should grow only slowly with n: O(log n) and O(log n + k).
+    [TestMethod]
+    public void ScheduleAvlTree_ClashCheckAndDayView()
+    {
+        const int calls = 10_000;
+        foreach (int n in Sizes)
+        {
+            var tree = new ScheduleAvlTree();
+            for (int i = 1; i <= n; i++) tree.InsertSchedule(Broadcast(i, "Item " + i));
+            int slots = n / ScheduleChannels;
+
+            int clashes = 0;
+            int free = 0;
+            Report("ScheduleAvlTree clash check (FindOverlap)", calls, Time(() =>
+            {
+                clashes = 0;
+                free = 0;
+                for (int c = 0; c < calls; c++)
+                {
+                    DateTime slotStart = ScheduleStart.AddHours(c % slots);
+                    int channel = c % ScheduleChannels + 1;
+                    // Overlaps the broadcast in this slot
+                    if (tree.FindOverlap(channel, slotStart.AddMinutes(30), slotStart.AddMinutes(80), 0) != null) clashes++;
+                    // Fits in the 10-minute gap after it
+                    if (tree.FindOverlap(channel, slotStart.AddMinutes(50), slotStart.AddMinutes(60), 0) == null) free++;
+                }
+            }) / 2); // two checks per loop
+            Assert.AreEqual(calls, clashes, "every overlapping broadcast should be found");
+            Assert.AreEqual(calls, free, "a broadcast in the gap should not clash");
+
+            int days = slots / 24;
+            int listed = 0;
+            Report("ScheduleAvlTree one channel's day (GetDay)", calls, Time(() =>
+            {
+                listed = 0;
+                for (int c = 0; c < calls; c++)
+                {
+                    listed += tree.GetDay(ScheduleStart.AddDays(c % days), c % ScheduleChannels + 1).Count;
+                }
+            }));
+            Assert.AreEqual(calls * 24, listed, "each full day should list 24 broadcasts");
+        }
     }
 
     // IDs are inserted and deleted in order: the worst case for a plain BST (it becomes a linked list).
