@@ -11,12 +11,8 @@ public static class DbErrors
 {
     // SQL Server: duplicate unique index or unique constraint (2601 / 2627).
     // Inspect the full exception tree because providers and EF may add wrapper exceptions.
-        public static bool IsDuplicate(DbUpdateException error)
+    public static bool IsDuplicate(DbUpdateException error)
     {
-        if (error.InnerException == null)
-        {
-            return true;
-        }
         return FindSqlException(error, sql => sql.Number == 2601 || sql.Number == 2627);
     }
 
