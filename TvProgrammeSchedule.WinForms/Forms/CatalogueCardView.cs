@@ -2,6 +2,7 @@ using TvProgrammeSchedule.WinForms.Artwork;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// The data for one card: an ID, the text lines, the rating, the status and the artwork reference.
 internal sealed record CatalogueCardEntry(int id, string title, string metadata, string description,
     string rating, string extra, string? imageSource, string? imagePath, int? customImageId, string? genreName,
     string? status = null, string? licence = null);
@@ -9,15 +10,34 @@ internal sealed record CatalogueCardEntry(int id, string title, string metadata,
 // The table and cards share the same filtered records and editor selection.
 internal sealed class CatalogueCardView : Panel
 {
+    // The number of cards on one page.
     private const int pageSize = CatalogueCardLayout.pageSize;
+
+    // Loads the cards' pictures.
     private readonly ArtworkImageService imageService;
+
+    // True when the user may delete records.
     private readonly bool canEdit;
+
+    // The plural name of the records, for example "programmes".
     private readonly string recordName;
+
+    // Called with the ID of a card when it is clicked.
     private readonly Action<int> selectRecord;
+
+    // Called with the ID of a card when it is deleted.
     private readonly Action<int> deleteRecord;
+
+    // The bar at the top with the Cards and Table buttons.
     private readonly Panel toolbar = new Panel { Height = 40, Dock = DockStyle.Top };
+
+    // The bar at the bottom with the page buttons.
     private readonly Panel footer = new Panel { Height = 40, Dock = DockStyle.Bottom };
+
+    // The area between the two bars.
     private readonly Panel body = new Panel { Dock = DockStyle.Fill };
+
+    // The scrolling panel that holds the cards.
     private readonly FlowLayoutPanel cards = new CatalogueFlowPanel
     {
         Dock = DockStyle.Fill,
@@ -27,31 +47,74 @@ internal sealed class CatalogueCardView : Panel
         Padding = new Padding(0, 2, 0, 2),
         BackColor = Ui.Background
     };
+    // The area that holds the table when the table view is chosen.
     private readonly Panel tableHost = Ui.Card();
+
+    // The button that switches to the card view.
     private readonly Button cardButton = Ui.Button("Cards", false);
+
+    // The button that switches to the table view.
     private readonly Button tableButton = Ui.Button("Table", false);
+
+    // The button that deletes the selected record.
     private readonly Button deleteButton = Ui.Button("Delete selected", false);
+
+    // The button that goes to the previous page.
     private readonly Button previous = Ui.Button("Previous", false);
+
+    // The button that goes to the next page.
     private readonly Button next = Ui.Button("Next", false);
+
+    // The "Page" label before the page box.
     private readonly Label pageLabel = Ui.Label("Page", 9, false);
+
     // Type a page number and press Enter to jump straight to it.
     private readonly TextBox pageBox = new TextBox { TextAlign = HorizontalAlignment.Center, MaxLength = 4 };
+
+    // The styled box around the page number.
     private readonly InputShell pageShell;
+
+    // The "of 27" label after the page box.
     private readonly Label pageTotal = Ui.Label("", 9, false);
+
+    // The label that shows how many records there are.
     private readonly Label countLabel = Ui.Label("", 9, false);
+
+    // The message shown when there are no records.
     private readonly Label empty = new Label();
+
+    // The tooltips used in the view.
     private readonly ToolTip tips = PreferencesService.createToolTip();
+
+    // The records that are shown.
     private IReadOnlyList<CatalogueCardEntry> records = Array.Empty<CatalogueCardEntry>();
+
+    // The page now shown, counting from 0.
     private int pageIndex;
+
+    // The ID of the selected record.
     private int selectedId;
+
+    // True when the card view is shown, false for the table.
     private bool cardsActive = true;
+
+    // True while the records are loading.
     private bool loading;
+
+    // True when a picture load has been asked for and is waiting to run.
     private bool loadQueued;
+
+    // True while the cards are being arranged, to stop a repeat.
     private bool arranging;
+
+    // True while the view is switching between cards and table.
     private bool changingView;
+    
+    // True when the table is shown.
     internal bool isTableView => !cardsActive && !changingView;
     internal event Action? tableShown;
 
+    // Creates the view around a table, adding the card view and the buttons to switch between them.
     internal CatalogueCardView(DataGridView grid, ArtworkImageService imageService, bool canEdit,
         string recordName, Action<int> selectRecord, Action<int> deleteRecord)
     {
@@ -143,12 +206,14 @@ internal sealed class CatalogueCardView : Panel
         arrangeFooter();
     }
 
+    // Shows or hides the loading state.
     internal void setLoading(bool value)
     {
         loading = value;
         updateStatus();
     }
 
+    // Gives the view the records to show, with the one to select. Optionally goes back to the first page.
     internal void setRecords(IReadOnlyList<CatalogueCardEntry> entries, int selection, bool resetPage)
     {
         records = entries;
@@ -165,6 +230,7 @@ internal sealed class CatalogueCardView : Panel
         updateStatus();
     }
 
+    // Selects a record, and optionally scrolls to its card.
     internal void setSelected(int id, bool reveal = false)
     {
         selectedId = id;
@@ -192,6 +258,7 @@ internal sealed class CatalogueCardView : Panel
         queueVisibleLoads();
     }
 
+    // Returns the position of the record with this ID in the list, or -1.
     private int findIndex(int id)
     {
         for (int index = 0; index < records.Count; index++)
@@ -204,11 +271,13 @@ internal sealed class CatalogueCardView : Panel
         return -1;
     }
 
+    // Returns the number of the last page, counting from 0.
     private int lastPage()
     {
         return CatalogueCardLayout.lastPage(records.Count);
     }
 
+    // Switches between the card view and the table view.
     private void changeView(bool useCards)
     {
         if (cardsActive == useCards)
@@ -259,6 +328,7 @@ internal sealed class CatalogueCardView : Panel
         }
     }
 
+    // Goes to a page, when it exists and is not the page already shown.
     private void changePage(int index)
     {
         if (index < 0 || index > lastPage() || index == pageIndex)
@@ -270,6 +340,7 @@ internal sealed class CatalogueCardView : Panel
         updateStatus();
     }
 
+    // Goes to the page number typed in the page box.
     private void goToTypedPage()
     {
         if (int.TryParse(pageBox.Text, out int typed))
@@ -281,6 +352,7 @@ internal sealed class CatalogueCardView : Panel
         pageBox.SelectAll();
     }
 
+    // Shows the cards or the table, depending on the chosen view.
     private void updateView()
     {
         cards.Visible = cardsActive;
@@ -301,6 +373,7 @@ internal sealed class CatalogueCardView : Panel
         queueVisibleLoads();
     }
 
+    // Styles a view button as selected or not selected.
     private static void setToggleStyle(Button button, bool selected)
     {
         button.BackColor = Color.White;
@@ -315,6 +388,7 @@ internal sealed class CatalogueCardView : Panel
         button.Invalidate();
     }
 
+    // Updates the record count, the page box and the state of the buttons.
     private void updateStatus()
     {
         countLabel.Text = records.Count + " " + recordName;
@@ -339,6 +413,7 @@ internal sealed class CatalogueCardView : Panel
         }
     }
 
+    // Places the buttons in the top bar.
     private void arrangeToolbar()
     {
         int right = toolbar.ClientSize.Width;
@@ -350,6 +425,7 @@ internal sealed class CatalogueCardView : Panel
         countLabel.SetBounds(163, 2, Math.Max(0, right - 163), 34);
     }
 
+    // Places the page controls in the bottom bar.
     private void arrangeFooter()
     {
         next.Left = Math.Max(previous.Right + 8, footer.ClientSize.Width - next.Width);
@@ -360,6 +436,7 @@ internal sealed class CatalogueCardView : Panel
         pageTotal.SetBounds(pageShell.Right + 6, 4, Math.Max(0, next.Left - pageShell.Right - 10), 32);
     }
 
+    // Replaces the cards on screen with the cards of the current page.
     private void rebuildCards()
     {
         cards.SuspendLayout();
@@ -387,6 +464,7 @@ internal sealed class CatalogueCardView : Panel
         queueVisibleLoads();
     }
 
+    // Sets the size of every card and places them in rows of three.
     private void arrangeCards()
     {
         if (arranging)
@@ -414,6 +492,7 @@ internal sealed class CatalogueCardView : Panel
         }
     }
 
+    // Asks for the pictures of the cards that are on screen to be loaded.
     private void queueVisibleLoads()
     {
         if (loadQueued || IsDisposed || Disposing || !IsHandleCreated || !cardsActive || !Visible)
@@ -440,6 +519,7 @@ internal sealed class CatalogueCardView : Panel
         }));
     }
 
+    // Removes and frees every card.
     private void disposeCards()
     {
         foreach (Control child in cards.Controls.Cast<Control>().ToArray())
@@ -449,6 +529,7 @@ internal sealed class CatalogueCardView : Panel
         }
     }
 
+    // Frees the cards when the view is closed.
     protected override void Dispose(bool disposing)
     {
         if (disposing && !IsDisposed)
@@ -460,8 +541,10 @@ internal sealed class CatalogueCardView : Panel
     }
 }
 
+// A panel for the cards that paints without flicker.
 internal sealed class CatalogueFlowPanel : FlowLayoutPanel
 {
+    // Creates the panel with double buffering switched on.
     internal CatalogueFlowPanel()
     {
         DoubleBuffered = true;

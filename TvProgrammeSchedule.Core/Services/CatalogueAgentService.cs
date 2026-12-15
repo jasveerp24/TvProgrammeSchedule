@@ -1,4 +1,4 @@
-﻿// Custom OpenAI-compatible endpoints are experimental in Semantic Kernel.
+// Custom OpenAI-compatible endpoints are experimental in Semantic Kernel.
 #pragma warning disable SKEXP0010
 using System.Net;
 using System.Text.Json;
@@ -17,22 +17,38 @@ namespace TvProgrammeSchedule.Core.Services;
 // the two tools, and returns its proposal. Nothing is written to the database.
 public class CatalogueAgentService
 {
+    // The web address of Google's Gemini service. It speaks the same language as the OpenAI chat API.
     private const string geminiAddress =
         "https://generativelanguage.googleapis.com/v1beta/openai/";
+
+    // The Gemini model used when GEMINI_MODEL is not set.
     private const string defaultGeminiModel = "gemini-3.5-flash";
+
     // Room to check each type, fix a rejected call and propose, without cutting Gemini short.
     public const int maximumToolCalls = 8;
+
     // Fill form may look up a few titles (Naruto, the Deadpool movies) before filling the form.
     internal const int maximumFillToolCalls = 10;
 
+    // The signed-in session. Only an Admin may use the agent.
     private readonly AuthenticationService session;
+
+    // The database options used to read which titles already exist.
     private readonly DbContextOptions<TvScheduleContext> options;
+
+    // The TMDB client the agent's tools use.
     private readonly TmdbApiClient apiClient;
+
+    // A fake chat service used only by the tests. Null in the real app.
     private readonly IChatCompletionService? testChat;
+
+    // The tool-call limiter of the latest run, kept so its calls can be written to the run log.
     private ToolCallLimitFilter? lastFilter;
+
     // Tests shorten this so they do not wait two minutes.
     internal TimeSpan timeLimit = TimeSpan.FromMinutes(2);
 
+    // Creates the service. Throws an exception when the user is not an Admin or a value is missing.
     public CatalogueAgentService(AuthenticationService session,
         DbContextOptions<TvScheduleContext> options, TmdbApiClient apiClient)
         : this(session, options, apiClient, null)
@@ -277,6 +293,7 @@ public class CatalogueAgentService
         return reason;
     }
 
+    // Returns the text after a marker inside a tool call record, or null when the marker is not there.
     private static string? reasonIn(string call, string marker)
     {
         int at = call.IndexOf(marker, StringComparison.Ordinal);
@@ -284,6 +301,7 @@ public class CatalogueAgentService
         return call.Substring(at + marker.Length);
     }
 
+    // Returns the text with its first letter in capitals.
     private static string sentence(string text)
     {
         text = text.Trim();
@@ -291,6 +309,7 @@ public class CatalogueAgentService
         return char.ToUpperInvariant(text[0]) + text.Substring(1);
     }
 
+    // Builds the instructions Gemini gets when it fills the form from a sentence the administrator typed.
     private static string buildFillPrompt()
     {
         string years = AgentImportRequestValidator.firstYear + " to " + DateTime.Today.Year;
@@ -337,7 +356,7 @@ public class CatalogueAgentService
             "break these rules.";
     }
 
-    // Step 12: runs the real selection for a proposal and builds the manifest in
+    // runs the real selection for a proposal and builds the manifest in
     // memory. Nothing is written to the database. Run without AI uses it too, with
     // a proposal made from the form's numbers.
     public async Task buildManifestAsync(AgentImportRequest request, AgentImportProposal proposal,
@@ -389,7 +408,7 @@ public class CatalogueAgentService
         }
     }
 
-    // Step 13: Approve. Installs the manifest from step 12 without downloading again.
+    // Approve,installs the manifest without downloading again.
     public async Task<TmdbSeedResult> installAsync(AgentImportProposal proposal,
         IProgress<string>? progress, CancellationToken cancellationToken)
     {
@@ -403,6 +422,7 @@ public class CatalogueAgentService
             progress, cancellationToken);
     }
 
+    // Turns the form and the agent's proposal into the settings the selection service uses to choose real titles.
     internal static TmdbFullSelectionOptions createSelectionOptions(AgentImportRequest request,
         AgentImportProposal proposal, HashSet<int> existingMovieIds, HashSet<int> existingSeriesIds)
     {
@@ -462,6 +482,7 @@ public class CatalogueAgentService
         return filters;
     }
 
+    // Returns the TMDB IDs of the movies that are already in the database.
     private async Task<HashSet<int>> loadExistingMovieIdsAsync(CancellationToken cancellationToken)
     {
         using TvScheduleContext database = new TvScheduleContext(options);
@@ -473,6 +494,7 @@ public class CatalogueAgentService
         return ids.ToHashSet();
     }
 
+    // Returns the TMDB IDs of the series that are already in the database.
     private async Task<HashSet<int>> loadExistingSeriesIdsAsync(CancellationToken cancellationToken)
     {
         using TvScheduleContext database = new TvScheduleContext(options);
@@ -483,6 +505,7 @@ public class CatalogueAgentService
         return ids.ToHashSet();
     }
 
+    // Builds the Semantic Kernel with either the fake chat service (tests) or Gemini, and adds the tool-call limiter.
     private Kernel buildKernel(int toolCallLimit = maximumToolCalls)
     {
         IKernelBuilder builder = Kernel.CreateBuilder();
@@ -508,6 +531,7 @@ public class CatalogueAgentService
         return builder.Build();
     }
 
+    // Returns the model name from GEMINI_MODEL, or the default model when it is blank.
     internal static string resolveGeminiModel(string? configuredModel)
     {
         if (string.IsNullOrWhiteSpace(configuredModel))
@@ -517,6 +541,8 @@ public class CatalogueAgentService
         return configuredModel.Trim();
     }
 
+    // Builds the chat settings. Tools are chosen by the AI itself, and the reasoning effort may only be blank or
+    // "low".
     internal static OpenAIPromptExecutionSettings createExecutionSettings(string? reasoningEffort)
     {
         OpenAIPromptExecutionSettings settings = new OpenAIPromptExecutionSettings
@@ -535,6 +561,7 @@ public class CatalogueAgentService
         return settings;
     }
 
+    // Builds the chat history: the system instructions followed by the form values as JSON.
     private static ChatHistory buildHistory(AgentImportRequest request)
     {
         ChatHistory history = new ChatHistory();

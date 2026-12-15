@@ -5,16 +5,34 @@ namespace TvProgrammeSchedule.WinForms.Forms;
 // Paints a card inside a fixed hit area, so hovering never moves neighbouring controls.
 internal sealed class CardHoverAnimation : Control
 {
+    // Runs the hover animation.
     private readonly UiMotion motion;
+
+    // The card's title.
     private readonly string heading;
+
+    // The card's description.
     private readonly string description;
+
+    // The name of the icon on the card.
     private readonly string iconName;
+
+    // True when the user may use this feature, false when it is locked, or null when no badge is shown.
     private readonly bool? allowed;
+
+    // The card's normal background colour.
     private readonly Color normal;
+
+    // How many pixels the card rises when hovered.
     private readonly int lift;
+
+    // How far the hover animation has gone, from 0 (resting) to 1 (fully raised).
     private float progress;
+    
+    // True while the mouse is over the card.
     private bool hovered;
 
+    // Creates the card with its texts, icon, access state, colour and lift.
     public CardHoverAnimation(string heading, string description, string iconName, bool? allowed,
         Color normal, int lift = 6)
     {
@@ -35,18 +53,21 @@ internal sealed class CardHoverAnimation : Control
         motion = new UiMotion(this);
     }
 
+    // Starts the hover animation when the mouse enters.
     protected override void OnMouseEnter(EventArgs e)
     {
         base.OnMouseEnter(e);
         animate(true);
     }
 
+    // Starts the reverse animation when the mouse leaves.
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
         animate(false);
     }
 
+    // Animates the card to the raised or resting position.
     private void animate(bool active)
     {
         if (hovered == active) return;
@@ -61,11 +82,13 @@ internal sealed class CardHoverAnimation : Control
         });
     }
 
+    // Does not paint a background of its own, so the parent's colour shows through.
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         e.Graphics.Clear(Parent?.BackColor ?? BackColor);
     }
 
+    // Draws the card, its icon, texts and access badge.
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);

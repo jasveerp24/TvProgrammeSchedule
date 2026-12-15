@@ -2,9 +2,14 @@ using System.Buffers.Binary;
 
 namespace TvProgrammeSchedulingSystem.Services;
 
+// Reads the width and height of a PNG or JPEG file from its header, so oversized images can be refused before they
+// are decoded.
 public static class ArtworkImageInfo
 {
+    // The largest allowed width or height in pixels.
     public const int maximumDimension = 8192;
+    
+    // The largest allowed number of pixels (width times height).
     public const long maximumPixels = 24000000;
 
     // Check dimensions before passing untrusted bytes to a native image decoder.
@@ -72,11 +77,13 @@ public static class ArtworkImageInfo
         throw new ArgumentException("Choose a valid JPEG or PNG image.");
     }
 
+    // Returns true for the JPEG markers that describe the image's frame (and so hold its size).
     private static bool isFrame(byte marker)
     {
         return marker >= 192 && marker <= 207 && marker != 196 && marker != 200 && marker != 204;
     }
 
+    // Returns the size, or throws an exception when it is zero or larger than the allowed limits.
     private static (int width, int height) checkSize(uint width, uint height)
     {
         if (width == 0 || height == 0 || width > maximumDimension || height > maximumDimension ||

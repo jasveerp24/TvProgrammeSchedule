@@ -4,14 +4,25 @@ using System.Drawing.Drawing2D;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// A flat progress bar that can show exact progress or a moving "busy" bar.
 internal sealed class CatalogueProgressTrack : Control
 {
+    // Ticks about every 16 ms to move the busy bar.
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 16 };
+
+    // Measures the time for the busy animation.
     private readonly Stopwatch clock = new();
+
+    // Whether the bar shows exact progress (blocks) or a moving busy bar (marquee).
     private ProgressBarStyle style = ProgressBarStyle.Blocks;
+
+    // The current progress, from 0 to 100.
     private int value;
+    
+    // The colour of the bar.
     private Color tone = Ui.Blue;
 
+    // The largest progress value, 100.
     internal int Maximum => 100;
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -43,6 +54,7 @@ internal sealed class CatalogueProgressTrack : Control
         }
     }
 
+    // Creates the control with flicker-free painting.
     public CatalogueProgressTrack()
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
@@ -60,12 +72,14 @@ internal sealed class CatalogueProgressTrack : Control
         };
     }
 
+    // Changes the bar's colour and redraws it.
     internal void setTone(Color color)
     {
         tone = color;
         Invalidate();
     }
 
+    // Draws the track and the bar.
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
@@ -100,6 +114,7 @@ internal sealed class CatalogueProgressTrack : Control
         }
     }
 
+    // Stops the timer when the control is closed.
     protected override void Dispose(bool disposing)
     {
         if (disposing)

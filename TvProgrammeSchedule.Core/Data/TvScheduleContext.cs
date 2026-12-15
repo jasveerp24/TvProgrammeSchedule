@@ -3,23 +3,44 @@ using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedulingSystem.Data;
 
+// The EF Core link between the C# model classes and the SQL Server tables.
 public class TvScheduleContext : DbContext
 {
+    // Creates the context with the given database options, such as the connection string.
     public TvScheduleContext(DbContextOptions<TvScheduleContext> options)
         : base(options)
     {
     }
 
+    // The uploaded images (dbo.custom_artwork).
     public DbSet<CustomArtwork> customArtworkRecords => Set<CustomArtwork>();
+
+    // The record of installed catalogue datasets (dbo.seed_history).
     public DbSet<SeedHistory> seedHistoryRecords => Set<SeedHistory>();
+
+    // The channel-to-genre assignments (dbo.channel_genres).
     public DbSet<ChannelGenre> ChannelGenres => Set<ChannelGenre>();
+
+    // The genres (dbo.genres).
     public DbSet<Genre> Genres => Set<Genre>();
+
+    // The channels (dbo.channels).
     public DbSet<Channel> Channels => Set<Channel>();
+
+    // The series (dbo.series).
     public DbSet<Series> SeriesList => Set<Series>();
+
+    // The films and episodes (dbo.programs).
     public DbSet<Programme> Programmes => Set<Programme>();
+
+    // The user accounts (dbo.users).
     public DbSet<UserRecord> Users => Set<UserRecord>();
+    
+    // The scheduled broadcasts (dbo.schedule).
     public DbSet<Schedule> Schedules => Set<Schedule>();
 
+    // Maps each model class to its table and columns, and repeats the database rules (keys, limits, checks) so EF
+    // Core knows them.
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<CustomArtwork>(entity =>

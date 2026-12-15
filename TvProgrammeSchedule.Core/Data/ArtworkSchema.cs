@@ -2,8 +2,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace TvProgrammeSchedulingSystem.Data;
 
+// Checks that the database has the artwork columns and table this version of the app needs.
 public static class ArtworkSchema
 {
+    // Returns true when every required artwork column exists. Always true for the in-memory test database.
     public static async Task<bool> isReadyAsync(DbContextOptions<TvScheduleContext> options)
     {
         await using var database = new TvScheduleContext(options);

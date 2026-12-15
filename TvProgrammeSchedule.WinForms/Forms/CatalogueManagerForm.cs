@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Net.Http;
 using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedule.Core.Api;
@@ -9,37 +9,92 @@ using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// The Catalogue Manager page for Admins. It checks the connections, runs imports with the AI agent, refreshes artwork
+// and lists past imports.
 public sealed partial class CatalogueManagerForm : Form
 {
+    // The name of the environment variable that holds the TMDB token.
     private const string tokenVariable = "TMDB_READ_ACCESS_TOKEN";
+
+    // The signed-in session.
     private readonly AuthenticationService session;
+
+    // The database options.
     private readonly DbContextOptions<TvScheduleContext> options;
+
+    // The HTTP client used for TMDB requests.
     private readonly HttpClient httpClient;
+
+    // The service that checks, imports and refreshes the catalogue.
     private readonly TmdbAdminCatalogueService service;
+
+    // True when a TMDB token was found in .env or the environment.
     private readonly bool tokenConfigured;
+
+    // True once TMDB has rejected the token, so no more requests are sent.
     private bool tokenRejected;
+
+    // The label that shows whether the database connected.
     private readonly Label databaseLabel = Ui.Label("Checking database...", 9, false);
+
+    // The label that shows how many imports are installed.
     private readonly Label installedLabel = Ui.Label("Imports: checking...", 8, false);
+
+    // The label that shows the TMDB token status.
     private readonly Label tokenLabel = Ui.Label("Not checked", 9, false);
+
+    // The label that shows the Gemini key status.
     private readonly Label geminiStatus = Ui.Label("Not configured", 9, false);
+    // The area that holds the current tab.
+
     private readonly Panel tabHost = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Background };
+
+    // The tab button for the import agent.
     private readonly Button agentTabButton = Ui.Button("Import Agent", false);
+
+    // The tab button for the artwork tools.
     private readonly Button artworkTabButton = Ui.Button("Artwork", false);
+
+    // The tab button for the import history.
     private readonly Button historyTabButton = Ui.Button("Import History", false);
+
+    // The label that shows the progress heading.
     private readonly Label progressLabel = Ui.Label("Ready", 10, true);
+    
+    // The read-only box that shows progress messages.
     private readonly TextBox resultBox = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, BackColor = Color.White };
+    
+    // The progress bar.
     private readonly CatalogueProgressTrack progressBar = new CatalogueProgressTrack { Dock = DockStyle.Fill };
+
+    // The button that checks the database and the TMDB token.
     private readonly Button checkButton = Ui.Button("Check connections", false);
+
+    // The button that cancels a running operation.
     private readonly Button cancelButton = Ui.Button("Cancel operation", false);
+
+    // The dialog shown while an operation runs.
     private CatalogueOperationDialog? operationDialog;
+
+    // True while the connections are checked quietly in the background.
     private bool backgroundCheck;
+
+    // True when the last operation failed.
     private bool operationFailed;
+
+    // Arranges the controls of the tab that is showing.
     private Action? arrangeActiveTab;
+
+    // True when the last operation was cancelled by the user.
     private bool lastOperationCancelled;
+    
+    // Cancels the running operation. Null when nothing is running.
     private CancellationTokenSource? operationCancellation;
 
+    // True when an import changed the catalogue, so the other pages know to reload.
     public bool catalogueChanged { get; private set; }
 
+    // Creates the page. Requires an Admin.
     public CatalogueManagerForm(AuthenticationService session, DbContextOptions<TvScheduleContext> options)
     {
         Permissions.Require(Permissions.CanManageUsers(session));
@@ -103,8 +158,10 @@ public sealed partial class CatalogueManagerForm : Form
         updateButtons();
     }
 
+    // True while an operation is running.
     internal bool isBusy => operationCancellation != null;
 
+    // Asks to leave the page. Returns false, with a warning, while an operation is still running.
     internal bool tryLeave(IWin32Window owner)
     {
         if (isBusy)
@@ -122,6 +179,7 @@ public sealed partial class CatalogueManagerForm : Form
         return true;
     }
 
+    // Builds the page: the status cards, the tab buttons and the tabs.
     private void buildLayout()
     {
         TableLayoutPanel layout = new TableLayoutPanel
@@ -253,6 +311,7 @@ public sealed partial class CatalogueManagerForm : Form
         resultBox.Text = "API credentials are read from .env or environment variables. Restart ChannelGuru after changing them. Gemini is verified only when used.";
     }
 
+    // Creates a round tile with an icon for the headings.
     private static PictureBox createCatalogueTile(string icon, int size = 32, int iconSize = 19)
     {
         PictureBox tile = new RoundedSurfacePictureBox
@@ -264,11 +323,13 @@ public sealed partial class CatalogueManagerForm : Form
         return tile;
     }
 
+    // Wraps a status card so it rises when the mouse is over it.
     private static Panel wrapStatusCard(Panel card)
     {
         return new HoverCardHost(card, 5, 210, Ui.Background);
     }
 
+    // Creates a status card with a heading, an icon, a status line and an optional detail line.
     private static Panel createStatusCard(string heading, string icon, Label status, Label? detail)
     {
         Panel card = Ui.Card();
@@ -305,6 +366,7 @@ public sealed partial class CatalogueManagerForm : Form
         return card;
     }
 
+    // Creates a heading with an icon tile, a title and a subtitle.
     private static void createLightHeading(Panel parent, string titleText, string subtitleText, string icon)
     {
         PictureBox tile = createCatalogueTile(icon, 34, 20);
@@ -325,6 +387,7 @@ public sealed partial class CatalogueManagerForm : Form
         arrange();
     }
 
+    // Shows one tab and hides the others, and styles the tab buttons.
     private static void selectTab(Button selected, Control visiblePage, Button[] buttons, Control[] pages)
     {
         foreach (Control page in pages)
@@ -348,6 +411,7 @@ public sealed partial class CatalogueManagerForm : Form
         }
     }
 
+    // Keeps the progress text box scrolled to the end as new lines are added.
     private static void configureTextScrolling(TextBox box)
     {
         void arrange()
@@ -365,6 +429,7 @@ public sealed partial class CatalogueManagerForm : Form
         arrange();
     }
 
+    // Puts an icon on a button.
     private static void applyButtonIcon(Button button, string iconName, string colour)
     {
         button.Image = Ui.SmallIcon(iconName, colour, 16);
@@ -372,6 +437,7 @@ public sealed partial class CatalogueManagerForm : Form
         button.ImageAlign = ContentAlignment.MiddleLeft;
     }
 
+    // Reads the import history and the database name in the background and shows them.
     private async Task loadHistoryAsync()
     {
         databaseLabel.Text = "Checking database...";
@@ -388,6 +454,7 @@ public sealed partial class CatalogueManagerForm : Form
         }
     }
 
+    // Shows the database status and the list of installed imports.
     private void showHistory(TmdbCatalogueStatus history)
     {
         databaseLabel.Text = "Connected";
@@ -407,6 +474,7 @@ public sealed partial class CatalogueManagerForm : Form
         }
     }
 
+    // Creates the HTTP client for TMDB. It does not follow redirects and sends the token as a bearer token.
     private static HttpClient createHttpClient()
     {
         return new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
@@ -416,6 +484,7 @@ public sealed partial class CatalogueManagerForm : Form
         };
     }
 
+    // Checks the TMDB token in the background and shows the result.
     private async Task validateTokenAsync()
     {
         if (operationCancellation != null || !tokenConfigured)
@@ -445,6 +514,7 @@ public sealed partial class CatalogueManagerForm : Form
         }, showFeedback: false);
     }
 
+    // Shows an operation failure in the progress area and in the dialog.
     private void reportOperationFailure(string heading, string message)
     {
         operationFailed = true;
@@ -460,6 +530,8 @@ public sealed partial class CatalogueManagerForm : Form
         progressBar.Value = 0;
     }
 
+    // Runs a long operation in the background with progress, a dialog and a Cancel button. Only one operation can run
+    // at a time.
     private async Task runOperationAsync(string message, Func<CancellationToken, IProgress<string>, Task> operation, bool showFeedback = true)
     {
         if (operationCancellation != null)
@@ -594,6 +666,7 @@ public sealed partial class CatalogueManagerForm : Form
         }
     }
 
+    // Turns an exception into a message that is safe to show. It never contains the token or database details.
     private static string safeMessage(Exception error)
     {
         if (error is TmdbTokenValidationException validation)
@@ -626,6 +699,7 @@ public sealed partial class CatalogueManagerForm : Form
         }
     }
 
+    // Asks the running operation to stop.
     private void requestCancellation()
     {
         if (operationCancellation != null)
@@ -637,6 +711,7 @@ public sealed partial class CatalogueManagerForm : Form
         }
     }
 
+    // Enables or disables the buttons depending on whether an operation is running.
     private void updateButtons()
     {
         bool idle = operationCancellation == null;
@@ -652,6 +727,7 @@ public sealed partial class CatalogueManagerForm : Form
         cancelButton.Enabled = !idle;
     }
 
+    // Returns the window that should own the dialog.
     private Form? operationOwner()
     {
         Control? parent = this;
@@ -663,6 +739,7 @@ public sealed partial class CatalogueManagerForm : Form
         return null;
     }
 
+    // Cancels any running operation when the page is closed.
     protected override void Dispose(bool disposing)
     {
         if (disposing)

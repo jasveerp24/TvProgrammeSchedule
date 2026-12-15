@@ -16,35 +16,94 @@ namespace TvProgrammeSchedule.WinForms.Forms
     // Covers TC_APP_005 (add a series) and TC_APP_006 (end date before start date is rejected).
     public class SeriesForm : Form
     {
+        // The signed-in session.
         private readonly AuthenticationService session;
+
+        // The service that reads and changes series.
         private readonly SeriesService seriesService;
+
+        // The service that reads the episodes.
         private readonly ProgrammeService programmeService;
+
+        // Opens the Programmes page at an episode. Null when it is not available.
         private readonly Action<int>? openProgramme;
+
+        // True when the user may add, edit and delete series.
         private readonly bool canEdit;
+
+        // The service that reads genres.
         private readonly GenreService genreService;
+
+        // The panel that previews and changes the series' artwork.
         private readonly ArtworkEditor artwork;
+
+        // The card view of the series, shown instead of the table when cards are chosen.
         private readonly CatalogueCardView cardView;
+
+        // The drop-down for the series' main genre.
         private readonly ComboBox primaryGenre = Ui.Combo();
+
+        // True while a save is running, so a second save is ignored.
         private bool saving;
+
+        // The main genre the series had when it was loaded, so it is only changed when the user chose another.
         private int? loadedPrimaryGenreId;
+
+        // The table of series.
         private readonly DataGridView grid = Ui.Grid();
+
+        // The search box above the table.
         private readonly TextBox search = Ui.TextBox("Search series");
+
+        // The filter for the series' status: Active, Upcoming or Ended.
         private readonly ComboBox statusFilter = Ui.Combo("All Statuses", "Active", "Upcoming", "Ended");
+
+        // The text box for the series' name.
         private readonly TextBox name = Ui.TextBox("Series name");
+
+        // The text box for the series' description.
         private readonly TextBox description = Ui.TextBox("Description");
+
+        // The date picker for the first day of the licence window.
         private readonly DateTimePicker startDate = new DateTimePicker();
+
+        // The date picker for the last day of the licence window.
         private readonly DateTimePicker endDate = new DateTimePicker();
+
+        // The read-only box that shows the TMDB rating.
         private readonly TextBox rating = Ui.TextBox("Not rated");
+
+        // The heading of the editor card.
         private readonly Label editorTitle = Ui.Label("Series details", 11, true);
+
+        // The text at the bottom that shows how many series are listed.
         private readonly Label footer = Ui.Label("", 8, false);
+
+        // The list of the selected series' episodes.
         private readonly ListBox episodes = new ListBox();
+
+        // The message shown when the series has no episodes or they could not be loaded.
         private readonly Label episodesMessage = Ui.Label("", 9, false);
+
+        // Every series loaded from the service.
         private List<Series> allSeries = new List<Series>();
+
+        // The series that match the search and the filter.
         private List<Series> filteredSeries = new List<Series>();
+
+        // Every episode loaded from the service.
         private List<Programme> allEpisodes = new List<Programme>();
+
+        // The ID of the series being edited, or 0 when adding a new one.
         private int editingId;
+
+        // Animates the editor heading.
         private EditorTransition editorMotion = null!;
+
+        // True once the editor has been set up.
         private bool editorInitialized;
+        
+        // True while the table is being refreshed by code, so selection events are ignored.
         private bool refreshing;
 
         // openProgramme is given by the dashboard so an episode can be opened on the Programmes page
@@ -98,6 +157,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Load += async delegate { await LoadSeriesAsync(); };
         }
 
+        // Builds the bar with the search box, the status filter, the view switch and the Add button.
         private Panel BuildFilterBar()
         {
             Panel filter = Ui.FilterPanel();
@@ -120,6 +180,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return filter;
         }
 
+        // Builds the editor card with its fields, the artwork panel and the episode list.
         private Panel BuildEditor()
         {
             Panel body = new Panel
@@ -261,12 +322,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return "Ended";
         }
 
+        // Formats a date as "05 Dec 2026", or returns empty text when there is no date.
         private static string DateText(DateTime? value)
         {
             if (value.HasValue) return value.Value.ToString("dd MMM yyyy");
             return "";
         }
 
+        // Fills the table and the cards with the series that match the search and the status filter.
         private void RefreshGrid(bool reloadEditor = false)
         {
             if (statusFilter.SelectedItem == null) return;
@@ -321,6 +384,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (reloadEditor) editorInitialized = true;
         }
 
+        // Builds the data for one series card, with its episode count and genre name.
         private static CatalogueCardEntry createCardEntry(Series record, Dictionary<int, int> episodeCounts,
             Dictionary<int, string> genreNames)
         {
@@ -350,6 +414,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 record.imagePath, record.customImageId, genreName, StatusText(record), licence);
         }
 
+        // Selects a series when its card is clicked.
         private void selectCard(int id)
         {
             if (saving || refreshing)
@@ -371,6 +436,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Selects the table row of the series being edited again after a refresh.
         private void restoreTableSelection()
         {
             bool wasRefreshing = refreshing;
@@ -396,6 +462,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Deletes the series of a card after the user confirms.
         private async void deleteCard(int id)
         {
             Series? record = allSeries.FirstOrDefault(item => item.SeriesId == id);
@@ -405,6 +472,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Shows the series that is selected in the table.
         private void ShowSelected()
         {
             if (grid.CurrentRow?.Tag is not Series series) return;
@@ -412,6 +480,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             showRecord(series);
         }
 
+        // Shows a series in the editor and lists its episodes.
         private void showRecord(Series series)
         {
             editingId = series.SeriesId;
@@ -429,6 +498,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             FillEpisodes(series.SeriesId);
         }
 
+        // Returns the name of the genre chosen in the drop-down, or null when none is chosen.
         private string? selectedGenreName()
         {
             if (primaryGenre.SelectedItem is ListChoice choice && choice.Id.HasValue)
@@ -438,6 +508,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return null;
         }
 
+        // Chooses the given genre in the drop-down.
         private void selectPrimaryGenre(int? genreId)
         {
             foreach (object item in primaryGenre.Items)
@@ -454,6 +525,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Lists the episodes of a series, ordered by season and episode.
         private void FillEpisodes(int seriesId)
         {
             episodes.Items.Clear();
@@ -472,6 +544,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (list.Count > 0) episodes.SelectedIndex = 0;
         }
 
+        // Opens the Programmes page at the episode that was double-clicked in the list.
         private void OpenSelectedEpisode()
         {
             if (openProgramme == null) return;
@@ -483,6 +556,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             openProgramme(choice.Id.Value);
         }
 
+        // Sets a date picker to a date. An empty date unticks the picker.
         private static void SetDate(DateTimePicker picker, DateTime? value)
         {
             if (value.HasValue && value.Value >= picker.MinDate && value.Value <= picker.MaxDate)
@@ -497,18 +571,21 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Returns the date of a ticked date picker, or null when it is not ticked (no limit).
         private static DateTime? GetDate(DateTimePicker picker)
         {
             if (picker.Checked) return picker.Value.Date;
             return null;
         }
 
+        // Clears the editor so a new series can be typed.
         private void startAdding()
         {
             ClearEditor();
             name.Focus();
         }
 
+        // Empties the editor fields and switches to add mode.
         private void ClearEditor()
         {
             bool wasRefreshing = refreshing;
@@ -538,6 +615,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             episodesMessage.Text = "Save the series first, then add its episodes on the Programmes page.";
         }
 
+        // Saves the series as a new series or as changes to the one being edited, with its artwork. Shows a message
+        // when something is wrong.
         private async void Save(object? sender, EventArgs e)
         {
             if (saving || artwork.isPreparing())
@@ -593,6 +672,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Handles a click on the Edit or Delete button in a table row.
         private async void GridAction(object? sender, DataGridViewCellEventArgs e)
         {
             if (e.RowIndex < 0 || e.ColumnIndex < 0 || !canEdit || saving)
@@ -615,6 +695,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Deletes a series after the user confirms. Shows a message when it cannot be deleted.
         private async Task deleteRecordAsync(Series record)
         {
             if (!canEdit || saving)

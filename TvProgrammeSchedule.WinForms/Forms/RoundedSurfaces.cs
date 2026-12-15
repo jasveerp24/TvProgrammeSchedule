@@ -3,13 +3,17 @@ using System.Drawing.Drawing2D;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// A control that can draw itself with rounded corners.
 internal interface RoundedSurface
 {
+    // The corner radius in pixels. Zero means square corners.
     int cornerRadius { get; set; }
 }
 
+// Helper methods that draw the rounded shapes for the rounded controls.
 internal static class RoundedSurfacePainter
 {
+    // Returns the colour of the nearest parent that is not transparent. It is painted behind the rounded corners.
     internal static Color surround(Control control)
     {
         for (Control? parent = control.Parent; parent != null; parent = parent.Parent)
@@ -19,11 +23,13 @@ internal static class RoundedSurfacePainter
         return Ui.Background;
     }
 
+    // Scales a radius from 96 DPI to the screen's DPI.
     internal static float scaledRadius(int radius, int dpi)
     {
         return Math.Max(0f, radius * Math.Max(1, dpi) / 96f);
     }
 
+    // Builds the outline of the control with rounded corners.
     internal static GraphicsPath outline(Control control, int radius)
     {
         RectangleF area = new(0.5f, 0.5f, Math.Max(1, control.ClientSize.Width - 1),
@@ -31,12 +37,14 @@ internal static class RoundedSurfacePainter
         return path(area, scaledRadius(radius, control.DeviceDpi));
     }
 
+    // Builds the outline of a header, rounded at the top only.
     internal static GraphicsPath headerOutline(int width, int height, int dpi)
     {
         RectangleF area = new(0.5f, 0.5f, Math.Max(1, width - 1), Math.Max(1, height * 2 - 1));
         return path(area, scaledRadius(10, dpi));
     }
 
+    // Builds a rounded rectangle path for an area and radius.
     internal static GraphicsPath path(RectangleF area, float radius)
     {
         GraphicsPath result = new();
@@ -54,6 +62,7 @@ internal static class RoundedSurfacePainter
         return result;
     }
 
+    // Fills the control with its background colour inside the rounded outline and draws the border.
     internal static void paint(Control control, Graphics graphics, int radius, Color border)
     {
         GraphicsState state = graphics.Save();
@@ -81,6 +90,7 @@ internal static class RoundedSurfacePainter
         }
     }
 
+    // Redraws the control whenever the colour behind it changes.
     internal static void watchSurround(Control control)
     {
         Control? observed = null;
@@ -102,11 +112,14 @@ internal static class RoundedSurfacePainter
 // Native child controls keep their normal layout and input behaviour.
 internal class RoundedSurfacePanel : Panel, RoundedSurface
 {
+    // The corner radius in pixels. Zero means square corners.
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int cornerRadius { get; set; }
+    // The colour of the border drawn around the rounded shape.
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Color cornerBorder { get; set; } = Color.Empty;
 
+    // Creates the panel with flicker-free painting.
     public RoundedSurfacePanel()
     {
         DoubleBuffered = true;
@@ -114,6 +127,7 @@ internal class RoundedSurfacePanel : Panel, RoundedSurface
         RoundedSurfacePainter.watchSurround(this);
     }
 
+    // Paints the rounded background instead of the normal square one.
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         if (cornerRadius <= 0) base.OnPaintBackground(e);
@@ -121,13 +135,18 @@ internal class RoundedSurfacePanel : Panel, RoundedSurface
     }
 }
 
+// A table layout panel with rounded corners.
 internal class RoundedSurfaceTable : TableLayoutPanel, RoundedSurface
 {
+    // The corner radius in pixels. Zero means square corners.
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int cornerRadius { get; set; }
+    
+    // The colour of the border drawn around the rounded shape.
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Color cornerBorder { get; set; } = Color.Empty;
 
+    // Creates the table with flicker-free painting.
     public RoundedSurfaceTable()
     {
         DoubleBuffered = true;
@@ -136,6 +155,7 @@ internal class RoundedSurfaceTable : TableLayoutPanel, RoundedSurface
         RoundedSurfacePainter.watchSurround(this);
     }
 
+    // Paints the rounded background instead of the normal square one.
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         if (cornerRadius <= 0) base.OnPaintBackground(e);
@@ -143,11 +163,14 @@ internal class RoundedSurfaceTable : TableLayoutPanel, RoundedSurface
     }
 }
 
+// A picture box with rounded corners.
 internal sealed class RoundedSurfacePictureBox : PictureBox, RoundedSurface
 {
+    // The corner radius in pixels. Zero means square corners.
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int cornerRadius { get; set; }
 
+    // Creates the picture box with flicker-free painting.
     public RoundedSurfacePictureBox()
     {
         DoubleBuffered = true;
@@ -155,6 +178,7 @@ internal sealed class RoundedSurfacePictureBox : PictureBox, RoundedSurface
         RoundedSurfacePainter.watchSurround(this);
     }
 
+    // Paints the rounded background instead of the normal square one.
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         if (cornerRadius <= 0) base.OnPaintBackground(e);
@@ -162,11 +186,14 @@ internal sealed class RoundedSurfacePictureBox : PictureBox, RoundedSurface
     }
 }
 
+// A label with rounded corners.
 internal sealed class RoundedSurfaceLabel : Label, RoundedSurface
 {
+    // The corner radius in pixels. Zero means square corners.
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int cornerRadius { get; set; }
 
+    // Creates the label with flicker-free painting.
     public RoundedSurfaceLabel()
     {
         DoubleBuffered = true;
@@ -174,6 +201,7 @@ internal sealed class RoundedSurfaceLabel : Label, RoundedSurface
         RoundedSurfacePainter.watchSurround(this);
     }
 
+    // Paints the rounded background instead of the normal square one.
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         if (cornerRadius <= 0) base.OnPaintBackground(e);

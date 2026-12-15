@@ -6,19 +6,24 @@ using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedulingSystem.Services;
 
+// Manages channels: listing, adding, editing and deleting, and the genres each channel carries. A cache of the
+// channels sits in front of the database.
 public class ChannelService
 {
+    // The time zones a channel may use.
     public static readonly string[] Timezones =
     {
         "UTC-8", "UTC-5", "UTC+0", "UTC+1", "UTC+2", "UTC+3",
         "UTC+4", "UTC+5:30", "UTC+6", "UTC+8", "UTC+9", "UTC+10"
     };
 
+    // The database options used to open a new context for each operation.
     private readonly DbContextOptions<TvScheduleContext> _options;
 
     // Holds the ChannelHashTable and both locks (see SnapshotCache for the locking rules)
     private readonly SnapshotCache<Channel> cache;
 
+    // Creates the service and sets up the channel cache.
     public ChannelService(DbContextOptions<TvScheduleContext> options)
     {
         _options = options;
@@ -29,6 +34,7 @@ public class ChannelService
             channel => CopyChannel(channel)!);
     }
 
+    // Adds a channel to the database and the cache. Runs inside the cache gate.
     private async Task<Channel> AddCoreAsync(
         string name, int channelNum, string timezone)
     {
@@ -61,6 +67,8 @@ public class ChannelService
         return CopyChannel(channel)!;
     }
 
+    // Changes a channel in the database and the cache. Runs inside the cache gate. Returns false when the channel no
+    // longer exists.
     private async Task<bool> UpdateCoreAsync(
         int id, string name, int channelNum, string timezone)
     {
@@ -96,6 +104,8 @@ public class ChannelService
         return true;
     }
 
+    // Deletes a channel from the database and the cache. Runs inside the cache gate. Returns false when the channel
+    // no longer exists.
     private async Task<bool> DeleteCoreAsync(int id)
     {
         await using var db = new TvScheduleContext(_options);
@@ -141,6 +151,7 @@ public class ChannelService
         return true;
     }
 
+    // Throws an exception when another channel already uses this channel number.
     private async Task CheckNumberIsFreeAsync(
         TvScheduleContext db, int channelNum, int ignoreId)
     {
@@ -155,6 +166,7 @@ public class ChannelService
         }
     }
 
+    // Throws an exception when another channel already uses this name (ignoring capital letters).
     private async Task CheckNameIsFreeAsync(
         TvScheduleContext db, string name, int ignoreId)
     {
@@ -171,6 +183,7 @@ public class ChannelService
         }
     }
 
+    // Throws an exception when the name, channel number or time zone is not valid.
     private static void ValidateChannel(
         string name, int channelNum, string timezone)
     {
@@ -202,6 +215,7 @@ public class ChannelService
         NormaliseTimezone(timezone);
     }
 
+    // Converts the time zone text to the standard form, for example "gmt+4" becomes "UTC+4".
     private static string NormaliseTimezone(string timezone)
     {
         string text = timezone.Trim().ToUpperInvariant()
@@ -265,12 +279,14 @@ public class ChannelService
         }
     }
 
+    // Reads every channel from the database. Used to fill the cache.
     private async Task<List<Channel>> LoadAllAsync()
     {
         await using var db = new TvScheduleContext(_options);
         return await db.Channels.AsNoTracking().ToListAsync();
     }
 
+    // Returns a copy of the channel, or null when there is none.
     private static Channel? CopyChannel(Channel? record)
     {
         if (record == null) return null;
@@ -284,17 +300,20 @@ public class ChannelService
         };
     }
 
+    // Returns every channel sorted by channel number.
     public async Task<List<Channel>> GetAllAsync()
     {
         Channel[] channels = await cache.GetAllAsync();
         return channels.OrderBy(channel => channel.ChannelNum).ToList();
     }
 
+    // Returns the channel with this ID, or null when there is none.
     public Task<Channel?> GetByIdAsync(int id) => cache.GetByIdAsync(id);
 
     // Picks up changes made by another service instance or app
     public Task RefreshAsync() => cache.RefreshAsync();
 
+    // Adds a channel after checking its values. Throws an exception when the name or number is already used.
     public async Task<Channel> AddAsync(
         string name, int channelNum, string timezone)
     {
@@ -303,6 +322,7 @@ public class ChannelService
         return await cache.WriteAsync(() => AddCoreAsync(name, channelNum, timezone));
     }
 
+    // Changes a channel after checking its values. Returns false when the channel no longer exists.
     public async Task<bool> UpdateAsync(
         int id, string name, int channelNum, string timezone)
     {
@@ -311,9 +331,12 @@ public class ChannelService
         return await cache.WriteAsync(() => UpdateCoreAsync(id, name, channelNum, timezone));
     }
 
+    // Deletes a channel. Throws an exception while it still has scheduled broadcasts. Returns false when the channel
+    // no longer exists.
     public Task<bool> DeleteAsync(int id) =>
         cache.WriteAsync(() => DeleteCoreAsync(id));
 
+    // Returns the genres that this channel carries.
     public async Task<List<Genre>> GetGenresAsync(int channelId)
     {
         if (channelId <= 0)

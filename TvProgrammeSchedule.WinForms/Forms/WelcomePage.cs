@@ -12,34 +12,77 @@ using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
-    // Entry page after login (Task 17). The broadcast schedule remains a separate page (Task 18).
+    // Entry page after login. The broadcast schedule remains a separate page.
     public class WelcomePage : Form
     {
+        // The dark blue used for raised cards.
         private static readonly Color NavyRaised = Color.FromArgb(24, 48, 81);
+
+        // The soft blue-grey used for secondary text on dark backgrounds.
         private static readonly Color NavyText = Color.FromArgb(163, 185, 215);
+
+        // The "On air now" panel.
         private readonly Panel onAir = new RoundedSurfacePanel();
+
+        // The text that shows the current time in the panel.
         private readonly Label onAirTime = Ui.Label("", 9, false);
+
+        // The row of tiles for the broadcasts on air now.
         private readonly TableLayoutPanel nowTiles = new TableLayoutPanel();
+
+        // The message shown while there are no tiles.
         private readonly Label nowEmpty = Ui.roundedLabel("Loading today's schedule...", 10, false);
+
+        // The line that summarises what is on air.
         private readonly Label onAirSummary = Ui.Label("", 9, false);
+
+        // The strip that shows today's broadcasts on a 24-hour bar.
         private readonly DayStrip dayStrip = new DayStrip();
+
+        // The tooltips used on this page.
         private readonly ToolTip hints = PreferencesService.createToolTip();
+
         // One service for the page, instead of a new one on every 30-second check
         private readonly ScheduleService scheduleService;
+
+        // Loads pictures for the tiles.
         private readonly ArtworkImageService imageService;
+
+        // True while today's schedule is being loaded.
         private bool loadingOnAir;
+
+        // True when at least one broadcast is on air now.
         private bool hasLiveBroadcast;
+
+        // True when today's schedule loaded successfully.
         private bool scheduleAvailable;
+        
+        // The day whose schedule is loaded.
         private DateTime loadedDay;
+
+        // The day that was last asked for.
         private DateTime lastRequestedDay;
+
+        // Today's broadcasts.
         private List<Schedule> todaysSchedules = new List<Schedule>();
+
+        // The tiles on screen now.
         private readonly List<BroadcastTile> displayedTiles = new List<BroadcastTile>();
+
+        // Ticks about every 50 ms to pulse the live badge.
         private readonly System.Windows.Forms.Timer badgeTimer = new System.Windows.Forms.Timer { Interval = 50 };
+
+        // Measures the time for the pulse.
         private readonly System.Diagnostics.Stopwatch badgeClock = new System.Diagnostics.Stopwatch();
+
+        // The pulsing red dot next to "On air now".
         private readonly GlowAnimation liveDot = new GlowAnimation(null, Color.FromArgb(148, 163, 184),
             ColorTranslator.FromHtml("#EF4444"), 10, 2000, 0, true);
+
+        // The heading of the panel, which changes with what is on air.
         private readonly Label airHeading = Ui.Label("Checking schedule", 13, true);
 
+        // Creates the page for the signed-in user. Requires permission to view.
         public WelcomePage(AuthenticationService authentication, Action openSchedule, string displayName,
             DbContextOptions<TvScheduleContext> options)
         {
@@ -145,6 +188,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             layout.Controls.Add(grid, 0, 4);
         }
 
+        // Returns "Good morning", "Good afternoon" or "Good evening" for the time of day.
         private static string Greeting()
         {
             int hour = DateTime.Now.Hour;
@@ -153,6 +197,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return "Good evening";
         }
 
+        // Builds the "On air now" panel.
         private Control BuildOnAir(Action openSchedule)
         {
             onAir.Dock = DockStyle.Fill;
@@ -275,6 +320,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return onAir;
         }
 
+        // Loads today's broadcasts in the background and updates the panel. Does nothing when a load is already
+        // running.
         private async System.Threading.Tasks.Task LoadOnAirAsync()
         {
             if (loadingOnAir || IsDisposed || Disposing) return;
@@ -319,6 +366,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Clears today's broadcasts and shows a message in the panel.
         private void clearSchedule(string message)
         {
             scheduleAvailable = false;
@@ -333,12 +381,15 @@ namespace TvProgrammeSchedule.WinForms.Forms
             onAirSummary.Text = "Loading schedule...";
         }
 
+        // Removes and frees all the tiles.
         private void clearTiles()
         {
             displayedTiles.Clear();
             while (nowTiles.Controls.Count > 0) nowTiles.Controls[0].Dispose();
         }
 
+        // Shows the broadcasts that are on air now. Rebuilds the tiles only when they changed or forceRebuild is
+        // true.
         private void updateBroadcastCards(DateTime now, bool forceRebuild)
         {
             List<Schedule> live = todaysSchedules.Where(s => s.StartsAt <= now && now < s.EndsAt).Take(3).ToList();
@@ -396,11 +447,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             foreach (BroadcastTile tile in displayedTiles) tile.updateTime(now);
         }
 
+        // Places the time label next to the heading.
         private void alignAirHeader()
         {
             onAirTime.Location = new Point(airHeading.Right + 16, 12);
         }
 
+        // Updates the heading and badge to say whether something is live, coming up or nothing is on.
         private void updateAirStatus(bool live, bool upcoming)
         {
             hasLiveBroadcast = live;
@@ -422,6 +475,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             updateAirGlow();
         }
 
+        // Starts or stops the red dot's pulse depending on whether the window is visible.
         private void updateAirGlow()
         {
             if (IsDisposed || Disposing || liveDot.IsDisposed) return;
@@ -448,6 +502,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // One tile in the "On air now" panel, showing a broadcast that is on air now with its picture, title and
+        // progress.
         private sealed class BroadcastTile : RoundedSurfacePanel
         {
             private readonly Schedule schedule;
@@ -582,14 +638,28 @@ namespace TvProgrammeSchedule.WinForms.Forms
     // The day from 00:00 to 24:00: blue blocks are today's broadcasts, the red line is now.
     internal class DayStrip : Control
     {
+        // The colour of the empty part of the day bar.
         private static readonly Color Track = Color.FromArgb(24, 48, 81);
+
+        // The colour of the hour labels.
         private static readonly Color HourText = Color.FromArgb(163, 185, 215);
+
+        // The font of the hour labels.
         private static readonly Font HourFont = new Font("Segoe UI", 7);
+
+        // The broadcasts shown on the bar.
         private List<Schedule> slots = new List<Schedule>();
+
+        // The day shown on the bar.
         private DateTime day = DateTime.Today;
+
+        // The tooltip that shows a broadcast's details.
         private readonly ToolTip slotHint = PreferencesService.createToolTip();
+
+        // The text of the tooltip now showing.
         private string currentHint = "";
 
+        // Creates the strip with flicker-free painting.
         public DayStrip()
         {
             DoubleBuffered = true;
@@ -597,6 +667,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             BackColor = Ui.Navy;
         }
 
+        // Sets the broadcasts and the day the strip shows.
         public void SetSlots(IEnumerable<Schedule> schedules, DateTime date)
         {
             slots = schedules.ToList();
@@ -605,6 +676,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Invalidate();
         }
 
+        // Returns the rectangle on the bar that matches a broadcast's start and end time.
         private Rectangle getSlotBounds(Schedule schedule)
         {
             double dayMinutes = TimeSpan.FromDays(1).TotalMinutes;
@@ -617,6 +689,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return new Rectangle(x1, 2, length, 10);
         }
 
+        // Shows a tooltip for the broadcast under the mouse.
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
@@ -652,18 +725,21 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Hides the tooltip when the mouse leaves.
         protected override void OnMouseLeave(EventArgs e)
         {
             hideHint();
             base.OnMouseLeave(e);
         }
 
+        // Hides the tooltip.
         private void hideHint()
         {
             if (currentHint.Length > 0) slotHint.Hide(this);
             currentHint = "";
         }
 
+        // Hides the tooltip when the control is closed.
         protected override void Dispose(bool disposing)
         {
             if (disposing)
@@ -674,6 +750,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             base.Dispose(disposing);
         }
 
+        // Draws the 24-hour bar, the hour labels and the broadcasts.
         protected override void OnPaint(PaintEventArgs e)
         {
             if (Width < 50) return;
@@ -730,10 +807,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
     // Small rounded "Live"/"Next" pill, drawn with anti-aliasing; clipping a Label with a Region leaves jagged corners
     internal class Badge : Control
     {
+        // The badge's background colour.
         private readonly Color fill;
+
+        // True for the "live" badge, which pulses.
         private readonly bool live;
+
+        // How strong the pulse is now, from 0 to 1.
         private float pulse;
 
+        // Creates the badge with its text, colour and live setting.
         public Badge(string text, Color fillColour, bool live = false)
         {
             Text = text;
@@ -745,12 +828,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             BackColor = Color.Transparent;
         }
 
+        // Sets the pulse strength and redraws the badge.
         public void setPulse(float intensity)
         {
             pulse = Math.Clamp(intensity, 0f, 1f);
             Invalidate();
         }
 
+        // Draws the rounded badge and its pulse.
         protected override void OnPaint(PaintEventArgs e)
         {
             if (Width < 2 || Height < 2) return;
@@ -776,10 +861,16 @@ namespace TvProgrammeSchedule.WinForms.Forms
     // Thin rounded bar showing how much of the permission set the role has.
     internal class ProgressMeter : Control
     {
+        // The current progress, from 0 to 1.
         private float value;
+
+        // The colour of the empty track.
         private readonly Color track;
+        
+        // The colour of the filled part.
         private readonly Color fill;
 
+        // Creates the meter with its progress and colours.
         public ProgressMeter(float fraction, Color trackColour, Color fillColour)
         {
             value = fraction;
@@ -791,6 +882,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             BackColor = Color.Transparent;
         }
 
+        // Sets the progress and redraws the meter when it changed.
         public void setFraction(float fraction)
         {
             float next = Math.Clamp(fraction, 0f, 1f);
@@ -799,6 +891,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Invalidate();
         }
 
+        // Draws the track and the filled part.
         protected override void OnPaint(PaintEventArgs e)
         {
             if (Width < 2 || Height < 2) return;

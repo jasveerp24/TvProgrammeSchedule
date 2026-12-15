@@ -2,17 +2,32 @@ using TvProgrammeSchedule.WinForms.Artwork;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// The Artwork tab of the Catalogue Manager: refresh missing artwork, manage the local image cache and browse the
+// default genre pictures.
 public sealed partial class CatalogueManagerForm
 {
+    // The button that empties the local image cache.
     private readonly Button clearCacheButton = Ui.Button("Clear local cache", false);
+
+    // The preview of the selected genre's default picture.
     private readonly ArtworkPreviewSurface defaultPreview = new ArtworkPreviewSurface { BackColor = Color.White };
+
+    // The drop-down that chooses which genre's default picture to preview.
     private readonly ComboBox defaultGenre = Ui.Combo();
 
+    // The height of the area that holds the cache card and the default pictures card.
     private int artworkWorkspaceHeight = 270;
+
+    // The card that shows the cache size and the Clear button.
     private Panel? cacheCard;
+
+    // The label that shows how many images the cache holds and how big it is.
     private Label? cacheUsage;
+    
+    // A counter that lets the form ignore results of out-of-date cache size requests.
     private int cacheUsageVersion;
 
+    // Builds the Artwork tab.
     private Control buildArtworkTab()
     {
         TableLayoutPanel rows = new TableLayoutPanel
@@ -89,6 +104,7 @@ public sealed partial class CatalogueManagerForm
         return rows;
     }
 
+    // Builds a card with a heading, a description and one action button.
     private static Panel createMaintenanceCard(string heading, string description, string icon, Button action)
     {
         Panel card = Ui.Card();
@@ -113,6 +129,7 @@ public sealed partial class CatalogueManagerForm
         return card;
     }
 
+    // Reads the size of the image cache in the background and shows it.
     private async Task refreshCacheUsageAsync()
     {
         int version = ++cacheUsageVersion;
@@ -133,6 +150,7 @@ public sealed partial class CatalogueManagerForm
         }
     }
 
+    // Asks the user to confirm, then deletes every file in the image cache.
     private async Task clearCacheAsync()
     {
         if (isBusy || !TvProgrammeSchedulingSystem.Services.Permissions.CanManageUsers(session)) return;

@@ -1,5 +1,6 @@
 namespace TvProgrammeSchedule.Core.Api;
 
+// Runs a list of TMDB requests in small groups, optionally four at a time.
 internal static class TmdbRequestBatch
 {
     // Keep result order independent of HTTP completion order.

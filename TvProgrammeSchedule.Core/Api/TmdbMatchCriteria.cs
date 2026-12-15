@@ -3,8 +3,12 @@ using System.Text;
 
 namespace TvProgrammeSchedule.Core.Api;
 
+// Decides whether a TMDB title matches what the administrator asked for (years, genres, language, rating and the
+// optional title, cast or keyword match).
 internal static class TmdbMatchCriteria
 {
+    // Turns text into lowercase letters and digits only, so names can be compared without caring about spaces or
+    // punctuation.
     internal static string normalise(string? value)
     {
         StringBuilder text = new();
@@ -26,11 +30,14 @@ internal static class TmdbMatchCriteria
         return (names, !anyOf);
     }
 
+    // Checks the match type and text for one genre. Returns an error message, or null when they are acceptable.
     internal static string? validate(string kind, string text, string type, int genreId)
     {
         return validate(kind, text, type, TmdbApiClient.genreList(genreId));
     }
 
+    // Checks the match type and text against the chosen genres. Returns an error message, or null when they are
+    // acceptable.
     internal static string? validate(string kind, string text, string type, IReadOnlyCollection<int> genreId)
     {
         if (kind == null || text == null) return "Match criteria cannot be null.";
@@ -68,12 +75,14 @@ internal static class TmdbMatchCriteria
         return null;
     }
 
+    // Returns true when a movie is not adult content and fits the date, genre, language, rating and title filters.
     internal static bool matchesMovie(TmdbMovieSummary item, DateOnly first, DateOnly last, IReadOnlyCollection<int> genreId, TmdbDiscoveryFilters filters)
     {
         return !item.adult && matches(item.releaseDate, item.genreIds, item.originalLanguage, item.voteAverage, item.voteCount, first, last, genreId, filters)
             && (filters.matchKind != "title" || titleMatches(item.title, item.originalTitle, filters.matchText));
     }
 
+    // Returns true when a series is not adult content and fits the filters. A named title ignores the date range.
     internal static bool matchesSeries(TmdbSeriesSummary item, DateOnly first, DateOnly last, IReadOnlyCollection<int> genreId, TmdbDiscoveryFilters filters)
     {
         if (namedTitle(filters))
@@ -109,6 +118,7 @@ internal static class TmdbMatchCriteria
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    // Returns true when any of the named titles appears, as whole words, in the title or the original title.
     private static bool titleMatches(string? title, string? originalTitle, string text)
     {
         return titleNames(text).Any(name => titleMatchesOne(title, originalTitle, name));
@@ -120,6 +130,7 @@ internal static class TmdbMatchCriteria
         return titleMatchesOne(value, null, phrase);
     }
 
+    // Returns true when one phrase appears, as whole words, in the title or the original title.
     private static bool titleMatchesOne(string? title, string? originalTitle, string text)
     {
         string query = words(text);
@@ -129,6 +140,7 @@ internal static class TmdbMatchCriteria
             (" " + words(originalTitle) + " ").Contains(phrase, StringComparison.Ordinal);
     }
 
+    // Lowercases text and keeps letters and digits, replacing everything else with single spaces.
     private static string words(string? value)
     {
         StringBuilder result = new();
@@ -140,6 +152,7 @@ internal static class TmdbMatchCriteria
         return result.ToString().Trim();
     }
 
+    // Returns true when the date is in range and the genres, language, rating and vote count all pass the filters.
     private static bool matches(string? date, List<int>? genres, string? language, double? rating, int? votes,
         DateOnly first, DateOnly last, IReadOnlyCollection<int> genreId, TmdbDiscoveryFilters filters)
     {

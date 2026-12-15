@@ -10,6 +10,8 @@ namespace TvProgrammeSchedulingSystem.Data;
 // This lock is shared by every copy of the app, because they all use the same database.
 // Only one schedule change can run at a time, so "check for overlaps, then save"
 // cannot be split by another user saving in between.
+// Application lock with sp_getapplock.
+// Adapted to take one exclusive, transaction-owned lock for every schedule change, waiting up to 5 seconds for it.
 internal static class ScheduleDbLock
 {
     // Every schedule change uses this one lock name, so they all wait for each other.

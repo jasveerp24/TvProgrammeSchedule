@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using TvProgrammeSchedule.Core.Api;
 using TvProgrammeSchedulingSystem.Data;
 using TvProgrammeSchedulingSystem.Models;
@@ -6,22 +6,39 @@ using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.Core.Services;
 
+// What the Catalogue Manager shows about an installed dataset: what is missing, which versions are installed and
+// which database it is.
 public sealed class TmdbCatalogueStatus
 {
+    // The plan: what would be added and what already exists.
     public TmdbSeedPlan plan { get; init; } = new();
+
+    // The dataset versions already installed.
     public List<SeedHistory> installedVersions { get; init; } = new();
+
+    // The name of the database.
     public string databaseName { get; init; } = string.Empty;
+
+    // The name of the SQL Server.
     public string serverName { get; init; } = string.Empty;
 }
 
 // Application-facing entry point; the existing Setup utility remains a developer tool.
 public sealed class TmdbAdminCatalogueService
 {
+    // The signed-in session, used to check the user is an Admin.
     private readonly AuthenticationService session;
+
+    // The database options used to open a new context for each operation.
     private readonly DbContextOptions<TvScheduleContext> options;
+
+    // The TMDB client used to download titles.
     private readonly TmdbApiClient apiClient;
+
+    // The service that does the actual importing.
     private readonly TmdbCatalogueSetupService setupService;
 
+    // Creates the service. Throws an exception when the user is not an Admin.
     public TmdbAdminCatalogueService(AuthenticationService session,
         DbContextOptions<TvScheduleContext> options, TmdbApiClient apiClient)
     {
@@ -32,11 +49,13 @@ public sealed class TmdbAdminCatalogueService
         setupService = new TmdbCatalogueSetupService(options);
     }
 
+    // Throws an exception unless the signed-in user is an Admin.
     private void requireAdmin()
     {
         Permissions.Require(Permissions.CanManageUsers(session));
     }
 
+    // Compares a manifest with the database and reports what is installed and what is missing. Makes no changes.
     public async Task<TmdbCatalogueStatus> getStatusAsync(TmdbDatasetManifest manifest,
         CancellationToken cancellationToken = default)
     {
@@ -54,7 +73,7 @@ public sealed class TmdbAdminCatalogueService
         };
     }
 
-    // Step 14: past imports and the database name, without needing a manifest.
+    // past imports and the database name, without needing a manifest.
     public async Task<TmdbCatalogueStatus> getHistoryAsync(CancellationToken cancellationToken = default)
     {
         requireAdmin();
@@ -79,12 +98,14 @@ public sealed class TmdbAdminCatalogueService
         };
     }
 
+    // Checks that the TMDB token works. Admin only.
     public Task<TmdbTokenValidationResult> validateTokenAsync(CancellationToken cancellationToken = default)
     {
         requireAdmin();
         return apiClient.ValidateTokenAsync(cancellationToken);
     }
 
+    // Installs a manifest: downloads the missing titles and saves them in one transaction. Admin only.
     public async Task<TmdbSeedResult> installAsync(TmdbDatasetManifest manifest,
         IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
@@ -102,7 +123,7 @@ public sealed class TmdbAdminCatalogueService
         }, progress, cancellationToken);
     }
 
-    // Step 13 (fix A4): installs titles the selection already downloaded, so nothing
+    // installs titles the selection already downloaded, so nothing
     // is fetched from TMDB again. Same checks and transaction as installAsync.
     public async Task<TmdbSeedResult> installPreviewAsync(TmdbDatasetManifest manifest,
         TmdbDatasetPreview preview, IProgress<string>? progress = null,
@@ -143,6 +164,7 @@ public sealed class TmdbAdminCatalogueService
         return kept;
     }
 
+    // Updates the TMDB ratings and vote counts of the imported titles. Admin only.
     public async Task<TmdbRatingRefreshResult> refreshRatingsAsync(IProgress<string>? progress = null,
         CancellationToken cancellationToken = default)
     {
@@ -154,6 +176,7 @@ public sealed class TmdbAdminCatalogueService
         return await ratings.refreshAsync(message => progress?.Report(message), cancellationToken);
     }
 
+    // Fills in missing TMDB artwork for imported titles. Admin only.
     public async Task<TmdbArtworkRefreshResult> refreshMissingArtworkAsync(
         IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
@@ -164,6 +187,7 @@ public sealed class TmdbAdminCatalogueService
         return await artwork.refreshAsync(requireAdmin, progress, cancellationToken);
     }
 
+    // Throws a TmdbCatalogueSchemaException when the database is missing tables or columns that the catalogue needs.
     private async Task verifySchemaAsync(CancellationToken cancellationToken)
     {
         await using TvScheduleContext database = new TvScheduleContext(options);
@@ -210,8 +234,10 @@ THEN 1 ELSE 0 END;";
     }
 }
 
+// The error thrown when the database was created with an older script and has to be recreated.
 public sealed class TmdbCatalogueSchemaException : InvalidOperationException
 {
+    // Creates the error with a message that tells the user to run the current SQL script.
     public TmdbCatalogueSchemaException() : base("Catalogue schema is incomplete. For an existing ChannelGuru database, apply the required upgrade script (including Phase9ImageStorageUpgrade.sql). Use TvProgrammeSchedulingSystem.sql only for a new empty database.")
     {
     }

@@ -7,27 +7,46 @@ using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedule.Core.Services;
 
+// The numbers reported after a rating refresh.
 public class TmdbRatingRefreshResult
 {
+    // How many movies got a new rating.
     public int moviesUpdated { get; set; }
+
+    // How many series got a new rating.
     public int seriesUpdated { get; set; }
+
+    // How many episodes got a new rating.
     public int episodesUpdated { get; set; }
+
+    // How many titles TMDB has no rating for.
     public int unavailableRatings { get; set; }
+
+    // How many records were changed or removed while the refresh was running, and so were skipped.
     public int changedOrRemovedRecords { get; set; }
 }
 
+// Updates the TMDB ratings and vote counts of the titles already in the database.
 public class TmdbRatingRefreshService
 {
+    // The database options used to open a new context.
     private readonly DbContextOptions<TvScheduleContext> databaseOptions;
+
+    // The TMDB client used to read ratings.
     private readonly TmdbApiClient apiClient;
+    
+    // The value stored in ExternalSource for titles that came from TMDB.
     private const string source = "tmdb";
 
+    // Creates the service with the database options and the TMDB client.
     public TmdbRatingRefreshService(DbContextOptions<TvScheduleContext> databaseOptions, TmdbApiClient apiClient)
     {
         this.databaseOptions = databaseOptions ?? throw new ArgumentNullException(nameof(databaseOptions));
         this.apiClient = apiClient ?? throw new ArgumentNullException(nameof(apiClient));
     }
 
+    // Downloads the current rating of every imported title and saves the ones that changed. Reports progress as it
+    // goes.
     public async Task<TmdbRatingRefreshResult> refreshAsync(Action<string>? progress = null,
         CancellationToken cancellationToken = default)
     {
@@ -189,6 +208,7 @@ public class TmdbRatingRefreshService
         }
     }
 
+    // Records a rating and vote count for a local record, after cleaning them up.
     private static void collectRating(Dictionary<int, (decimal? rating, int? votes)> ratings,
         int localId, decimal? score, int? votes, TmdbRatingRefreshResult result)
     {

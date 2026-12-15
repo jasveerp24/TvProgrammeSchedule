@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Security.Cryptography;
 
 namespace TvProgrammeSchedulingSystem.Security
@@ -7,14 +7,23 @@ namespace TvProgrammeSchedulingSystem.Security
     // The older 100000.salt.hash format is no longer accepted for login.
     public static class PasswordHasher
     {
+        // The number of PBKDF2 rounds. A higher number makes each guess slower for an attacker.
         private const int Iterations = 600_000;
+
+        // The size of the random salt in bytes. Each password gets its own salt.
         private const int SaltSize = 16;
+
+        // The size of the resulting hash in bytes (256 bits).
         private const int HashSize = 32;
+        
+        // The label at the start of every stored hash, so the format can be recognised and changed later.
         private const string Format = "PBKDF2-SHA256-v1";
 
         // Guards against a corrupted or malicious stored value forcing a very slow check
         private const int MaxLegacyIterations = 10_000_000;
 
+        // Turns a plain password into the text stored in the database: a label, the rounds, a random salt and the
+        // hash, joined by "$".
         public static string HashPassword(string password)
         {
             if (string.IsNullOrWhiteSpace(password))
@@ -38,6 +47,8 @@ namespace TvProgrammeSchedulingSystem.Security
                    $"{Convert.ToBase64String(hash)}";
         }
 
+        // Checks a typed password against a stored hash. Returns false when either value is empty, too long or not a
+        // valid hash.
         public static bool VerifyPassword(
             string? password,
             string? storedHash)
@@ -134,6 +145,7 @@ namespace TvProgrammeSchedulingSystem.Security
             return TryDecode(parts[1], parts[2], out salt, out hash);
         }
 
+        // Decodes the base64 salt and hash text. Returns false when the text is not base64 or the sizes are wrong.
         private static bool TryDecode(
             string saltText,
             string hashText,

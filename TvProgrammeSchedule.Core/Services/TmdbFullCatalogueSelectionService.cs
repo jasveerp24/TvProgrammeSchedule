@@ -1,28 +1,49 @@
-﻿using System.Globalization;
+using System.Globalization;
 using TvProgrammeSchedule.Core.Api;
 
 namespace TvProgrammeSchedule.Core.Services;
 
+// The limits and filters for choosing a catalogue from TMDB.
 public class TmdbFullSelectionOptions
 {
+    // The earliest release date allowed.
     public DateOnly minimumDate { get; set; } = new DateOnly(2015, 1, 1);
+
+    // The latest release date allowed.
     public DateOnly maximumDate { get; set; } = new DateOnly(2026, 11, 22);
+
+    // How many movies to select.
     public int movieTarget { get; set; } = 200;
+
+    // How many series to select.
     public int seriesTarget { get; set; } = 30;
+
+    // How many episodes to select in total.
     public int episodeTarget { get; set; } = 300;
+
+    // The most episodes to take from one series.
     public int maximumEpisodesPerSeries { get; set; } = 12;
+
+    // How many TMDB result pages to read for each genre in the first pass.
     public int firstPassPagesPerGenre { get; set; } = 2;
+
+    // The most TMDB result pages to read for each genre.
     public int maximumPagesPerGenre { get; set; } = 15;
+
+    // The most seasons to look at for each series.
     public int maximumSeasonsPerSeries { get; set; } = 8;
+
     public List<int> seasonNumbers { get; set; } = new();   // empty = from the first season onwards; [1, 3] = only those seasons
     public List<int> episodeNumbers { get; set; } = new();  // empty = any episodes; set by a pick with one season
     public List<SeriesPick> seriesPicks { get; set; } = new();   // set = these series replace the series search
     public List<MoviePick> moviePicks { get; set; } = new();     // set = these groups replace the movie search
 
-    // Step 9: the genres ticked in the form (any of them; empty = the balanced genre mix),
-    // the description's filters, and TMDB IDs already in the database (fix A1).
+    // the genres ticked in the form (any of them; empty = the balanced genre mix),
+    // the description's filters, and TMDB IDs already in the database.
     public List<int> movieGenreIds { get; set; } = new();
+    // The series genre IDs to search. An empty list means all genres.
     public List<int> seriesGenreIds { get; set; } = new();
+    // The extra filters for movies: rating, votes, language and the match text.
     public TmdbDiscoveryFilters filters { get; set; } = new();
     public TmdbDiscoveryFilters? seriesFilters { get; set; }   // null = series use filters too
 
@@ -34,35 +55,50 @@ public class TmdbFullSelectionOptions
             return filters;
         }
     }
+    // The TMDB IDs of the movies already in the database, so they are not chosen again.
     public HashSet<int> existingMovieIds { get; set; } = new();
+    // The TMDB IDs of the series already in the database, so they are not chosen again.
     public HashSet<int> existingSeriesIds { get; set; } = new();
 }
 
 // Generates a balanced candidate catalogue without changing SQL Server.
 public class TmdbFullCatalogueSelectionService
 {
+    // The TMDB client used to download titles.
     private readonly TmdbApiClient apiClient;
 
+    // The movie genres to choose from, in order.
     private static readonly string[] movieCategories =
     {
         "Action", "Drama", "Comedy", "Animation",
         "Science Fiction", "Documentary", "Crime", "Romance"
     };
 
+    // The series genres to choose from, in order.
     private static readonly string[] seriesCategories =
     {
         "Drama", "Comedy", "Crime", "Animation",
         "Documentary", "Sci-Fi & Fantasy", "Reality"
     };
 
+    // A bookmark for paging through the TMDB results of one genre.
     private sealed class GenreCursor
     {
+        // The genre's name.
         public string name { get; }
+
+        // The genre's TMDB ID.
         public int genreId { get; }
+
         public TmdbDiscoveryFilters? filters { get; init; }   // set when several languages are searched one by one
+        
+        // The next result page to read.
         public int nextPage { get; set; } = 1;
+
+        // The last result page that exists.
         public int lastPage { get; set; } = 500;
 
+        // Creates a bookmark for a genre, starting at page 1.
         public GenreCursor(string name, int genreId)
         {
             this.name = name;
@@ -89,6 +125,7 @@ public class TmdbFullCatalogueSelectionService
         return split;
     }
 
+    // Creates the service. Throws an exception when no TMDB client is given.
     public TmdbFullCatalogueSelectionService(TmdbApiClient apiClient)
     {
         if (apiClient == null)
@@ -99,6 +136,8 @@ public class TmdbFullCatalogueSelectionService
         this.apiClient = apiClient;
     }
 
+    // Chooses the full catalogue from TMDB: movies, series and episodes spread over genres and date periods. Reports
+    // progress as it goes. Throws an exception when the targets cannot be reached.
     public async Task<TmdbDatasetPreview> buildFullPreviewAsync(
         TmdbFullSelectionOptions options, Action<string>? reportProgress = null,
         CancellationToken cancellationToken = default)
@@ -151,6 +190,7 @@ public class TmdbFullCatalogueSelectionService
         return preview;
     }
 
+    // Throws an exception when the options are missing or their targets and limits are not valid.
     public static void validateOptions(TmdbFullSelectionOptions options)
     {
         if (options == null)
@@ -218,6 +258,7 @@ public class TmdbFullCatalogueSelectionService
         }
     }
 
+    // Picks movies from the genres and date periods until the target is reached.
     private async Task selectMoviesAsync(
         TmdbDatasetPreview preview, TmdbFullSelectionOptions options,
         List<(DateOnly startDate, DateOnly endDate)> periods,
@@ -285,6 +326,8 @@ public class TmdbFullCatalogueSelectionService
         }
     }
 
+    // Reads TMDB pages for one genre and date period, and adds the movies that pass every check. Returns how many
+    // were added.
     private async Task<int> collectMoviesAsync(
         TmdbDatasetPreview preview, (DateOnly startDate, DateOnly endDate) period,
         GenreCursor cursor, int requested, int maximumPage, TmdbDiscoveryFilters filters,
@@ -342,6 +385,8 @@ public class TmdbFullCatalogueSelectionService
         return added;
     }
 
+    // Picks series from the genres and date periods until the target is reached, or uses the named series when there
+    // are picks.
     private async Task selectSeriesAsync(
         TmdbDatasetPreview preview, TmdbFullSelectionOptions options,
         List<(DateOnly startDate, DateOnly endDate)> periods,
@@ -497,6 +542,7 @@ public class TmdbFullCatalogueSelectionService
         }
     }
 
+    // Describes a named series pick in words, for example "2 episodes of season 1".
     public static string describePick(SeriesPick pick)
     {
         string text = pick.episodeCount + " episode";
@@ -512,6 +558,8 @@ public class TmdbFullCatalogueSelectionService
         return text;
     }
 
+    // Reads TMDB pages for one genre and date period, and adds the series that pass every check. Returns how many
+    // were added.
     private async Task<int> collectSeriesAsync(
         TmdbDatasetPreview preview, TmdbFullSelectionOptions options,
         (DateOnly startDate, DateOnly endDate) period, GenreCursor cursor,
@@ -579,6 +627,7 @@ public class TmdbFullCatalogueSelectionService
         return added;
     }
 
+    // Returns the episodes of a series that fit the season, episode and date rules, up to the limit.
     private async Task<List<TmdbEpisode>> findEligibleEpisodesAsync(
         TmdbSeriesDetails series, TmdbFullSelectionOptions options,
         int episodeTarget, HashSet<int> alreadySelectedIds,
@@ -653,11 +702,13 @@ public class TmdbFullCatalogueSelectionService
         return true;
     }
 
+    // Converts a yyyy-MM-dd text into a date. Returns false when it is not valid.
     private static bool tryParseDate(string? date, out DateOnly parsed)
     {
         return DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed);
     }
 
+    // Creates one bookmark for each genre to search, starting at a different place for each date period.
     private static List<GenreCursor> createCursors(
         List<TmdbGenre> availableGenres, string[] desiredNames, int offset, List<int> chosenGenreIds)
     {
@@ -698,6 +749,7 @@ public class TmdbFullCatalogueSelectionService
         return cursors;
     }
 
+    // Splits the date range into equal periods so the selection is spread over the years.
     private static List<(DateOnly startDate, DateOnly endDate)> getDatePeriods(TmdbFullSelectionOptions options)
     {
         (DateOnly startDate, DateOnly endDate)[] fixedPeriods =
@@ -731,6 +783,7 @@ public class TmdbFullCatalogueSelectionService
         return periods;
     }
 
+    // Returns how many titles one group gets, sharing the total as evenly as possible.
     private static int getQuota(int total, int groups, int index)
     {
         int quota = total / groups;
@@ -743,6 +796,7 @@ public class TmdbFullCatalogueSelectionService
         return quota;
     }
 
+    // Returns true when the movie fits the dates and genre and has a title and a valid running time.
     private static bool validMovie(
         TmdbMovieDetails movie, DateOnly start, DateOnly end, int expectedGenreId, bool anyGenre)
     {
@@ -754,6 +808,7 @@ public class TmdbFullCatalogueSelectionService
             !string.IsNullOrWhiteSpace(movie.genres[0].name);
     }
 
+    // Returns true when the series fits the dates and genre and has a name.
     private static bool validSeries(
         TmdbSeriesDetails series, DateOnly start, DateOnly end, int expectedGenreId, bool anyGenre)
     {
@@ -764,16 +819,19 @@ public class TmdbFullCatalogueSelectionService
             !string.IsNullOrWhiteSpace(series.genres[0].name);
     }
 
+    // Returns true when the title has some text.
     private static bool validTitle(string? title)
     {
         return !string.IsNullOrWhiteSpace(title);
     }
 
+    // Returns true when the running time is between 1 and 1439 minutes.
     private static bool validRuntime(int? minutes)
     {
         return minutes.HasValue && minutes.Value >= 1 && minutes.Value <= 1439;
     }
 
+    // Returns true when the text is a yyyy-MM-dd date inside the allowed range.
     private static bool validDate(string? date, DateOnly minimumDate, DateOnly maximumDate)
     {
         bool parsed = DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture,

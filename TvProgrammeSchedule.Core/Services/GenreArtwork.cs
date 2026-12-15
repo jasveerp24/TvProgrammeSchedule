@@ -3,8 +3,10 @@ using TvProgrammeSchedulingSystem.Data;
 
 namespace TvProgrammeSchedulingSystem.Services;
 
+// Chooses the bundled default picture for a genre.
 public static class GenreArtwork
 {
+    // The genre names and the picture name each one uses.
     private static readonly Dictionary<string, string> artworkKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         { "action", "action" },
@@ -44,6 +46,7 @@ public static class GenreArtwork
         { "western", "western" },
     };
 
+    // Returns the default picture name for a genre name, or "general" when the genre has no picture of its own.
     public static string getKey(string? genreName)
     {
         string name = (genreName ?? string.Empty).Trim();
@@ -54,6 +57,7 @@ public static class GenreArtwork
         return "general";
     }
 
+    // Looks up the genre's name in the database and returns its default picture name.
     internal static async Task<string> getKeyAsync(TvScheduleContext database, int? genreId)
     {
         if (!genreId.HasValue)

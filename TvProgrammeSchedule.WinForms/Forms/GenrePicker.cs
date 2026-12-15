@@ -4,7 +4,10 @@ namespace TvProgrammeSchedule.WinForms.Forms;
 // Nothing ticked means "All genres". The list shows at most 10 rows and opens downwards.
 internal sealed class GenrePicker : ComboBox
 {
+    // The text of the first item, which selects or clears every genre.
     private const string allGenres = "All genres";
+
+    // The list of genres with a tick box for each.
     private readonly CheckedListBox list = new CheckedListBox
     {
         CheckOnClick = true,
@@ -12,12 +15,16 @@ internal sealed class GenrePicker : ComboBox
         BorderStyle = BorderStyle.None,
         BackColor = Color.White
     };
+    // The drop-down that holds the list.
     private readonly ToolStripDropDown popup = new ToolStripDropDown { Padding = Padding.Empty, AutoClose = true };
     private readonly List<(int id, string name)> choices = new List<(int id, string name)>();
+    
+    // True while the list is being changed by code, so the tick events are ignored.
     private bool updating;
 
     internal event EventHandler? SelectionChanged;
 
+    // Creates the picker with its list and drop-down.
     internal GenrePicker()
     {
         DropDownStyle = ComboBoxStyle.DropDownList;
@@ -65,6 +72,7 @@ internal sealed class GenrePicker : ComboBox
         get { return choices; }
     }
 
+    // Fills the list with genres and keeps the genres that were ticked before when they still exist.
     internal void setChoices(IEnumerable<(int id, string name)> genres)
     {
         List<int> keep = selectedIds;
@@ -102,6 +110,7 @@ internal sealed class GenrePicker : ComboBox
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    // Handles a tick change: "All genres" ticks or clears everything, and any other tick updates the summary.
     private void ticked(int index)
     {
         if (IsDisposed)
@@ -127,6 +136,7 @@ internal sealed class GenrePicker : ComboBox
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    // Shows the ticked genre names in the box, or "All genres" when none or all are ticked.
     private void showSummary()
     {
         List<string> names = new List<string>();
@@ -148,6 +158,7 @@ internal sealed class GenrePicker : ComboBox
         AccessibleDescription = "Genres: " + text;
     }
 
+    // Opens the list under the box.
     private void openList()
     {
         if (!Enabled || popup.Visible)
@@ -162,9 +173,12 @@ internal sealed class GenrePicker : ComboBox
         list.Focus();
     }
 
+    // Handles the raw Windows messages so a click opens the list instead of the normal combo box drop-down.
     protected override void WndProc(ref Message message)
     {
+        // The Windows code for a left mouse button press.
         const int leftButtonDown = 0x0201;
+        // The Windows code for a left mouse button double-click.
         const int leftButtonDoubleClick = 0x0203;
         // Open the tick list instead of the normal one-choice list.
         if (message.Msg == leftButtonDown || message.Msg == leftButtonDoubleClick)
@@ -176,6 +190,7 @@ internal sealed class GenrePicker : ComboBox
         base.WndProc(ref message);
     }
 
+    // Opens the list when F4, Space, Enter or Alt+Down is pressed.
     protected override void OnKeyDown(KeyEventArgs args)
     {
         bool opens = args.KeyCode == Keys.F4 || args.KeyCode == Keys.Space || args.KeyCode == Keys.Enter ||

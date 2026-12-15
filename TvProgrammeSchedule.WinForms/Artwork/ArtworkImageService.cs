@@ -13,22 +13,43 @@ using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Artwork;
 
+// Loads artwork pictures from the database, the bundled defaults or TMDB. TMDB pictures are downloaded once and kept
+// in a local disk cache.
 internal sealed class ArtworkImageService
 {
+    // The largest image file that may be read, in bytes.
     private const int maximumBytes = CustomArtworkService.maximumImageBytes;
+
+    // The most space the disk cache may use (128 MB). Older files are removed first.
     private const long cacheLimit = 128L * 1024 * 1024;
+
+    // Limiting concurrent downloads with SemaphoreSlim is adapted.
+    // Adapted to allow at most 4 image downloads from TMDB at the same time.
     private static readonly SemaphoreSlim downloads = new SemaphoreSlim(4, 4);
+
+    // Lock striping: hashing a file name to one of 32 locks follows the hash function.
+    // Adapted to use SemaphoreSlim so two requests for the same file wait for each other while
+    // different files do not.
     private static readonly SemaphoreSlim[] cacheLocks = Enumerable.Range(0, 32)
         .Select(index => new SemaphoreSlim(1, 1)).ToArray();
+
+    // The lock that makes sure only one thread cleans the cache folder at a time.
+    // Mutual exclusion with the lock statement is adapted.
     private static readonly object pruneLock = new object();
+    
+    // The HTTP client used to download images. It does not follow redirects and gives up after 15 seconds.
     private static readonly HttpClient http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
     {
         Timeout = TimeSpan.FromSeconds(15)
     };
+    // The folder where downloaded TMDB images are kept.
     private static readonly string cacheDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ChannelGuru", "imageCache", "tmdb", "w780");
+        
+    // Reads custom images stored in the database.
     private readonly CustomArtworkService storage;
 
+    // Creates the service with the storage used for custom images.
     internal ArtworkImageService(CustomArtworkService storage)
     {
         this.storage = storage;
@@ -77,12 +98,15 @@ internal sealed class ArtworkImageService
         return await Task.Run(() => loadDefault(genreName), cancellationToken).ConfigureAwait(false);
     }
 
+    // Returns true when the text looks like a TMDB image path (for example "/abc123.jpg").
     internal static bool isProviderPath(string? path)
     {
         return path != null && path.Length <= 300 &&
             Regex.IsMatch(path, @"\A/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
+    // Loads a TMDB image: from the disk cache when it is there, otherwise downloads it, shrinks it, saves it to the
+    // cache and returns it.
     private static async Task<Bitmap?> loadProviderAsync(string path, CancellationToken cancellationToken)
     {
         string fileName = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(path))) + ".jpg";
@@ -126,6 +150,7 @@ internal sealed class ArtworkImageService
         }
     }
 
+    // Reads a stream into memory but stops with an exception when it is larger than the maximum size.
     internal static async Task<byte[]> readLimitedAsync(Stream stream, CancellationToken cancellationToken)
     {
         using MemoryStream output = new MemoryStream();
@@ -142,6 +167,7 @@ internal sealed class ArtworkImageService
         return output.ToArray();
     }
 
+    // Reads an image file the user chose, checks its size and returns it re-encoded and shrunk, ready to be saved.
     internal static async Task<byte[]> prepareUploadAsync(string fileName, CancellationToken cancellationToken)
     {
         using FileStream stream = new FileStream(fileName, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
@@ -149,11 +175,13 @@ internal sealed class ArtworkImageService
         return await Task.Run(() => normalise(bytes, 1280), cancellationToken).ConfigureAwait(false);
     }
 
+    // Decodes image bytes into a bitmap of at most 1280 pixels on its longest side.
     internal static Bitmap decode(byte[] bytes)
     {
         return render(bytes, 1280);
     }
 
+    // Re-encodes the image bytes as a JPEG no bigger than the given size.
     private static byte[] normalise(byte[] bytes, int maximumSide)
     {
         using Bitmap image = render(bytes, maximumSide);
@@ -166,6 +194,7 @@ internal sealed class ArtworkImageService
         return output.ToArray();
     }
 
+    // Draws the image bytes onto a new bitmap no bigger than the given size. Checks the dimensions first.
     private static Bitmap render(byte[] bytes, int maximumSide)
     {
         var dimensions = ArtworkImageInfo.getDimensions(bytes);
@@ -201,6 +230,7 @@ internal sealed class ArtworkImageService
         }
     }
 
+    // Returns a bundled default image by its name, or null when there is none.
     private static Bitmap? loadEmbedded(string? key)
     {
         if (string.IsNullOrEmpty(key) || !Regex.IsMatch(key, @"\A[a-z0-9]+(?:-[a-z0-9]+)*\z"))
@@ -217,6 +247,7 @@ internal sealed class ArtworkImageService
         return new Bitmap(image);
     }
 
+    // Returns the bundled default image for a genre, or the general one when the genre has none.
     internal static Bitmap loadDefault(string? genreName)
     {
         Bitmap? image = loadEmbedded(GenreArtwork.getKey(genreName)) ?? loadEmbedded("general");
@@ -230,6 +261,7 @@ internal sealed class ArtworkImageService
         return emergency;
     }
 
+    // Reads a bitmap from the cache file. A damaged file is deleted and null is returned.
     private static Bitmap? readCache(string cacheFile)
     {
         if (!File.Exists(cacheFile))
@@ -266,6 +298,7 @@ internal sealed class ArtworkImageService
         return error is IOException || error is UnauthorizedAccessException;
     }
 
+    // Deletes a file. Returns false instead of failing when the file is in use or read-only.
     private static bool tryDelete(string file)
     {
         try
@@ -292,6 +325,7 @@ internal sealed class ArtworkImageService
         }
     }
 
+    // Writes a cache file. Uses a temporary file and then swaps it in, so a half-written file is never read.
     private static void writeCache(string cacheFile, byte[] bytes)
     {
         string temporary = cacheFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -312,6 +346,7 @@ internal sealed class ArtworkImageService
         }
     }
 
+    // Returns how many images the cache holds and how many bytes they use.
     internal static (int count, long bytes) getCacheUsage()
     {
         int count = 0;
@@ -335,6 +370,7 @@ internal sealed class ArtworkImageService
         return (count, bytes);
     }
 
+    // Deletes every file in the cache. Returns how many files were removed.
     internal static int clearLocalCache(CancellationToken cancellationToken)
     {
         int removed = 0;
@@ -356,6 +392,7 @@ internal sealed class ArtworkImageService
         return removed;
     }
 
+    // Deletes the oldest cache files until the cache is below its size limit.
     private static void pruneCache()
     {
         lock (pruneLock)

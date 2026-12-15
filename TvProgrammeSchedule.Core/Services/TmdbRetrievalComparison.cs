@@ -2,11 +2,19 @@ using System.Text.Json;
 
 namespace TvProgrammeSchedule.Core.Services;
 
+// The result of comparing two downloads of the same titles.
 public sealed class TmdbRetrievalComparisonResult
 {
+    // True when both downloads hold the same titles in the same order.
     public bool identitiesAndOrderMatch { get; internal set; } = true;
+
+    // True when both downloads are exactly the same.
     public bool exactMatch { get; internal set; }
+
+    // The vote counts that differ between the two downloads.
     public List<string> voteDifferences { get; } = new();
+    
+    // Any other differences found.
     public List<string> otherDifferences { get; } = new();
 
     public bool onlyVotesDiffer
@@ -19,8 +27,10 @@ public sealed class TmdbRetrievalComparisonResult
     }
 }
 
+// Compares a one-at-a-time download with a four-at-a-time download to show that concurrency does not change the data.
 public static class TmdbRetrievalComparison
 {
+    // Compares the two downloads title by title and records every difference.
     public static TmdbRetrievalComparisonResult compare(
         TmdbDatasetPreview sequential, TmdbDatasetPreview concurrent)
     {
@@ -77,6 +87,7 @@ public static class TmdbRetrievalComparison
         return result;
     }
 
+    // Records a difference when two counts are not equal.
     private static void compareCount(int first, int second, string label, TmdbRetrievalComparisonResult result)
     {
         if (first != second)
@@ -85,12 +96,14 @@ public static class TmdbRetrievalComparison
         }
     }
 
+    // Records a difference in which titles were found or in what order.
     private static void recordIdentityDifference(string message, TmdbRetrievalComparisonResult result)
     {
         result.identitiesAndOrderMatch = false;
         result.otherDifferences.Add(message);
     }
 
+    // Compares two objects property by property and records every difference.
     private static void compareProperties<T>(T first, T second, string label, TmdbRetrievalComparisonResult result)
     {
         JsonElement firstJson = JsonSerializer.SerializeToElement(first);

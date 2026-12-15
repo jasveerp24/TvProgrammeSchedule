@@ -15,24 +15,58 @@ namespace TvProgrammeSchedule.WinForms.Forms
     // Covers TC_APP_003 (add a genre) and TC_APP_011 (genre in use cannot be deleted).
     public class GenreForm : Form
     {
+        // The signed-in session.
         private readonly AuthenticationService session;
+
+        // The service that reads and changes genres.
         private readonly GenreService genreService;
+
+        // True when the user may add, edit and delete genres.
         private readonly bool canEdit;
+
+        // The table of genres.
         private readonly DataGridView grid = Ui.Grid();
+
+        // The search box above the table.
         private readonly TextBox search = Ui.TextBox("Search genres");
+
+        // The text box for the genre's name.
         private readonly TextBox name = Ui.TextBox("Genre name");
+
+        // The text box for the genre's description.
         private readonly TextBox description = Ui.TextBox("Description");
+
+        // The heading of the editor card.
         private readonly Label editorTitle = Ui.Label("Genre details", 11, true);
+
+        // The text at the bottom that shows how many genres are listed.
         private readonly Label footer = Ui.Label("", 8, false);
+
+        // The list of channels that carry the selected genre.
         private readonly ListBox channels = new ListBox();
+
+        // The message shown when the genre has no channels or they could not be loaded.
         private readonly Label channelsMessage = new Label { AutoSize = true };
+
+        // A counter that lets the form ignore results of out-of-date channel requests.
         private int channelsRequest;
+
+        // Every genre loaded from the service.
         private List<Genre> allGenres = new List<Genre>();
+
+        // The ID of the genre being edited, or 0 when adding a new one.
         private int editingId;
+
+        // Animates the editor heading.
         private EditorTransition editorMotion = null!;
+
+        // True once the editor has been set up.
         private bool editorInitialized;
+        
+        // True while the table is being refreshed by code, so selection events are ignored.
         private bool refreshing;
 
+        // Creates the page for the signed-in user. Requires permission to view.
         public GenreForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
             Permissions.Require(Permissions.CanView(currentUser));
@@ -65,6 +99,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Load += async delegate { await LoadGenresAsync(); };
         }
 
+        // Builds the bar with the search box and the Add button.
         private Panel BuildFilterBar()
         {
             Panel filter = Ui.FilterPanel();
@@ -84,6 +119,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return filter;
         }
 
+        // Builds the editor card with its fields and the channels list.
         private Panel BuildEditor()
         {
             Panel body = new Panel
@@ -154,6 +190,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Fills the table with the genres that match the search text.
         private void RefreshGrid(bool reloadEditor = false)
         {
             string term = search.Text.Trim();
@@ -199,6 +236,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (reloadEditor) editorInitialized = true;
         }
 
+        // Shows the genre that is selected in the table.
         private void ShowSelected()
         {
             if (grid.CurrentRow?.Tag is not Genre genre) return;
@@ -206,6 +244,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             showRecord(genre);
         }
 
+        // Shows a genre in the editor and loads the channels that carry it.
         private void showRecord(Genre genre)
         {
             editingId = genre.GenreId;
@@ -216,6 +255,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             _ = showChannelsAsync(genre.GenreId);
         }
 
+        // Loads the channels of a genre in the background. A newer request makes an older one stop.
         private async Task showChannelsAsync(int genreId)
         {
             int request = ++channelsRequest;
@@ -246,12 +286,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Clears the editor so a new genre can be typed.
         private void startAdding()
         {
             ClearEditor();
             name.Focus();
         }
 
+        // Empties the editor fields and switches to add mode.
         private void ClearEditor()
         {
             bool wasRefreshing = refreshing;
@@ -273,6 +315,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             _ = showChannelsAsync(0);
         }
 
+        // Saves the genre as a new genre or as changes to the one being edited. Shows a message when something is
+        // wrong.
         private async void Save(object? sender, EventArgs e)
         {
             try
@@ -301,6 +345,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Handles a click on the Edit or Delete button in a table row.
         private async void GridAction(object? sender, DataGridViewCellEventArgs e)
         {
             if (e.RowIndex < 0 || e.ColumnIndex < 0 || !canEdit) return;

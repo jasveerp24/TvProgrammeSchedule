@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -7,6 +7,8 @@ namespace TvProgrammeSchedulingSystem.DataStructures;
 // One lock per data structure (AVL tree or hash table).
 // Many readers can be inside at once, but a writer is always alone.
 // A waiting writer goes before new readers.
+// Reader-writer locking with ReaderWriterLockSlim is adapted.
+// Adapted to wrap the lock in Read and Write methods that always release it in a finally block and refuse async work.
 public sealed class WriteLock
 {
     // NoRecursion: taking the lock again from inside throws instead of freezing

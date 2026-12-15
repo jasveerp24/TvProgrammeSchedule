@@ -5,23 +5,53 @@ namespace TvProgrammeSchedule.WinForms.Forms;
 // One paint surface measures the full text once and reveals it as the row expands.
 internal sealed class PolicyAccordionAnimation : Control
 {
+    // The height of the always-visible heading part of a row, in pixels.
     private const int headerHeight = 88;
+
+    // The row's heading.
     private readonly string heading;
+
+    // The short summary shown under the heading.
     private readonly string summary;
+
+    // The longer text shown when the row is open.
     private readonly string description;
+
+    // The row's icon.
     private readonly Image? icon;
+
+    // Runs the hover animation.
     private readonly UiMotion hoverMotion;
+
+    // How open the row is, from 0 (closed) to 1 (open).
     private float fraction;
+
+    // How strongly the row is highlighted by the mouse, from 0 to 1.
     private float hover;
+
+    // The height of the opened text, in pixels.
     private int detailHeight;
+
+    // True when the row is open or opening.
     private bool expanded;
+
+    // True once the row has measured its text.
     private bool ready;
+
+    // The width the text was last measured at. Used to measure again only when the width changes.
     private int measuredWidth = -1;
+
+    // True when the row is open or opening.
     public bool isExpanded => expanded;
+
+    // How open the row is right now, from 0 to 1.
     public float animationFraction => fraction;
+
+    // The row's height now: the heading plus the part of the text that is visible.
     public int animatedHeight => headerHeight + (int)Math.Round(detailHeight * fraction);
     public event EventHandler? expandedChanged;
 
+    // Creates the row with its texts and icon.
     public PolicyAccordionAnimation(string heading, string summary, string description, string iconName, string iconColour)
     {
         this.heading = heading;
@@ -42,6 +72,7 @@ internal sealed class PolicyAccordionAnimation : Control
         measureDetail();
     }
 
+    // Opens or closes the row.
     public void setExpanded(bool value)
     {
         if (expanded == value) return;
@@ -51,6 +82,7 @@ internal sealed class PolicyAccordionAnimation : Control
         expandedChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    // Sets how open the row is and redraws it. Used by the host to animate all rows together.
     public void setFraction(float value)
     {
         value = Math.Clamp(value, 0f, 1f);
@@ -59,6 +91,7 @@ internal sealed class PolicyAccordionAnimation : Control
         Invalidate();
     }
 
+    // Measures how tall the opened text is at the current width.
     private void measureDetail()
     {
         if (measuredWidth == Width) return;
@@ -68,12 +101,14 @@ internal sealed class PolicyAccordionAnimation : Control
             TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + 38;
     }
 
+    // Measures the text again when the width changes.
     protected override void OnSizeChanged(EventArgs e)
     {
         base.OnSizeChanged(e);
         if (ready) measureDetail();
     }
 
+    // Shows the normal arrow cursor, not a text cursor.
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
@@ -81,24 +116,28 @@ internal sealed class PolicyAccordionAnimation : Control
         if (e.Y < headerHeight) Cursor = Cursors.Hand;
     }
 
+    // Starts the highlight animation.
     protected override void OnMouseEnter(EventArgs e)
     {
         base.OnMouseEnter(e);
         animateHover(1);
     }
 
+    // Starts the reverse animation.
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
         animateHover(0);
     }
 
+    // Fades the highlight in or out.
     private void animateHover(float target)
     {
         float initial = hover;
         hoverMotion.start(180, progress => { hover = initial + (target - initial) * progress; Invalidate(); });
     }
 
+    // Opens or closes the row when the heading is clicked.
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
@@ -109,6 +148,7 @@ internal sealed class PolicyAccordionAnimation : Control
         }
     }
 
+    // Opens or closes the row when Enter or Space is pressed.
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
@@ -120,11 +160,16 @@ internal sealed class PolicyAccordionAnimation : Control
         }
     }
 
+    // Redraws the row to show the focus outline.
     protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+
+    // Redraws the row to hide the focus outline.
     protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
 
+    // Paints a white background.
     protected override void OnPaintBackground(PaintEventArgs e) { e.Graphics.Clear(Color.White); }
 
+    // Draws the heading, summary, icon, arrow and the opened text.
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
@@ -181,18 +226,35 @@ internal sealed class PolicyAccordionAnimation : Control
 // One timer advances all rows, then the parent receives a single height change per frame.
 internal sealed class PolicyAccordionHost : Panel
 {
+    // The space between rows, in pixels.
     private const int rowGap = 12;
-    private const int transitionDuration = 280;
-    private readonly List<PolicyAccordionAnimation> rows = new();
-    private readonly UiMotion motion;
-    private bool ready;
-    private bool arranging;
-    private bool batching;
-    private int arrangedWidth = -1;
 
+    // How long an open or close animation takes, in milliseconds.
+    private const int transitionDuration = 280;
+
+    // The rows in the list.
+    private readonly List<PolicyAccordionAnimation> rows = new();
+
+    // Runs the open and close animation.
+    private readonly UiMotion motion;
+
+    // True once the control is ready to arrange its rows.
+    private bool ready;
+
+    // True while the rows are being arranged, to stop a repeat.
+    private bool arranging;
+
+    // True while several rows are changed together, so only one animation starts.
+    private bool batching;
+
+    // The width the rows were last arranged at.
+    private int arrangedWidth = -1;
+    
     public event EventHandler? expandedChanged;
+    // True when every row is open.
     public bool allExpanded => rows.Count > 0 && rows.All(row => row.isExpanded);
 
+    // Creates an empty list of rows.
     public PolicyAccordionHost()
     {
         AutoSize = false;
@@ -207,6 +269,7 @@ internal sealed class PolicyAccordionHost : Panel
         ready = true;
     }
 
+    // Adds a row to the list.
     public void addPolicy(PolicyAccordionAnimation row)
     {
         row.Dock = DockStyle.None;
@@ -219,6 +282,7 @@ internal sealed class PolicyAccordionHost : Panel
         arrangeRows();
     }
 
+    // Opens or closes every row together.
     public void setAllExpanded(bool expanded)
     {
         bool changed = false;
@@ -239,11 +303,13 @@ internal sealed class PolicyAccordionHost : Panel
         if (changed) startTransition();
     }
 
+    // Starts the animation when a row is opened or closed by the user.
     private void rowExpandedChanged(object? sender, EventArgs e)
     {
         if (!batching) startTransition();
     }
 
+    // Animates every row from its current openness to its new openness.
     private void startTransition()
     {
         float[] initial = new float[rows.Count];
@@ -276,6 +342,7 @@ internal sealed class PolicyAccordionHost : Panel
         }, true);
     }
 
+    // Places the rows one under the other with the animated heights.
     private void arrangeRows()
     {
         if (!ready || arranging || Width <= 0) return;
@@ -311,6 +378,7 @@ internal sealed class PolicyAccordionHost : Panel
         }
     }
 
+    // Arranges the rows again when the width changes.
     protected override void OnSizeChanged(EventArgs e)
     {
         base.OnSizeChanged(e);

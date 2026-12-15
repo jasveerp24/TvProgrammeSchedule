@@ -5,22 +5,37 @@ using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
+    // The sign-in window.
     public partial class LoginForm : Form
     {
+        // The database options used to open the dashboard.
         private readonly DbContextOptions<TvScheduleContext> options;
+
+        // Checks the username and password.
         private readonly AuthenticationService authentication;
 
+        // The username box.
         private readonly TextBox txtUsername = new();
+
+        // The password box.
         private readonly TextBox txtPassword = new();
 
+        // The sign-in button.
         private readonly Button btnLogin = new RoundedButton();
+
+        // The button that shows or hides the password.
         private readonly Button btnShowPassword = new();
 
+        // The label that shows a sign-in error.
         private readonly Label lblError = new();
 
+        // The outline around the username box.
         private Panel usernameBorder = null!;
+        
+        // The outline around the password box.
         private Panel passwordBorder = null!;
 
+        // True while a sign-in is in progress, so a second click is ignored.
         private bool signingIn;
 
         // Ticks once a second while a username is timed out, to show the countdown
@@ -29,6 +44,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
         // The startup password upgrade, still running in the background when the form opens
         private readonly Task passwordUpgrade;
 
+        // Creates the window. The sign-in button waits until the background password upgrade has finished.
         public LoginForm(DbContextOptions<TvScheduleContext> options, Task? passwordUpgrade = null)
         {
             this.options = options ?? throw new ArgumentNullException(nameof(options));
@@ -48,6 +64,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             BuildLoginScreen();
         }
 
+        // Builds the sign-in screen: the form on one side and the feature list on the other.
         private void BuildLoginScreen()
         {
             FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -260,6 +277,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             lockoutTimer.Tick += LockoutTimer_Tick;
         }
 
+        // Creates the bold label above an input field.
         private static Label createFieldLabel(string text)
         {
             Label label = Ui.Label(text, 10, true);
@@ -267,6 +285,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return label;
         }
 
+        // Creates the card that lists ChannelGuru's features.
         private static Panel createHighlights()
         {
             RoundedSurfacePanel card = new RoundedSurfacePanel
@@ -293,6 +312,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return card;
         }
 
+        // Adds one feature row to the card.
         private static void addHighlight(Panel card, int top, string iconName, string title, string description)
         {
             LoginFeatureRow feature = new LoginFeatureRow(iconName, title, description)
@@ -305,6 +325,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             card.Controls.Add(feature);
         }
 
+        // Shows or hides the characters of the password.
         private void TogglePasswordVisibility(
             object? sender, EventArgs e)
         {
@@ -322,6 +343,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Clears the error message and the red outlines when the user starts typing.
         private void ClearLoginError(object? sender, EventArgs e)
         {
             lblError.Text = "";
@@ -333,6 +355,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             passwordBorder.Invalidate();
         }
 
+        // Shows an error message. A wrong username or password also shakes the boxes.
         private void ShowLoginError(
             string message, bool invalidCredentials)
         {
@@ -345,6 +368,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             passwordBorder.Invalidate();
         }
 
+        // Signs the user in on a background thread, so the window does not freeze, then opens the dashboard. Shows a
+        // message when the sign-in fails or the username is timed out.
         private async void btnLogin_Click(
             object? sender, EventArgs e)
         {
@@ -506,18 +531,21 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Returns the "Try again in N seconds" message for a lockout.
         private static string LockoutMessage(TimeSpan wait)
         {
             int seconds = (int)Math.Ceiling(wait.TotalSeconds);
             return "Too many failed attempts. Try again in " + seconds + " seconds.";
         }
 
+        // Disables the sign-in button and starts the countdown.
         private void StartLockoutCountdown()
         {
             btnLogin.Enabled = false;
             lockoutTimer.Start();
         }
 
+        // Updates the countdown every second and enables the button again when the lockout ends.
         private void LockoutTimer_Tick(object? sender, EventArgs e)
         {
             TimeSpan wait = authentication.GetLockoutRemaining(txtUsername.Text);
@@ -535,6 +563,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             ClearLoginError(null, EventArgs.Empty);
         }
 
+        // Clears the password box and hides the password again.
         private void ResetPasswordField()
         {
             txtPassword.Clear();
@@ -544,6 +573,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             btnShowPassword.Image = Ui.SmallIcon("eye", "muted", 20);
         }
 
+        // Stops the window closing while a sign-in is in progress.
         protected override void OnFormClosing(
             FormClosingEventArgs e)
         {
@@ -558,6 +588,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             lockoutTimer.Stop();
         }
 
+        // Puts the cursor in the username box when the window opens.
         private void LoginForm_Load(object sender, EventArgs e)
         {
             ActiveControl = txtUsername;

@@ -3,23 +3,52 @@ namespace TvProgrammeSchedule.WinForms.Forms;
 // Keep the operation visible until it settles, then let the administrator review the result.
 internal sealed class CatalogueOperationDialog : Form
 {
+    // The heading text, for example "Importing".
     private readonly Label heading;
+
+    // The read-only box that shows progress messages.
     private readonly TextBox message;
+
+    // The progress bar.
     private readonly CatalogueProgressTrack progress;
+
+    // The button that cancels the running operation.
     private readonly Button cancel;
+
+    // The button that closes the dialog when the operation has finished.
     private readonly Button dismiss = Ui.Button("Close", true);
+
+    // The icon next to the heading.
     private readonly PictureBox icon;
+
+    // The animated tick shown when the operation succeeds.
     private readonly CheckmarkAnimation successIcon;
+
+    // The action that asks the running operation to stop.
     private readonly Action requestCancellation;
+
+    // True while the operation is running. The dialog cannot be closed then.
     private bool running;
+
+    // Ticks about every 16 ms to spin the loading icon.
     private readonly System.Windows.Forms.Timer spinnerTimer = new() { Interval = 16 };
+
+    // Measures the time for the spinner.
     private readonly System.Diagnostics.Stopwatch spinnerClock = new();
+
     // The window grows with the message up to this height; only longer text scrolls.
     private const int minimumMessageHeight = 44;
+
+    // The tallest the message box may grow, in pixels.
     private const int maximumMessageHeight = 220;
+
+    // The height of the header, in pixels.
     private const int headerHeight = 64;
+    
+    // The height of the footer, in pixels.
     private const int footerHeight = 66;
 
+    // Creates the dialog around the controls the Catalogue Manager provides.
     internal CatalogueOperationDialog(Label heading, TextBox message, CatalogueProgressTrack progress,
         Button cancel, Action requestCancellation)
     {
@@ -110,6 +139,7 @@ internal sealed class CatalogueOperationDialog : Form
         };
     }
 
+    // Shows the dialog in its "running" state, with the spinner and the Cancel button.
     internal void begin(Form? owner)
     {
         if (IsDisposed) return;
@@ -150,6 +180,7 @@ internal sealed class CatalogueOperationDialog : Form
         }
     }
 
+    // Switches the dialog to its "finished" state: a success tick or an error icon, and a Close button.
     internal void finish(bool proposalReady, bool success)
     {
         if (IsDisposed) return;
@@ -214,6 +245,7 @@ internal sealed class CatalogueOperationDialog : Form
         message.SetBounds(message.Left, top, message.Width, textHeight);
     }
 
+    // Stops the user from closing the dialog while the operation is still running.
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         if (e.CloseReason == CloseReason.UserClosing)

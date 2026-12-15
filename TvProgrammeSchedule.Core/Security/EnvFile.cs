@@ -1,9 +1,11 @@
-﻿namespace TvProgrammeSchedulingSystem.Security;
+namespace TvProgrammeSchedulingSystem.Security;
 
 // Loads KEY=VALUE lines from the nearest .env, searching up from startFolder.
 // Real environment variables win; values are set for this process only.
 public static class EnvFile
 {
+    // Loads KEY=VALUE lines from the nearest .env file into this process's environment variables, searching upwards
+    // from startFolder.
     public static void load(string startFolder)
     {
         DirectoryInfo? folder = new DirectoryInfo(startFolder);
