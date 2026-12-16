@@ -8,27 +8,46 @@ using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedule.Core.Services;
 
+// The numbers reported after an artwork refresh.
 public sealed class TmdbArtworkRefreshResult
 {
+    // How many movies got artwork.
     public int moviesUpdated { get; internal set; }
+
+    // How many series got artwork.
     public int seriesUpdated { get; internal set; }
+
+    // How many series had their genre filled in.
     public int seriesGenresUpdated { get; internal set; }
+
+    // How many episodes got artwork.
     public int episodesUpdated { get; internal set; }
+
+    // How many titles TMDB has no artwork for.
     public int unavailable { get; internal set; }
+
+    // How many records were changed or removed while the refresh was running, and so were skipped.
     public int changedOrRemoved { get; internal set; }
 }
 
+// Downloads missing artwork paths from TMDB for titles that have none.
 internal sealed class TmdbArtworkRefreshService
 {
+    // The database options used to open a new context.
     private readonly DbContextOptions<TvScheduleContext> options;
+    
+    // The TMDB client used to read artwork paths.
     private readonly TmdbApiClient apiClient;
 
+    // Creates the service with the database options and the TMDB client.
     internal TmdbArtworkRefreshService(DbContextOptions<TvScheduleContext> options, TmdbApiClient apiClient)
     {
         this.options = options;
         this.apiClient = apiClient;
     }
 
+    // Finds the titles with missing artwork, asks TMDB for their image paths and saves them. Reports progress as it
+    // goes.
     internal async Task<TmdbArtworkRefreshResult> refreshAsync(Action requireAdmin,
         IProgress<string>? progress, CancellationToken cancellationToken)
     {
@@ -142,6 +161,7 @@ internal sealed class TmdbArtworkRefreshService
         return result;
     }
 
+    // Calls TMDB for one item. Returns null when TMDB reports that it does not exist (HTTP 404).
     private static async Task<T?> fetchOrMissingAsync<T>(Func<Task<T>> fetch) where T : class
     {
         try
@@ -154,6 +174,7 @@ internal sealed class TmdbArtworkRefreshService
         }
     }
 
+    // Records an artwork path for an ID, or counts the title as unavailable when there is none.
     private static void collect(Dictionary<int, string> paths, int id, string? path, TmdbArtworkRefreshResult result)
     {
         if (path == null)
@@ -166,6 +187,7 @@ internal sealed class TmdbArtworkRefreshService
         }
     }
 
+    // Saves the artwork paths found, skipping any record that changed while the refresh was running.
     private async Task saveAsync(List<Programme> programmes, List<Series> series,
         Dictionary<int, string> programmePaths, Dictionary<int, string> seriesPaths, Dictionary<int, string> seriesGenres,
         TmdbArtworkRefreshResult result, Action requireAdmin, CancellationToken cancellationToken)

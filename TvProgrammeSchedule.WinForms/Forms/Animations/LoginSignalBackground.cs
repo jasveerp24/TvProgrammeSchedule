@@ -3,13 +3,22 @@ using System.Drawing.Drawing2D;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// The sign-in page's animated background: slow rings at the top right and waves at the bottom.
 internal sealed class LoginSignalBackground : FlowLayoutPanel
 {
+    // Ticks about every 33 ms to redraw the frame.
     private readonly System.Windows.Forms.Timer animationTimer = new() { Interval = 33 };
+
+    // Measures the time since the animation started.
     private readonly Stopwatch clock = new();
+
+    // The seconds already played, kept when the animation is paused.
     private double elapsed;
+    
+    // True once the control has been disposed.
     private bool animationDisposed;
 
+    // Creates the control with flicker-free painting.
     public LoginSignalBackground()
     {
         DoubleBuffered = true;
@@ -17,6 +26,7 @@ internal sealed class LoginSignalBackground : FlowLayoutPanel
         animationTimer.Tick += updateFrame;
     }
 
+    // Starts the animation, unless it is already running, hidden or switched off in Settings.
     public void start()
     {
         if (animationDisposed || animationTimer.Enabled || !Visible) return;
@@ -25,6 +35,7 @@ internal sealed class LoginSignalBackground : FlowLayoutPanel
         animationTimer.Start();
     }
 
+    // Pauses the animation and remembers how far it got.
     public void stop()
     {
         if (animationDisposed) return;
@@ -33,6 +44,7 @@ internal sealed class LoginSignalBackground : FlowLayoutPanel
         animationTimer.Stop();
     }
 
+    // Redraws the animated areas on each timer tick.
     private void updateFrame(object? sender, EventArgs e)
     {
         if (!Visible || !PreferencesService.animationsEnabled || !PreferencesService.device.animatedLoginBackground)
@@ -48,12 +60,14 @@ internal sealed class LoginSignalBackground : FlowLayoutPanel
         if (lower.Width > 0 && lower.Height > 0) Invalidate(lower);
     }
 
+    // Returns the area at the top right where the rings are drawn.
     private Rectangle upperArea()
     {
         int left = Math.Max(0, Width - 240);
         return new Rectangle(left, 0, Width - left, Math.Min(132, Height));
     }
 
+    // Returns the area at the bottom where the waves are drawn.
     private Rectangle lowerArea()
     {
         int top = Math.Max(0, Height - 48);
@@ -66,12 +80,14 @@ internal sealed class LoginSignalBackground : FlowLayoutPanel
         return new Rectangle(0, top, Width, Height - top);
     }
 
+    // Stops the animation when the control is hidden.
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
         if (!Visible) stop();
     }
 
+    // Draws the animated rings and waves, unless animations are off or high contrast is on.
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         base.OnPaintBackground(e);
@@ -91,6 +107,7 @@ internal sealed class LoginSignalBackground : FlowLayoutPanel
         }
     }
 
+    // Draws the slowly growing rings.
     private void paintRings(Graphics graphics, double seconds)
     {
         GraphicsState state = graphics.Save();
@@ -122,6 +139,7 @@ internal sealed class LoginSignalBackground : FlowLayoutPanel
         }
     }
 
+    // Draws the moving waves.
     private void paintWaves(Graphics graphics, double seconds)
     {
         Rectangle area = lowerArea();
@@ -165,6 +183,7 @@ internal sealed class LoginSignalBackground : FlowLayoutPanel
         }
     }
 
+    // Stops the timer when the control is closed.
     protected override void Dispose(bool disposing)
     {
         if (disposing && !animationDisposed)

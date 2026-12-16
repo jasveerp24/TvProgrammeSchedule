@@ -8,13 +8,17 @@ using TvProgrammeSchedulingSystem.Security;
 
 namespace TvProgrammeSchedulingSystem.Services;
 
+// Manages user accounts: listing, adding, editing, disabling, deleting and changing passwords. A cache of the users
+// sits in front of the database.
 public class UserService
 {
+    // The database options used to open a new context for each operation.
     private readonly DbContextOptions<TvScheduleContext> _options;
 
     // Holds the UserHashTable and both locks (see SnapshotCache for the locking rules)
     private readonly SnapshotCache<UserRecord> cache;
 
+    // Creates the service. Every copy in the cache has its password blanked, so hashes never enter the cache.
     public UserService(DbContextOptions<TvScheduleContext> options)
     {
         _options = options;
@@ -26,16 +30,21 @@ public class UserService
             user => CopyPublicUser(user)!);
     }
 
+    // Returns every user sorted by username. Passwords are never included.
     public async Task<List<UserRecord>> GetAllAsync()
     {
         UserRecord[] users = await cache.GetAllAsync();
         return users.OrderBy(user => user.Username).ToList();
     }
 
+    // Returns the user with this ID (without the password), or null when there is none.
     public Task<UserRecord?> GetByIdAsync(int id) => cache.GetByIdAsync(id);
 
+    // Reloads all users from the database, to pick up changes made elsewhere.
     public Task RefreshAsync() => cache.RefreshAsync();
 
+    // Adds a user. Checks the username, password and role, hashes the password away from the cache gate, then saves
+    // it. Throws an exception when the username is already taken.
     public async Task<UserRecord> AddAsync(
         string username,
         string password,
@@ -79,6 +88,8 @@ public class UserService
         });
     }
 
+    // Changes a user's username and role. Throws an exception when the new username is already taken. Returns false
+    // when the user no longer exists.
     public async Task<bool> UpdateAsync(
         int actingUserId,
         int id,
@@ -139,6 +150,8 @@ public class UserService
         });
     }
 
+    // Enables or disables an account. An administrator cannot disable their own account. Returns false when the user
+    // no longer exists.
     public async Task<bool> SetActiveAsync(
         int actingUserId,
         int id,
@@ -171,6 +184,8 @@ public class UserService
         });
     }
 
+    // Deletes an account. An administrator cannot delete their own account, and a user who created schedule entries
+    // cannot be deleted. Returns false when the user no longer exists.
     public async Task<bool> DeleteAsync(int actingUserId, int id)
     {
         if (id == actingUserId)
@@ -210,6 +225,7 @@ public class UserService
         });
     }
 
+    // Changes a user's own password after checking the current one. The new password must follow the password rules.
     public async Task ChangePasswordAsync(
         int userId,
         string currentPassword,
@@ -280,6 +296,8 @@ public class UserService
         });
     }
 
+    // Replaces any plain-text or old-format password with a current hash. Returns how many passwords were changed.
+    // Safe to run on every start.
     public async Task<int> UpgradeLegacyPasswordsAsync()
     {
         await using var db = new TvScheduleContext(_options);
@@ -294,6 +312,9 @@ public class UserService
         {
             var hashes = new string?[originalUsers.Length];
 
+            // Parallel loop adapted from Microsoft (2026f).
+            // Adapted to hash one user's password per iteration, using at most one thread per CPU core. Each
+            // iteration writes only its own array slot.
             // One password per CPU core at a time
             var options = new ParallelOptions
             {
@@ -357,6 +378,8 @@ public class UserService
         });
     }
 
+    // Finds an enabled user by username for sign-in. Reads the database directly, because the cache never holds the
+    // password hash.
     public async Task<User?> GetActiveUserByUsernameAsync(string username)
     {
         // Sign-in needs the real hash, which the cache never holds, so this reads SQL.
@@ -385,12 +408,14 @@ public class UserService
             role);
     }
 
+    // Reads every user from the database. Used to fill the cache.
     private async Task<List<UserRecord>> LoadAllAsync()
     {
         await using var db = new TvScheduleContext(_options);
         return await db.Users.AsNoTracking().ToListAsync();
     }
 
+    // Saves the changes. A clash with another change or a duplicate username becomes a friendly message.
     private static async Task SaveUserChangesAsync(
         TvScheduleContext db,
         bool deleting = false)
@@ -442,6 +467,7 @@ public class UserService
         };
     }
 
+    // Returns the username trimmed. Throws an exception when it is empty or longer than 50 characters.
     private static string ValidateUsername(string username)
     {
         if (string.IsNullOrWhiteSpace(username))
@@ -460,6 +486,7 @@ public class UserService
         return username;
     }
 
+    // Throws an exception when the role is not Viewer, Scheduler or Admin.
     private static void ValidateRole(UserRole role)
     {
         if (!Enum.IsDefined(role))

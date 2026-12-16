@@ -4,19 +4,40 @@ using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// A card on the schedule timeline that shows one broadcast. It changes colour when live, hovered or selected.
 internal sealed class ScheduleBroadcastCard : Button
 {
+    // The broadcast this card shows.
     internal readonly Schedule entry;
+
+    // The row (channel) the card is on.
     private readonly int rowIndex;
+
+    // Runs the colour change animation.
     private readonly UiMotion motion;
+
+    // The card's current background colour.
     private Color fill;
+
+    // True while the broadcast is on air now.
     private bool live;
+
+    // True while the card is the selected broadcast.
     private bool selected;
+
+    // True while the mouse is over the card.
     private bool hovered;
+
+    // True while the mouse button is held down on the card.
     private bool pressed;
+
+    // The number of the colour marker on the card, or -1 for none.
     private int marker = -1;
+    
+    // Loads and draws the programme's picture.
     private readonly BroadcastArtwork artwork;
 
+    // Creates the card for a broadcast on a channel row.
     public ScheduleBroadcastCard(Schedule entry, int rowIndex, ArtworkImageService imageService)
     {
         this.entry = entry;
@@ -36,16 +57,19 @@ internal sealed class ScheduleBroadcastCard : Button
         motion = new UiMotion(this);
     }
 
+    // Loads the programme's picture when the card is big enough to show it.
     internal void loadArtwork()
     {
         if (Width >= 160 && Height >= 42) artwork.load(entry.Programme, new Size(56, Height - 10));
     }
 
+    // Frees the picture so it does not use memory while the card is off screen.
     internal void releaseArtwork()
     {
         artwork.clear();
     }
 
+    // Marks the card as live or not and animates the colour change.
     internal void setLive(bool value)
     {
         if (live == value) return;
@@ -53,6 +77,7 @@ internal sealed class ScheduleBroadcastCard : Button
         animateColour();
     }
 
+    // Marks the card as selected or not and animates the colour change.
     internal void setSelected(bool value)
     {
         if (selected == value) return;
@@ -60,6 +85,7 @@ internal sealed class ScheduleBroadcastCard : Button
         Invalidate();
     }
 
+    // Sets the colour marker number and redraws the card.
     internal void setMarker(int value)
     {
         if (marker == value) return;
@@ -67,6 +93,8 @@ internal sealed class ScheduleBroadcastCard : Button
         Invalidate();
     }
 
+    // Returns the colour the card should have now: live, hovered, selected or normal. High-contrast mode uses system
+    // colours.
     private Color targetColour()
     {
         if (SystemInformation.HighContrast)
@@ -83,6 +111,7 @@ internal sealed class ScheduleBroadcastCard : Button
         return colour;
     }
 
+    // Fades the card from its current colour to its target colour.
     private void animateColour()
     {
         Color initial = fill;
@@ -94,6 +123,7 @@ internal sealed class ScheduleBroadcastCard : Button
         }, true);
     }
 
+    // Marks the card as hovered.
     protected override void OnMouseEnter(EventArgs e)
     {
         base.OnMouseEnter(e);
@@ -101,6 +131,7 @@ internal sealed class ScheduleBroadcastCard : Button
         animateColour();
     }
 
+    // Marks the card as not hovered.
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
@@ -109,6 +140,7 @@ internal sealed class ScheduleBroadcastCard : Button
         animateColour();
     }
 
+    // Marks the card as pressed when the left button goes down.
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
@@ -117,6 +149,7 @@ internal sealed class ScheduleBroadcastCard : Button
         animateColour();
     }
 
+    // Clears the pressed state when the mouse button is released.
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
@@ -124,6 +157,7 @@ internal sealed class ScheduleBroadcastCard : Button
         animateColour();
     }
 
+    // Clears the pressed state when the mouse capture is lost.
     protected override void OnMouseCaptureChanged(EventArgs e)
     {
         base.OnMouseCaptureChanged(e);
@@ -134,6 +168,7 @@ internal sealed class ScheduleBroadcastCard : Button
         }
     }
 
+    // Draws the card: background, picture, title, times and the live marker.
     protected override void OnPaint(PaintEventArgs e)
     {
         if (Width < 4 || Height < 4)

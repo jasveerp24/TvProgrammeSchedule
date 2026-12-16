@@ -4,12 +4,17 @@ using TvProgrammeSchedulingSystem.Models;
 
 namespace TvProgrammeSchedulingSystem.Services;
 
+// Stores and reads the images that users upload.
 public sealed class CustomArtworkService
 {
+    // The largest image file allowed, in bytes (5 MB).
     public const int maximumImageBytes = 5 * 1024 * 1024;
+    // The database options used to open a new context for each call.
     private readonly DbContextOptions<TvScheduleContext> options;
+    // The signed-in session, used to check the user may manage programmes.
     private readonly AuthenticationService session;
 
+    // Creates the service. Throws an exception when the options or the session are missing.
     public CustomArtworkService(DbContextOptions<TvScheduleContext> options, AuthenticationService session)
     {
         this.options = options ?? throw new ArgumentNullException(nameof(options));
@@ -41,6 +46,7 @@ public sealed class CustomArtworkService
         return artwork.imageId;
     }
 
+    // Returns the image with this ID, or null when there is none. The user must be allowed to view.
     public async Task<CustomArtwork?> getAsync(int imageId, CancellationToken cancellationToken = default)
     {
         Permissions.Require(Permissions.CanView(session));
@@ -77,6 +83,7 @@ public sealed class CustomArtworkService
         };
     }
 
+    // Throws an exception unless the file's first bytes match the stated image type (JPEG or PNG).
     internal static void validateHeader(byte[] bytes, string contentType)
     {
         byte[] pngHeader = { 137, 80, 78, 71, 13, 10, 26, 10 };

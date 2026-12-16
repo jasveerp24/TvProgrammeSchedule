@@ -3,6 +3,7 @@ namespace TvProgrammeSchedule.Core.Services;
 // One shared date range for every TMDB import check (fix A3).
 public static class TmdbDateLimits
 {
+    // The earliest date an import may use.
     public static readonly DateOnly firstDate = new DateOnly(AgentImportRequestValidator.firstYear, 1, 1);
 
     // End of the current year, so imports keep working after 2026.

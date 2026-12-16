@@ -2,22 +2,51 @@ using System.Drawing.Drawing2D;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// The button in the top corner that shows the user's name and role and opens the account menu (profile, settings,
+// sign out).
 internal sealed class AccountMenu : Button
 {
+    // The user's name.
     private readonly string displayName;
+
+    // The user's role, such as "Administrator".
     private readonly string role;
+
+    // Runs the hover animation.
     private readonly UiMotion hoverMotion;
+
+    // Runs the open and close animation of the arrow.
     private readonly UiMotion openMotion;
+
+    // The drop-down menu that opens under the button.
     private readonly AccountMenuPopup popup;
+
+    // The colour of the role label.
     private readonly Color roleColour;
+
+    // The colour of the round avatar.
     private readonly Color avatarColour;
+
+    // How strongly the button is highlighted by the mouse, from 0 to 1.
     private float hover;
+
+    // How far open the menu is, from 0 (closed) to 1 (open).
     private float openAmount;
+
+    // True when the profile page is the page being shown.
     private bool profileSelected;
+
+    // A time (in ticks) before which a click on the button is ignored, so closing the menu with a click does not open
+    // it again.
     private long suppressClickUntil;
+
+    // True while a mouse press that started on the button is being handled.
     private bool mouseGestureActive;
+
+    // True when that press closed the menu.
     private bool mouseGestureCloses;
 
+    // Creates the button with the user's details and what each menu item does.
     public AccountMenu(string displayName, string role, Action openProfile, Action openSettings, Action logout)
     {
         this.displayName = displayName;
@@ -55,6 +84,7 @@ internal sealed class AccountMenu : Button
         Click += delegate { toggleMenu(); };
     }
 
+    // Opens the menu, or closes it when it is open.
     private void toggleMenu()
     {
         if (mouseGestureActive && mouseGestureCloses)
@@ -66,12 +96,14 @@ internal sealed class AccountMenu : Button
         else popup.open(false);
     }
 
+    // Marks that the profile page is being shown, so the avatar looks selected.
     internal void setProfileSelected(bool value)
     {
         profileSelected = value;
         Invalidate();
     }
 
+    // Plays the open or close animation of the arrow.
     internal void setMenuOpen(bool value)
     {
         float target = 0;
@@ -84,6 +116,7 @@ internal sealed class AccountMenu : Button
         });
     }
 
+    // Ignores the click that follows a press which closed the menu.
     internal void suppressTriggerClick()
     {
         if (mouseGestureActive)
@@ -96,11 +129,20 @@ internal sealed class AccountMenu : Button
         }
     }
 
+    // Handles raw Windows messages so a click on the button while the menu is open closes it instead of opening it
+    // again.
     protected override void WndProc(ref Message message)
     {
+        // The Windows code for a left mouse button press.
         const int leftButtonDown = 0x0201;
+
+        // The Windows code for a left mouse button release.
         const int leftButtonUp = 0x0202;
+
+        // The Windows code for a left mouse button double-click.
         const int leftButtonDoubleClick = 0x0203;
+
+        // The Windows code sent when another window takes over the mouse.
         const int cancelMode = 0x001F;
 
         if ((message.Msg == leftButtonDown || message.Msg == leftButtonDoubleClick) && popup != null)
@@ -129,6 +171,7 @@ internal sealed class AccountMenu : Button
         }
     }
 
+    // Fades the hover highlight in or out.
     private void animateHover(float target)
     {
         float initial = hover;
@@ -139,10 +182,19 @@ internal sealed class AccountMenu : Button
         });
     }
 
+    // Starts the hover animation.
     protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); animateHover(1); }
+
+    // Starts the reverse animation.
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); animateHover(0); }
+
+    // Redraws the button to show the focus outline.
     protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+
+    // Redraws the button to hide the focus outline.
     protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+    
+    // Opens the menu when Up or Down is pressed.
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         suppressClickUntil = 0;
@@ -154,6 +206,7 @@ internal sealed class AccountMenu : Button
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
+    // Draws the avatar, the name, the role and the arrow.
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics graphics = e.Graphics;
@@ -214,6 +267,7 @@ internal sealed class AccountMenu : Button
         graphics.Restore(state);
     }
 
+    // Frees the menu when the button is closed.
     protected override void Dispose(bool disposing)
     {
         if (disposing)

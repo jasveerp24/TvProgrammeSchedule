@@ -1,29 +1,54 @@
-﻿using System.Globalization;
+using System.Globalization;
 using TvProgrammeSchedule.Core.Api;
 
 namespace TvProgrammeSchedule.Core.Services;
 
+// The limits for the small sample selection.
 public class TmdbPreviewOptions
 {
+    // The earliest release date allowed.
     public DateOnly minimumDate { get; set; } = new DateOnly(2015, 1, 1);
+
+    // The latest release date allowed.
     public DateOnly maximumDate { get; set; } = new DateOnly(2026, 11, 22);
+
+    // The most movies to select.
     public int maximumMovies { get; set; } = 12;
+
+    // The most series to select.
     public int maximumSeries { get; set; } = 3;
+
+    // The most episodes to select in total.
     public int maximumTotalEpisodes { get; set; } = 9;
+
+    // The most episodes to select from one series.
     public int maximumEpisodesPerSeries { get; set; } = 3;
+
+    // The most TMDB result pages to read for each genre.
     public int maximumPagesPerGenre { get; set; } = 2;
+
+    // The most seasons to look at for each series.
     public int maximumSeasonsPerSeries { get; set; } = 2;
 }
 
+// A selected series with the episodes chosen for it.
 public class TmdbSeriesPreview
 {
+    // The series' details.
     public TmdbSeriesDetails series { get; set; } = new();
+
+    // The chosen episodes.
     public List<TmdbEpisode> episodes { get; set; } = new();
 }
 
+// The titles chosen for an import: movies and series with their episodes. It is only held in memory until it is
+// saved.
 public class TmdbDatasetPreview
 {
+    // The chosen movies.
     public List<TmdbMovieDetails> movies { get; set; } = new();
+    
+    // The chosen series.
     public List<TmdbSeriesPreview> series { get; set; } = new();
 
     public int episodeCount
@@ -38,18 +63,22 @@ public class TmdbDatasetPreview
 // Collects a small representative sample. Does not write to a database or a file.
 public class TmdbDatasetPreviewService
 {
+    // The TMDB client used to download titles.
     private readonly TmdbApiClient apiClient;
 
+    // The movie genres to choose from, in order.
     private static readonly string[] movieCategories =
     {
         "Action", "Drama", "Comedy", "Animation", "Science Fiction", "Documentary", "Crime", "Romance"
     };
 
+    // The series genres to choose from, in order.
     private static readonly string[] seriesCategories =
     {
         "Drama", "Comedy", "Crime", "Animation", "Documentary", "Sci-Fi & Fantasy", "Reality"
     };
 
+    // Creates the service. Throws an exception when no TMDB client is given.
     public TmdbDatasetPreviewService(TmdbApiClient apiClient)
     {
         if (apiClient == null)
@@ -60,6 +89,8 @@ public class TmdbDatasetPreviewService
         this.apiClient = apiClient;
     }
 
+    // Chooses a small balanced selection of movies, series and episodes from TMDB, spread across genres and date
+    // periods.
     public async Task<TmdbDatasetPreview> buildPreviewAsync(
         TmdbPreviewOptions options, CancellationToken cancellationToken = default)
     {
@@ -78,6 +109,7 @@ public class TmdbDatasetPreviewService
         return preview;
     }
 
+    // Picks movies, a few from each genre and date period, until the limit is reached.
     private async Task selectMoviesAsync(
         TmdbDatasetPreview preview, TmdbPreviewOptions options,
         List<(DateOnly startDate, DateOnly endDate)> periods,
@@ -141,6 +173,7 @@ public class TmdbDatasetPreviewService
         }
     }
 
+    // Picks series, a few from each genre and date period, until the limit is reached.
     private async Task selectSeriesAsync(
         TmdbDatasetPreview preview, TmdbPreviewOptions options,
         List<(DateOnly startDate, DateOnly endDate)> periods,
@@ -219,6 +252,7 @@ public class TmdbDatasetPreviewService
         }
     }
 
+    // Picks the episodes of one series from its first seasons, up to the limits.
     private async Task<List<TmdbEpisode>> selectEpisodesAsync(
         TmdbSeriesDetails seriesDetails, TmdbPreviewOptions options,
         int remaining, HashSet<int> selectedEpisodeIds, CancellationToken cancellationToken)
@@ -267,6 +301,7 @@ public class TmdbDatasetPreviewService
         return selected;
     }
 
+    // Splits the date range into equal periods so the selection is spread over the years.
     private static List<(DateOnly startDate, DateOnly endDate)> getDatePeriods(TmdbPreviewOptions options)
     {
         List<(DateOnly startDate, DateOnly endDate)> periods = new();
@@ -304,6 +339,7 @@ public class TmdbDatasetPreviewService
         return periods;
     }
 
+    // Returns how many titles one period gets, sharing the total as evenly as possible.
     private static int getPeriodQuota(int totalCount, int periodCount, int periodIndex)
     {
         int quota = totalCount / periodCount;
@@ -317,6 +353,7 @@ public class TmdbDatasetPreviewService
         return quota;
     }
 
+    // Returns the TMDB ID of the genre with this name, or 0 when it is not in the list.
     private static int findGenreId(List<TmdbGenre> genres, string genreName)
     {
         foreach (TmdbGenre genre in genres)
@@ -330,28 +367,34 @@ public class TmdbDatasetPreviewService
         return 0;
     }
 
+    // Returns true when the movie has an ID, is not adult, has a title, a valid running time and a release date in
+    // range.
     private static bool isValidMovie(TmdbMovieDetails movie, DateOnly minimumDate, DateOnly maximumDate)
     {
         return movie.id > 0 && !movie.adult && isValidTitle(movie.title) &&
             isValidRuntime(movie.runtime) && isValidDate(movie.releaseDate, minimumDate, maximumDate);
     }
 
+    // Returns true when the series has an ID, is not adult, has a name and a first air date in range.
     private static bool isValidSeries(TmdbSeriesDetails series, DateOnly minimumDate, DateOnly maximumDate)
     {
         return series.id > 0 && !series.adult && isValidTitle(series.name) &&
             isValidDate(series.firstAirDate, minimumDate, maximumDate);
     }
 
+    // Returns true when the title has some text.
     private static bool isValidTitle(string? title)
     {
         return !string.IsNullOrWhiteSpace(title);
     }
 
+    // Returns true when the running time is between 1 and 1439 minutes.
     private static bool isValidRuntime(int? minutes)
     {
         return minutes.HasValue && minutes.Value >= 1 && minutes.Value <= 1439;
     }
 
+    // Returns true when the text is a yyyy-MM-dd date inside the allowed range.
     private static bool isValidDate(string? date, DateOnly minimumDate, DateOnly maximumDate)
     {
         if (string.IsNullOrWhiteSpace(date))
@@ -370,6 +413,7 @@ public class TmdbDatasetPreviewService
         return releaseDate >= minimumDate && releaseDate <= maximumDate;
     }
 
+    // Throws an exception when the options are missing or their limits are not valid.
     private static void validateOptions(TmdbPreviewOptions options)
     {
         if (options == null)

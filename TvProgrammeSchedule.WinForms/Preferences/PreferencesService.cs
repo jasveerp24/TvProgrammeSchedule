@@ -6,21 +6,38 @@ using Microsoft.Data.SqlClient;
 
 namespace TvProgrammeSchedule.WinForms.Preferences;
 
+// Loads, saves and applies the user's preferences. They are stored as JSON
 internal static class PreferencesService
 {
+    // The path of the preferences file.
     private static readonly string filePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ChannelGuru", "preferences.json");
+
+    // Writes the JSON file indented so it is easy to read.
     private static readonly JsonSerializerOptions jsonOptions = new() { WriteIndented = true };
+
+    // The settings currently held in memory.
     private static ApplicationPreferences stored = new();
+
+    // The settings used when no account is selected.
     private static readonly AccountPreferences defaultAccount = new();
+
+    // Identifies the database, so the same user ID in another database gets its own settings.
     private static string databaseScope = string.Empty;
+
+    // The key of the signed-in account's settings, or null when nobody is signed in.
     private static string? activeAccount;
+
+    // The page names the default landing page may be.
     private static readonly HashSet<string> landingPages = new(StringComparer.Ordinal)
     {
         "welcome", "schedule", "programmes", "series", "genres", "channels"
     };
 
+    // The settings that apply to this computer.
     internal static DevicePreferences device => stored.device;
+
+    // The settings of the signed-in account, or the defaults when nobody is signed in.
     internal static AccountPreferences account
     {
         get
@@ -32,8 +49,14 @@ internal static class PreferencesService
             return defaultAccount;
         }
     }
+    // A message about a problem reading the file, or null when it loaded fine.
     internal static string? loadNotice { get; private set; }
+
+    // True when animations are switched on here and Windows has not turned them off (menu animations off or high
+    // contrast on).
     internal static bool animationsEnabled => device.enableAnimations && SystemInformation.IsMenuAnimationEnabled && !SystemInformation.HighContrast;
+    
+    // The time format pattern for the chosen 12-hour or 24-hour setting.
     internal static string timePattern
     {
         get
@@ -43,6 +66,8 @@ internal static class PreferencesService
         }
     }
 
+    // Sets up the service for a database and loads the saved file. Accounts are tied to the database, not to
+    // usernames or passwords.
     internal static void initialize(string connectionString)
     {
         SqlConnectionStringBuilder builder = new(connectionString);
@@ -52,17 +77,20 @@ internal static class PreferencesService
         stored = readFile();
     }
 
+    // Selects the signed-in user's settings. The key is a hash of the database and the user ID.
     internal static void selectAccount(int userId)
     {
         string identity = databaseScope + "\n" + userId.ToString(CultureInfo.InvariantCulture);
         activeAccount = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
     }
 
+    // Forgets the selected account, for example after signing out.
     internal static void clearAccount()
     {
         activeAccount = null;
     }
 
+    // Formats a time using the chosen 12-hour or 24-hour pattern, optionally with seconds.
     internal static string formatTime(DateTime value, bool seconds = false)
     {
         string pattern = timePattern;
@@ -74,11 +102,13 @@ internal static class PreferencesService
         return value.ToString(pattern, CultureInfo.InvariantCulture);
     }
 
+    // Formats a date and time, such as "05 Dec 14:30", using the chosen time pattern.
     internal static string formatDateTime(DateTime value, string datePattern = "dd MMM")
     {
         return value.ToString(datePattern, CultureInfo.CurrentCulture) + " " + formatTime(value);
     }
 
+    // Fixes values that are not allowed, for example an unknown landing page becomes "welcome".
     private static AccountPreferences validate(AccountPreferences value)
     {
         if (!landingPages.Contains(value.defaultLandingPage)) value = value with { defaultLandingPage = "welcome" };
@@ -86,6 +116,7 @@ internal static class PreferencesService
         return value;
     }
 
+    // Reads the preferences file. A missing or broken file gives default settings.
     private static ApplicationPreferences readFile(bool forSave = false)
     {
         try
@@ -112,6 +143,8 @@ internal static class PreferencesService
         }
     }
 
+    // Saves the device and account settings. Writes a temporary file first and then swaps it in, so a crash never
+    // leaves a half-written file. Returns false and a message on failure.
     internal static bool trySave(DevicePreferences nextDevice, AccountPreferences nextAccount, out string message)
     {
         message = string.Empty;
@@ -159,6 +192,7 @@ internal static class PreferencesService
         }
     }
 
+    // Creates a tooltip that is switched on or off by the user's preference.
     internal static ToolTip createToolTip()
     {
         return new ToolTip { Active = account.showTooltips };

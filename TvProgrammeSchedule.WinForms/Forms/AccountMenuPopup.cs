@@ -5,39 +5,97 @@ using System.Runtime.InteropServices;
 
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// The drop-down menu under the account button with My Profile, Settings and Log Out. It slides open and has a soft
+// shadow.
 internal sealed class AccountMenuPopup : Form
 {
+    // The width of the menu, in pixels.
     private const int menuWidth = 248;
+
+    // The height of one menu row, in pixels.
     private const int rowHeight = 46;
+
+    // The space around the rows inside the menu, in pixels.
     private const int padding = 9;
+
+    // The space around the menu for the shadow, in pixels.
     private const int shadowMargin = 14;
+
+    // The height of the menu: three rows plus the padding.
     private const int menuHeight = rowHeight * 3 + padding * 2;
+
+    // The width of the whole picture including the shadow.
     private const int surfaceWidth = menuWidth + shadowMargin * 2;
+
+    // The height of the whole picture including the shadow.
     private const int surfaceHeight = menuHeight + shadowMargin * 2;
+
+    // The account button that opens this menu.
     private readonly AccountMenu trigger;
+
+    // The text of the three menu rows.
     private readonly string[] titles = { "My Profile", "Settings", "Log Out" };
+
+    // The icons of the three menu rows.
     private readonly Image?[] icons;
+
+    // What each row does when it is chosen.
     private readonly Action[] actions;
+
+    // Runs the slide animation.
     private readonly UiMotion movement;
+
+    // Runs the row highlight animation.
     private readonly UiMotion hoverMotion;
+
+    // A plain menu used when the fancy menu cannot be drawn.
     private readonly ContextMenuStrip fallback;
+
+    // How strongly each row is highlighted, from 0 to 1.
     private readonly float[] hoverLevels = new float[3];
+
+    // The see-through window that draws the menu and its shadow.
     private LayeredAccountSurface? surface;
+
+    // Where the menu is placed on the screen.
     private Point destination;
+
+    // How far open the menu is, from 0 (closed) to 1 (open).
     private float openAmount;
+
+    // True when the menu should be open.
     private bool wantsOpen;
+
+    // True while the menu is closing.
     private bool closing;
+
+    // True when the focus should go back to the account button after closing.
     private bool restoreFocus;
+
+    // True when drawing the fancy menu failed and the plain menu is used instead.
     private bool renderingFailed;
+
+    // True once the menu has been disposed.
     private bool disposed;
+
+    // The row the mouse or keyboard is on, or -1 for none.
     private int selectedIndex = -1;
+
+    // The row the mouse button was pressed on, or -1 for none.
     private int pressedIndex = -1;
+
+    // The action to run once the menu has closed.
     private Action? pendingAction;
+
+    // The window the menu belongs to, watched so the menu closes when it moves.
     private Form? observedOwner;
 
+    // True while the menu is open or about to open.
     internal bool isOpen => wantsOpen || fallback.Visible;
+    // True while the menu is closing and still visible.
     internal bool isClosing => closing && Visible;
 
+    // Creates the menu with what each row does.
     internal AccountMenuPopup(AccountMenu trigger, Action openProfile, Action openSettings, Action logout)
     {
         this.trigger = trigger;
@@ -87,6 +145,7 @@ internal sealed class AccountMenuPopup : Form
         }
     }
 
+    // Opens the menu under the account button. Uses the plain menu when the fancy one cannot be drawn.
     internal void open(bool keyboard)
     {
         if (disposed || pendingAction != null || wantsOpen || fallback.Visible) return;
@@ -130,6 +189,7 @@ internal sealed class AccountMenuPopup : Form
         animateMovement(1);
     }
 
+    // Shows the plain menu.
     private void showFallback()
     {
         wantsOpen = false;
@@ -138,6 +198,7 @@ internal sealed class AccountMenuPopup : Form
         fallback.Show(trigger, new Point(trigger.Width, trigger.Height), ToolStripDropDownDirection.BelowLeft);
     }
 
+    // Works out where the menu goes on the screen, flipped or shifted so it stays visible.
     private void calculateDestination()
     {
         Rectangle anchor = trigger.RectangleToScreen(trigger.ClientRectangle);
@@ -153,6 +214,7 @@ internal sealed class AccountMenuPopup : Form
             Math.Clamp(top, screen.Top, Math.Max(screen.Top, screen.Bottom - surfaceHeight)));
     }
 
+    // Starts watching the owner window, so the menu closes when the window moves.
     private void observeOwner(Form owner)
     {
         stopObservingOwner();
@@ -161,6 +223,7 @@ internal sealed class AccountMenuPopup : Form
         owner.Resize += triggerMoved;
     }
 
+    // Stops watching the owner window.
     private void stopObservingOwner()
     {
         if (observedOwner == null) return;
@@ -169,11 +232,13 @@ internal sealed class AccountMenuPopup : Form
         observedOwner = null;
     }
 
+    // Closes the menu when the owner window or the button moves.
     private void triggerMoved(object? sender, EventArgs e)
     {
         if (Visible && !disposed) hideImmediately(pendingAction != null);
     }
 
+    // Closes the menu, optionally giving the focus back to the account button.
     internal void dismiss(bool focusTrigger)
     {
         if (disposed) return;
@@ -193,6 +258,7 @@ internal sealed class AccountMenuPopup : Form
         animateMovement(0);
     }
 
+    // Slides the menu open or closed.
     private void animateMovement(float target)
     {
         float initial = openAmount;
@@ -206,6 +272,7 @@ internal sealed class AccountMenuPopup : Form
         }, true);
     }
 
+    // Hides the menu at once, optionally running the chosen action.
     private void hideImmediately(bool invokePendingAction)
     {
         movement.stop();
@@ -226,6 +293,7 @@ internal sealed class AccountMenuPopup : Form
         if (invokePendingAction && action != null && !trigger.IsDisposed) action();
     }
 
+    // Creates the see-through drawing surface. Returns false when it cannot be created.
     private bool prepareSurface()
     {
         try
@@ -241,6 +309,7 @@ internal sealed class AccountMenuPopup : Form
         }
     }
 
+    // Draws the menu in its current position and opacity. Returns false when it fails.
     private bool present()
     {
         if (surface == null || disposed) return false;
@@ -257,6 +326,7 @@ internal sealed class AccountMenuPopup : Form
         return false;
     }
 
+    // Switches to the plain menu after the fancy one failed.
     private void useFallback()
     {
         bool reopen = wantsOpen;
@@ -267,14 +337,17 @@ internal sealed class AccountMenuPopup : Form
         if (reopen && !trigger.IsDisposed && trigger.Visible) showFallback();
     }
 
+    // Returns the area of the menu body, inside the shadow margin.
     private Rectangle bodyBounds() => new(shadowMargin, shadowMargin, menuWidth, menuHeight);
 
+    // Returns the area of one row.
     private Rectangle rowBounds(int index)
     {
         return new Rectangle(shadowMargin + padding, shadowMargin + padding + index * rowHeight,
             menuWidth - padding * 2, rowHeight);
     }
 
+    // Returns the row under a point, or -1 when there is none.
     private int rowAt(Point position)
     {
         for (int index = 0; index < titles.Length; index++)
@@ -284,6 +357,7 @@ internal sealed class AccountMenuPopup : Form
         return -1;
     }
 
+    // Draws the menu, its shadow and its rows into a picture.
     private void renderSurface()
     {
         if (surface == null) return;
@@ -334,6 +408,7 @@ internal sealed class AccountMenuPopup : Form
         surface.copy(bitmap);
     }
 
+    // Draws an icon in a single colour.
     private static void drawIcon(Graphics graphics, Image image, Rectangle area, Color colour)
     {
         using ImageAttributes attributes = new();
@@ -346,6 +421,7 @@ internal sealed class AccountMenuPopup : Form
         graphics.DrawImage(image, area, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, attributes);
     }
 
+    // Highlights a row.
     private void selectRow(int index)
     {
         if (index == selectedIndex || closing || disposed) return;
@@ -364,6 +440,7 @@ internal sealed class AccountMenuPopup : Form
         if (index >= 0) AccessibilityNotifyClients(AccessibleEvents.Focus, index);
     }
 
+    // Chooses a row: closes the menu and then runs the row's action.
     private void chooseRow(int index)
     {
         if (!wantsOpen || index < 0 || index >= actions.Length) return;
@@ -371,8 +448,10 @@ internal sealed class AccountMenuPopup : Form
         dismiss(true);
     }
 
+    // Handles raw Windows messages so the shadow area does not receive clicks.
     protected override void WndProc(ref Message message)
     {
+        // The Windows code that asks which part of the window the mouse is over.
         const int nonClientHitTest = 0x0084;
         if (message.Msg == nonClientHitTest)
         {
@@ -388,9 +467,13 @@ internal sealed class AccountMenuPopup : Form
         base.WndProc(ref message);
     }
 
+    // Does not paint a background, because the see-through surface draws everything.
     protected override void OnPaintBackground(PaintEventArgs e) { }
+
+    // Does not paint, because the see-through surface draws everything.
     protected override void OnPaint(PaintEventArgs e) { }
 
+    // Highlights the row under the mouse.
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
@@ -400,12 +483,16 @@ internal sealed class AccountMenuPopup : Form
         selectRow(index);
     }
 
+    // Removes the highlight when the mouse leaves.
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); selectRow(-1); }
+
+    // Remembers which row the mouse button went down on.
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
         if (e.Button == MouseButtons.Left) pressedIndex = rowAt(e.Location);
     }
+    // Chooses the row when the mouse button is released on the same row it went down on.
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
@@ -416,6 +503,7 @@ internal sealed class AccountMenuPopup : Form
         pressedIndex = -1;
     }
 
+    // Closes the menu on Escape or Alt+F4, and moves the highlight with the arrow keys and Enter.
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         if (keyData == Keys.Escape || keyData == (Keys.Alt | Keys.F4))
@@ -446,6 +534,7 @@ internal sealed class AccountMenuPopup : Form
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
+    // Returns true while the left mouse button is held down.
     private static bool leftButtonPressed()
     {
         // Native activation can precede the managed mouse-down event.
@@ -454,9 +543,11 @@ internal sealed class AccountMenuPopup : Form
         return (Control.MouseButtons & MouseButtons.Left) != 0 || (GetAsyncKeyState(primaryButton) & 0x8000) != 0;
     }
 
+    // The Windows function that tells whether a key or mouse button is down.
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int virtualKey);
 
+    // Closes the menu when another window is clicked.
     protected override void OnDeactivate(EventArgs e)
     {
         base.OnDeactivate(e);
@@ -468,6 +559,7 @@ internal sealed class AccountMenuPopup : Form
         dismiss(false);
     }
 
+    // Stops the menu being closed by the user in the normal way. Only the code closes it.
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         if (!disposed && e.CloseReason == CloseReason.UserClosing)
@@ -478,34 +570,66 @@ internal sealed class AccountMenuPopup : Form
         base.OnFormClosing(e);
     }
 
+    // Creates the object that screen readers use to read the menu.
     protected override AccessibleObject CreateAccessibilityInstance() => new PopupAccessibleObject(this);
 
+    // Describes the menu to screen readers.
     private sealed class PopupAccessibleObject : Control.ControlAccessibleObject
     {
+        // The menu being described.
         private readonly AccountMenuPopup popup;
+
+        // Creates the description for a menu.
         internal PopupAccessibleObject(AccountMenuPopup popup) : base(popup) { this.popup = popup; }
+
+        // Tells screen readers this is a pop-up menu.
         public override AccessibleRole Role => AccessibleRole.MenuPopup;
+
+        // Tells screen readers how many rows there are.
         public override int GetChildCount() => popup.titles.Length;
+
+        // Returns the description of one row.
         public override AccessibleObject? GetChild(int index)
         {
             if (index < 0 || index >= GetChildCount()) return null;
             return new RowAccessibleObject(popup, this, index);
         }
+        // Returns the row that has the focus.
         public override AccessibleObject? GetFocused() => GetChild(popup.selectedIndex);
+
+        // Returns the row that is selected.
         public override AccessibleObject? GetSelected() => GetChild(popup.selectedIndex);
     }
 
+    // Describes one menu row to screen readers.
     private sealed class RowAccessibleObject : AccessibleObject
     {
+        // The menu the row belongs to.
         private readonly AccountMenuPopup popup;
+
+        // The description of the whole menu.
         private readonly AccessibleObject parent;
+
+        // The position of the row.
         private readonly int index;
+
+        // Creates the description of one row.
         internal RowAccessibleObject(AccountMenuPopup popup, AccessibleObject parent, int index)
         { this.popup = popup; this.parent = parent; this.index = index; }
+
+        // The row's text.
         public override string? Name { get => popup.titles[index]; set { } }
+
+        // Tells screen readers this is a menu item.
         public override AccessibleRole Role => AccessibleRole.MenuItem;
+
+        // The description of the whole menu.
         public override AccessibleObject Parent => parent;
+
+        // The row's area on the screen.
         public override Rectangle Bounds => popup.RectangleToScreen(popup.rowBounds(index));
+
+        // The action the row does for screen reader users.
         public override string DefaultAction => "Open";
         public override AccessibleStates State
         {
@@ -517,9 +641,11 @@ internal sealed class AccountMenuPopup : Form
                 return state;
             }
         }
+        // Chooses the row for a screen reader user.
         public override void DoDefaultAction() { popup.chooseRow(index); }
     }
 
+    // Stops the animations, frees the pictures and the see-through surface when the menu is closed.
     protected override void Dispose(bool disposing)
     {
         if (disposing && !disposed)
@@ -538,16 +664,32 @@ internal sealed class AccountMenuPopup : Form
     }
 }
 
+// A see-through window surface that is drawn once and shown with soft edges. It uses Windows functions to draw with
+// transparency.
 internal sealed class LayeredAccountSurface : IDisposable
 {
+    // The surface width in pixels.
     private readonly int width;
+
+    // The surface height in pixels.
     private readonly int height;
+
+    // The picture's pixels.
     private readonly byte[] pixels;
+
+    // The Windows drawing context in memory.
     private IntPtr memoryDc;
+
+    // The Windows bitmap that holds the picture.
     private IntPtr bitmap;
+
+    // The bitmap that was in the drawing context before.
     private IntPtr previousBitmap;
+
+    // A pointer to the bitmap's pixels.
     private IntPtr bits;
 
+    // Creates the surface with its size.
     internal LayeredAccountSurface(int width, int height)
     {
         this.width = width;
@@ -580,6 +722,7 @@ internal sealed class LayeredAccountSurface : IDisposable
         }
     }
 
+    // Copies a picture onto the surface.
     internal void copy(Bitmap source)
     {
         BitmapData data = source.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
@@ -598,6 +741,7 @@ internal sealed class LayeredAccountSurface : IDisposable
         }
     }
 
+    // Shows the surface in the window at a place and with an opacity. Returns false when it fails.
     internal bool show(IntPtr window, Point location, byte opacity)
     {
         NativePoint destination = new() { x = location.X, y = location.Y };
@@ -607,6 +751,7 @@ internal sealed class LayeredAccountSurface : IDisposable
         return UpdateLayeredWindow(window, IntPtr.Zero, ref destination, ref size, memoryDc, ref source, 0, ref blend, 2);
     }
 
+    // Frees the Windows drawing objects.
     public void Dispose()
     {
         if (memoryDc != IntPtr.Zero && previousBitmap != IntPtr.Zero) SelectObject(memoryDc, previousBitmap);
@@ -618,12 +763,19 @@ internal sealed class LayeredAccountSurface : IDisposable
         bits = IntPtr.Zero;
     }
 
+    // A point on the screen, as Windows expects it.
     [StructLayout(LayoutKind.Sequential)]
     private struct NativePoint { public int x; public int y; }
+
+    // A width and a height, as Windows expects them.
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeSize { public int width; public int height; }
+
+    // The settings for blending the picture with what is behind it.
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     private struct BlendFunction { public byte blendOp; public byte blendFlags; public byte sourceConstantAlpha; public byte alphaFormat; }
+
+    // The header that describes a bitmap to Windows.
     [StructLayout(LayoutKind.Sequential)]
     private struct BitmapInfoHeader
     {
@@ -634,21 +786,33 @@ internal sealed class LayeredAccountSurface : IDisposable
         public int xPixelsPerMeter, yPixelsPerMeter;
         public uint coloursUsed, coloursImportant;
     }
+    // The description of a bitmap, as Windows expects it.
     [StructLayout(LayoutKind.Sequential)]
     private struct BitmapInfo { public BitmapInfoHeader header; public uint colours; }
 
+    // The Windows function that creates a drawing context in memory.
     [DllImport("gdi32.dll", SetLastError = true)]
     private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+
+    // The Windows function that creates a bitmap with direct access to its pixels.
     [DllImport("gdi32.dll", SetLastError = true)]
     private static extern IntPtr CreateDIBSection(IntPtr dc, ref BitmapInfo info, uint usage, out IntPtr bits, IntPtr section, uint offset);
+
+    // The Windows function that selects an object into a drawing context.
     [DllImport("gdi32.dll", SetLastError = true)]
     private static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+
+    // The Windows function that deletes a bitmap.
     [DllImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DeleteObject(IntPtr obj);
+
+    // The Windows function that deletes a drawing context.
     [DllImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DeleteDC(IntPtr dc);
+    
+    // The Windows function that draws a window with per-pixel transparency.
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool UpdateLayeredWindow(IntPtr window, IntPtr destinationDc, ref NativePoint destination,

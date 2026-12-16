@@ -1,4 +1,4 @@
-﻿using Microsoft.Identity.Client;
+using Microsoft.Identity.Client;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace TvProgrammeSchedule.Core.Security
 {
+    // Checks that a new password is strong enough before it is hashed and saved.
     public static class PasswordValidator
     {
         // Matches test case TC_APP_020 ("at least 8 characters")
@@ -15,6 +16,8 @@ namespace TvProgrammeSchedule.Core.Security
         public static readonly string RulesSummary =
             MinimumPasswordLength + "+ characters with A–Z, a–z, 0–9 and a symbol";
 
+        // Throws an ArgumentException listing every rule the password breaks. Does nothing when the password is
+        // acceptable.
         public static void validatePassword(string password)
         {
             // Stop here: the checks below would crash on a null password

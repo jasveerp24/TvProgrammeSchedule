@@ -12,39 +12,97 @@ using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
-    // Task 20: Channel catalogue, filters, details, today's broadcasts and authorised CRUD.
+    // Channel catalogue, filters, details, today's broadcasts and authorised CRUD.
     public partial class ChannelForm : Form
     {
+        // The signed-in session.
         private readonly AuthenticationService session;
+
+        // The service that reads and changes channels.
         private readonly ChannelService channelService;
+
+        // The service that reads the broadcasts of a channel.
         private readonly ScheduleService scheduleService;
+
+        // True when the user may add, edit and delete channels.
         private readonly bool canEdit;
+
+        // The table of channels.
         private readonly DataGridView grid = Ui.Grid();
+
+        // The search box above the table.
         private readonly TextBox search = Ui.TextBox("Search channels");
+
+        // The filter that shows only one time zone.
         private readonly ComboBox timezoneFilter = Ui.Combo("All Timezones");
+
+        // The text box for the channel's name.
         private readonly TextBox name = Ui.TextBox("Channel name");
+
+        // The box for the channel number.
         private readonly NumericUpDown number = new NumericUpDown();
+
+        // The drop-down for the time zone.
         private readonly ComboBox timezone = Ui.Combo();
+
+        // The heading of the editor card.
         private readonly Label editorTitle = Ui.Label("Channel details", 11, true);
+
+        // The list of broadcasts of the selected channel.
         private readonly ListBox associated = new ListBox();
+
+        // The message shown when the channel has no broadcasts or they could not be loaded.
         private readonly Label emptyMessage = Ui.Label("", 9, false);
+
+        // Every channel loaded from the service.
         private List<Channel> allChannels = new List<Channel>();
+
+        // The service that reads the genres.
         private readonly GenreService genreService;
+
+        // Loads the channels and the genres together.
         private readonly ChannelPageDataLoader pageDataLoader;
+
+        // The tick boxes for the genres the channel carries.
         private readonly CheckedListBox genreChoices = new CheckedListBox();
+
+        // The Save button.
         private Button? saveButton;
+
+        // The Clear button.
         private Button? clearButton;
+
+        // The Add channel button.
         private Button? addChannelButton;
+
+        // A counter that lets the form ignore results of out-of-date requests.
         private int selectionVersion;
+
+        // True while the genre list is loading.
         private bool genresLoading;
+
+        // True while the channels are loading.
         private bool loading;
+
+        // True while a save is running.
         private bool saving;
+
+        // How long the last load took.
         private TimeSpan lastLoadDuration;
+
+        // The ID of the channel being edited, or 0 when adding a new one.
         private int editingId;
+
+        // Animates the editor heading.
         private EditorTransition editorMotion = null!;
+
+        // True once the editor has been set up.
         private bool editorInitialized;
+        
+        // True while the table is being refreshed by code, so selection events are ignored.
         private bool refreshing;
 
+        // Creates the page for the signed-in user. Requires permission to view.
         public ChannelForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> options)
         {
             InitializeComponent();
@@ -88,6 +146,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             Load += async delegate { await LoadChannelsAsync(); };
         }
 
+        // Builds the bar with the search box, the time zone filter and the Add button.
         private Panel BuildFilterBar()
         {
             Panel filter = Ui.FilterPanel();
@@ -110,6 +169,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return filter;
         }
 
+        // Builds the editor card with its fields, the genre list and the broadcasts list.
         private Panel BuildEditor()
         {
             Panel body = new Panel
@@ -179,6 +239,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             return editorCard;
         }
 
+        // Loads the channels and genres in the background. Skips the load when one is already running. Returns true
+        // on success.
         private async Task<bool> LoadChannelsAsync(bool refresh = false)
         {
             // A page refresh already in progress owns the page snapshot. Avoid stacking
@@ -237,6 +299,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Switches the table and the buttons off while a load or a save is running.
         private void UpdateBusyState()
         {
             bool operationBusy = loading || saving;
@@ -257,6 +320,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
                 addChannelButton.Enabled = canEdit && !operationBusy;
         }
 
+        // Fills the time zone filter with the time zones that the channels use, from west to east.
         private void FillTimezones()
         {
             // Timezones in use, west to east
@@ -271,6 +335,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             else timezoneFilter.SelectedItem = "All Timezones";
         }
 
+        // Fills the table with the channels that match the search and the time zone filter.
         private void RefreshGrid(bool reloadEditor = false)
         {
             if (timezoneFilter.SelectedItem == null) return;
@@ -319,11 +384,13 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (reloadEditor) editorInitialized = true;
         }
 
+        // Returns the channel that is selected in the table, or null.
         private Channel? Selected()
         {
             return grid.CurrentRow?.Tag as Channel;
         }
 
+        // Shows the channel that is selected in the table.
         private void ShowSelected()
         {
             Channel? channel = Selected();
@@ -332,6 +399,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             showRecord(channel);
         }
 
+        // Shows a channel in the editor and loads its genres and broadcasts.
         private void showRecord(Channel channel)
         {
             editingId = channel.ChannelId;
@@ -344,6 +412,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             _ = FillGenresAsync(channel.ChannelId);
         }
 
+        // Loads and lists the broadcasts of a channel.
         private async void FillBroadcasts(int channelId)
         {
             associated.Items.Clear();
@@ -370,12 +439,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Clears the editor so a new channel can be typed.
         private void startAdding()
         {
             ClearEditor();
             name.Focus();
         }
 
+        // Empties the editor fields and switches to add mode.
         private void ClearEditor()
         {
             bool wasRefreshing = refreshing;
@@ -409,6 +480,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             UpdateBusyState();
         }
 
+        // Saves the channel as a new channel or as changes to the one being edited, with its genres. Shows a message
+        // when something is wrong.
         private async void Save(object? sender, EventArgs e)
         {
             if (saving) return;
@@ -452,6 +525,8 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Loads the genres in the background and ticks the ones the channel carries. A newer request makes an older
+        // one stop.
         private async Task FillGenresAsync(int channelId)
         {
             int version = ++selectionVersion;
@@ -483,6 +558,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Handles a click on the Edit or Delete button in a table row.
         private async void GridAction(object? sender, DataGridViewCellEventArgs e)
         {
             if (e.RowIndex < 0 || e.ColumnIndex < 0 || !canEdit || loading || saving) return;

@@ -1,4 +1,4 @@
-﻿using System.Net.Http;
+using System.Net.Http;
 using TvProgrammeSchedule.Core.Api;
 using TvProgrammeSchedule.Core.Services;
 using TvProgrammeSchedule.WinForms.Artwork;
@@ -9,38 +9,97 @@ namespace TvProgrammeSchedule.WinForms.Forms;
 // The criteria and proposal share one workspace. The import and approval workflow is unchanged.
 public sealed partial class CatalogueManagerForm
 {
+    // The content type choice that imports movies only.
     private const string movieChoice = "Movies";
+
+    // The content type choice that imports series only.
     private const string seriesChoice = "TV Series";
+
+    // The content type choice that imports both.
     private const string bothChoice = "Both";
 
+    // The drop-down that chooses movies, series or both.
     private readonly ComboBox contentType = Ui.Combo(bothChoice, movieChoice, seriesChoice);
+
+    // The genre picker for movies.
     private readonly GenrePicker movieGenre = new GenrePicker();
+
+    // The genre picker for series.
     private readonly GenrePicker seriesGenre = new GenrePicker();
+
+    // The drop-down for the first release year.
     private readonly ComboBox yearFrom = Ui.Combo();
+
+    // The drop-down for the last release year.
     private readonly ComboBox yearTo = Ui.Combo();
+
+    // The box for how many movies to import.
     private readonly NumericUpDown movieCount = new NumericUpDown { Minimum = 0, Maximum = AgentImportRequestValidator.maximumMovies, Value = 20 };
+    
+    // The box for how many series to import.
     private readonly NumericUpDown seriesCount = new NumericUpDown { Minimum = 0, Maximum = AgentImportRequestValidator.maximumSeries, Value = 5 };
+
+    // The box for how many episodes to import from each series.
     private readonly NumericUpDown episodesPerSeries = new NumericUpDown { Minimum = 1, Maximum = AgentImportRequestValidator.maximumEpisodesPerSeries, Value = 6 };
+
+    // The optional text box where the administrator describes what they want.
     private readonly TextBox description = Ui.TextBox("e.g. Spider-Man, Japanese anime, rating 7+");
+
+    // The text box where the administrator types a whole request in one sentence for "Fill form".
     private readonly TextBox wishBox = Ui.TextBox("e.g. 10 anime films rated 7+");
+
+    // The button that asks the AI to fill the form from the sentence.
     private readonly Button fillFormButton = Ui.Button("Fill form", false);
+
+    // The button that applies the genre the AI suggested.
     private readonly Button suggestGenreButton = Ui.Button("Apply suggested genre", false);
+
+    // The label that shows whether Gemini is configured.
     private readonly Label geminiLabel = Ui.Label("", 8, false);
+
+    // The line that summarises the proposal.
     private readonly Label proposalStats = Ui.Label("No proposal yet", 9, true);
+
+    // The button that shows the proposal's details.
     private readonly Button detailsButton = Ui.Button("Details", false);
+
+    // The button that shows the proposal's titles and artwork.
     private readonly Button titlesButton = Ui.Button("Titles & artwork", false);
+
+    // The table behind the titles view.
     private readonly DataGridView previewGrid = Ui.Grid();
+
+    // The cards that show the proposed titles.
     private CatalogueCardView? previewView;
+
+    // The message shown before there is a proposal.
     private Panel? proposalPlaceholder;
+
+    // The layout that holds the proposal.
     private TableLayoutPanel? proposalLayout;
+
+    // The three numbers (movies, series and episodes) in the proposal.
     private readonly Label[] proposalCounts = { Ui.Label("0", 14, true), Ui.Label("0", 14, true), Ui.Label("0", 14, true) };
+
+    // The heading of the empty proposal message.
     private Label? emptyProposalTitle;
+
+    // The text of the empty proposal message.
     private Label? emptyProposalDetail;
+
+    // The text shown before there is a proposal. It says nothing is imported until the administrator approves.
     private const string emptyProposalMessage = "Choose your criteria and run the agent. Nothing is imported until you approve.";
+
+    // The height of the criteria card, in pixels.
     private int criteriaHeight = 450;
+
+    // The height of the proposal card, in pixels.
     private const int proposalHeight = 440;
+
+    // The buttons that choose the content type.
     private readonly List<Button> contentButtons = new List<Button>();
 
+    // Returns the height of the workspace for the current width.
     private int agentWorkspaceHeight(int width)
     {
         int resultHeight = proposalHeight;
@@ -48,18 +107,38 @@ public sealed partial class CatalogueManagerForm
         if (width < 820) return criteriaHeight + resultHeight + 26;
         return Math.Max(criteriaHeight, resultHeight) + 8;
     }
+    // True once the genres have been loaded from TMDB.
     private bool genresLoaded;
+
+    // True when the titles view of the proposal is showing.
     private bool proposalVisible;
+
+    // The button that runs the AI agent.
     private readonly Button runAgentButton = Ui.IconButton("Run AI Agent", "sparkles", true, "white");
+
+    // The button that builds a proposal from the form only, without the AI.
     private readonly Button runWithoutAiButton = Ui.Button("Run without AI", false);
+
+    // The read-only box that shows the proposal's details.
     private readonly TextBox proposalBox = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Color.White };
+   
+    // The button that approves the proposal and starts the import.
     private readonly Button approveButton = Ui.IconButton("Approve import", "check", true, "white");
+
+    // The button that goes back to the form to change the criteria.
     private readonly Button adjustButton = Ui.Button("Adjust", false);
+
+    // The button that throws the proposal away.
     private readonly Button discardButton = Ui.Button("Cancel", false);
+
+    // The proposal waiting for the administrator's decision, or null.
     private AgentImportProposal? currentProposal;
+    
+    // The log that records every run.
     private readonly AgentRunLog runLog = new AgentRunLog(AgentRunLog.defaultFilePath());
     private AgentRunRecord? currentRun;   // the run waiting for Approve, Adjust or Cancel
 
+    // Builds the agent tab: the criteria card on one side and the proposal card on the other.
     private Control buildAgentTab()
     {
         Panel workspace = Ui.Card();
@@ -115,6 +194,7 @@ public sealed partial class CatalogueManagerForm
         return workspace;
     }
 
+    // Builds the criteria card with all the form fields.
     private Panel buildCriteriaCard()
     {
         Panel card = new Panel { BackColor = Color.White, Margin = Padding.Empty };
@@ -257,6 +337,7 @@ public sealed partial class CatalogueManagerForm
         return suggestions;
     }
 
+    // Shows the "Apply suggested genre" button when the AI suggested a genre that is not ticked yet.
     private void updateGenreSuggestion()
     {
         if (IsDisposed || suggestGenreButton.IsDisposed) return;
@@ -277,6 +358,7 @@ public sealed partial class CatalogueManagerForm
         }
     }
 
+    // Highlights the content type button that is chosen.
     private void updateContentButtons()
     {
         foreach (Button button in contentButtons)
@@ -296,6 +378,7 @@ public sealed partial class CatalogueManagerForm
         }
     }
 
+    // Builds the proposal card with the counts, the details box and the titles view.
     private Panel buildProposalCard()
     {
         Panel card = new Panel { BackColor = Color.White, Margin = Padding.Empty };
@@ -405,11 +488,13 @@ public sealed partial class CatalogueManagerForm
         return card;
     }
 
+    // Selects a title in the titles view.
     private void selectPreviewTitle(int id)
     {
         previewView?.setSelected(id);
     }
 
+    // Switches the proposal card between the details view and the titles view.
     private void showProposalView(bool showTitles)
     {
         if (previewView == null) return;
@@ -442,6 +527,7 @@ public sealed partial class CatalogueManagerForm
         }
     }
 
+    // Shows the empty message or the proposal, depending on whether there is a proposal.
     private void updateProposalPresentation()
     {
         if (proposalPlaceholder == null || emptyProposalTitle == null || emptyProposalDetail == null || previewView == null) return;
@@ -485,6 +571,7 @@ public sealed partial class CatalogueManagerForm
         }
     }
 
+    // Formats a rating as "7.80/10", or a dash when there is none.
     private static string formatPreviewRating(decimal? rating)
     {
         if (rating.HasValue && rating.Value > 0)
@@ -494,6 +581,7 @@ public sealed partial class CatalogueManagerForm
         return "Not rated";
     }
 
+    // Returns the first path that is a valid TMDB image path, or null.
     private static string? choosePath(params string?[] paths)
     {
         foreach (string? path in paths)
@@ -506,6 +594,7 @@ public sealed partial class CatalogueManagerForm
         return null;
     }
 
+    // Fills the titles view with the movies and series of the proposal.
     private void fillPreview(TmdbDatasetPreview? preview)
     {
         if (previewView == null) return;
@@ -568,6 +657,7 @@ public sealed partial class CatalogueManagerForm
         }
     }
 
+    // Fills a genre picker with the genres from TMDB.
     private static void fillGenres(GenrePicker list, List<TmdbGenre> genres)
     {
         List<(int id, string name)> choices = new List<(int id, string name)>();
@@ -581,6 +671,7 @@ public sealed partial class CatalogueManagerForm
         list.setChoices(choices);
     }
 
+    // Reads the form into a request. Throws an exception when a value is missing.
     private AgentImportRequest readCriteria()
     {
         AgentImportRequest request = new AgentImportRequest
@@ -665,6 +756,7 @@ public sealed partial class CatalogueManagerForm
         });
     }
 
+    // Returns the genres of a picker as a list.
     private static List<TmdbGenre> genresIn(GenrePicker list)
     {
         List<TmdbGenre> genres = new List<TmdbGenre>();
@@ -691,6 +783,7 @@ public sealed partial class CatalogueManagerForm
         description.Text = "";
     }
 
+    // Copies the values the AI chose into the form fields.
     private void applyFilledForm(AgentImportRequest form)
     {
         string choice = bothChoice;
@@ -719,12 +812,14 @@ public sealed partial class CatalogueManagerForm
         description.Text = form.description;
     }
 
+    // Creates the agent service with the TMDB client.
     private CatalogueAgentService createAgent()
     {
         return new CatalogueAgentService(session, options,
             new TmdbApiClient(httpClient, Environment.GetEnvironmentVariable(tokenVariable)));
     }
 
+    // Checks the form and runs the agent, with or without AI, in the background. Shows the proposal when it is ready.
     private async Task runImportAsync(bool useAi)
     {
         if (operationCancellation != null)
@@ -845,6 +940,7 @@ public sealed partial class CatalogueManagerForm
         if (!IsDisposed) updateAgentButtons();
     }
 
+    // Describes the proposal in plain English for the details box, including what could not be applied.
     private string describeProposal(AgentImportRequest request, AgentImportProposal proposal)
     {
         List<string> lines = new List<string>();
@@ -949,6 +1045,7 @@ public sealed partial class CatalogueManagerForm
         return string.Join("\r\n", lines);
     }
 
+    // Returns a short plain-English name for a match type and its text.
     private static string describeMatch(string kind, string text)
     {
         if (kind == "anime") return "Animation (approximate anime)";
@@ -960,6 +1057,7 @@ public sealed partial class CatalogueManagerForm
         return kind + ": " + text;
     }
 
+    // Imports the approved proposal in the background and writes the result to the run log.
     private async Task approveAsync()
     {
         if (currentProposal == null || currentProposal.manifest == null || operationCancellation != null)
@@ -1050,6 +1148,7 @@ public sealed partial class CatalogueManagerForm
         return run;
     }
 
+    // Writes the decision to the run log and ends the current run.
     private void closeRun(string decision)
     {
         if (currentRun != null)
@@ -1060,6 +1159,7 @@ public sealed partial class CatalogueManagerForm
         }
     }
 
+    // Records the run in the log file with the decision. A problem writing the file is ignored.
     private void writeRun(AgentRunRecord run, string decision)
     {
         run.decision = decision;
@@ -1077,6 +1177,7 @@ public sealed partial class CatalogueManagerForm
         }
     }
 
+    // Clears the proposal and shows a message in the details box.
     private void clearProposal(string message)
     {
         currentProposal = null;
@@ -1088,6 +1189,7 @@ public sealed partial class CatalogueManagerForm
         updateAgentButtons();
     }
 
+    // Enables or disables the agent buttons depending on whether an operation is running.
     private void updateAgentButtons()
     {
         bool idle = operationCancellation == null;

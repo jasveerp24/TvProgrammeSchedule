@@ -1,18 +1,37 @@
 namespace TvProgrammeSchedule.WinForms.Forms;
 
+// The About / Credits page: what ChannelGuru is, who made it, the sources it uses and its policies.
 internal sealed class AboutCreditsForm : Form
 {
+    // The width of the icon column in the credits list, in pixels.
     private const int creditIconColumnWidth = 94;
+
+    // The scrolling area that holds the page.
     private readonly Panel scroll = new BufferedAboutPanel() { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Ui.Background };
     private readonly List<(Label label, int inset)> wrappingLabels = new();
+
+    // The panel inside the scroll area that holds the sections.
     private readonly Panel content = new BufferedAboutPanel { BackColor = Ui.Background };
+
+    // The stack of sections.
     private TableLayoutPanel? sections;
+
+    // The section that holds the policies.
     private RoundedSurfacePanel? policySection;
+
+    // The header row of the policies section.
     private TableLayoutPanel? policyHeader;
+
+    // The list of policies that open and close.
     private PolicyAccordionHost? policyRows;
+
+    // True while the text is being fitted to the width, to stop a repeat.
     private bool fitting;
+    
+    // True while the content is being arranged, to stop a repeat.
     private bool arranging;
 
+    // Creates the page and builds its sections.
     public AboutCreditsForm()
     {
         Dock = DockStyle.Fill;
@@ -36,6 +55,7 @@ internal sealed class AboutCreditsForm : Form
         fitText();
     }
 
+    // Builds the page heading.
     private static Panel buildHeading()
     {
         Panel heading = new() { Height = 70, BackColor = Ui.Background, Margin = Padding.Empty };
@@ -51,6 +71,7 @@ internal sealed class AboutCreditsForm : Form
         return heading;
     }
 
+    // Builds the dark introduction banner at the top.
     private TableLayoutPanel buildHero()
     {
         TableLayoutPanel hero = createStack(Ui.Navy, new Padding(26));
@@ -75,6 +96,7 @@ internal sealed class AboutCreditsForm : Form
         return hero;
     }
 
+    // Builds the "About ChannelGuru" section.
     private TableLayoutPanel buildAbout()
     {
         TableLayoutPanel section = createSection("About ChannelGuru", "info", "blue");
@@ -96,6 +118,7 @@ internal sealed class AboutCreditsForm : Form
         return section;
     }
 
+    // Adds one feature tile to the grid of features.
     private static void addFeature(TableLayoutPanel features, int column, int row, string icon, string colour, string text, string description)
     {
         Color background = ColorTranslator.FromHtml("#F1F6FD");
@@ -104,6 +127,7 @@ internal sealed class AboutCreditsForm : Form
         features.Controls.Add(tile, column, row);
     }
 
+    // Builds the credits and acknowledgements, including the TMDB attribution.
     private TableLayoutPanel buildCredits()
     {
         TableLayoutPanel section = createSection("Credits & acknowledgements", "award", "blue");
@@ -138,6 +162,7 @@ internal sealed class AboutCreditsForm : Form
         return section;
     }
 
+    // Builds the round icon tile for a credit.
     private static Panel creditIcon(string icon, string colour)
     {
         Color background = Ui.PaleBlue;
@@ -147,6 +172,7 @@ internal sealed class AboutCreditsForm : Form
         return tile;
     }
 
+    // Adds one credit row with an icon, a title, a description and an optional link.
     private void addCredit(TableLayoutPanel section, Control icon, string title, string description, string? url)
     {
         TableLayoutPanel row = new()
@@ -168,6 +194,7 @@ internal sealed class AboutCreditsForm : Form
         addRow(section, row, 8);
     }
 
+    // Builds the policies section with its "expand all" control.
     private RoundedSurfacePanel buildPolicies()
     {
         RoundedSurfacePanel section = new() { BackColor = Color.White, cornerRadius = 14, cornerBorder = Ui.Border };
@@ -214,6 +241,7 @@ internal sealed class AboutCreditsForm : Form
         return section;
     }
 
+    // Adds one policy row to the list.
     private static PolicyAccordionAnimation addPolicy(PolicyAccordionHost host, string title, string summary, string description, string iconName, string iconColour)
     {
         PolicyAccordionAnimation row = new(title, summary, description, iconName, iconColour);
@@ -221,6 +249,7 @@ internal sealed class AboutCreditsForm : Form
         return row;
     }
 
+    // Copies a contact detail to the clipboard. Does nothing when the clipboard is busy.
     private static void copyContactDetail(string value)
     {
         try
@@ -233,6 +262,7 @@ internal sealed class AboutCreditsForm : Form
         }
     }
 
+    // Creates a clickable link that opens the address in the browser.
     private static LinkLabel createCreditLink(string url)
     {
         LinkLabel link = new() { Text = url + "  ↗", AutoSize = true, LinkColor = Ui.Blue,
@@ -264,6 +294,7 @@ internal sealed class AboutCreditsForm : Form
         return link;
     }
 
+    // Creates an empty vertical stack with a background colour and padding.
     private static TableLayoutPanel createStack(Color colour, Padding padding)
     {
         TableLayoutPanel stack = new BufferedAboutStack()
@@ -275,6 +306,7 @@ internal sealed class AboutCreditsForm : Form
         return stack;
     }
 
+    // Creates a section card with an icon and a title.
     private static TableLayoutPanel createSection(string title, string iconName, string iconColour)
     {
         TableLayoutPanel section = createStack(Color.White, new Padding(26));
@@ -293,6 +325,7 @@ internal sealed class AboutCreditsForm : Form
         return section;
     }
 
+    // Adds a control to the bottom of a stack.
     private static void addRow(TableLayoutPanel stack, Control control, int spacing)
     {
         int index = stack.RowCount++;
@@ -302,6 +335,7 @@ internal sealed class AboutCreditsForm : Form
         stack.Controls.Add(control, 0, index);
     }
 
+    // Adds a paragraph of text to a stack.
     private void addText(TableLayoutPanel stack, string text, int size, bool bold, Color colour, int spacing, int inset = 0)
     {
         Label label = Ui.Label(text, size, bold);
@@ -310,6 +344,7 @@ internal sealed class AboutCreditsForm : Form
         addRow(stack, label, spacing);
     }
 
+    // Adds a thin dividing line to a stack.
     private static void addDivider(TableLayoutPanel stack)
     {
         Panel line = new() { Height = 1, BackColor = Ui.Border };
@@ -320,6 +355,7 @@ internal sealed class AboutCreditsForm : Form
         stack.Controls.Add(line, 0, index);
     }
 
+    // Sizes the text blocks so they wrap correctly at the current width.
     private void fitText()
     {
         if (sections == null || policySection == null || policyHeader == null || policyRows == null || fitting) return;
@@ -369,6 +405,7 @@ internal sealed class AboutCreditsForm : Form
         arrangeContent();
     }
 
+    // Places the sections one under the other for the current width.
     private void arrangeContent()
     {
         if (fitting || arranging || sections == null || policySection == null || policyHeader == null || policyRows == null) return;
@@ -393,8 +430,10 @@ internal sealed class AboutCreditsForm : Form
 
 }
 
+// A panel that paints without flicker.
 internal sealed class BufferedAboutPanel : Panel
 {
+    // Creates the panel with double buffering switched on.
     public BufferedAboutPanel()
     {
         DoubleBuffered = true;
@@ -402,8 +441,10 @@ internal sealed class BufferedAboutPanel : Panel
     }
 }
 
+// A section stack that paints without flicker.
 internal sealed class BufferedAboutStack : RoundedSurfaceTable
 {
+    // Creates the stack with double buffering switched on.
     public BufferedAboutStack()
     {
         DoubleBuffered = true;

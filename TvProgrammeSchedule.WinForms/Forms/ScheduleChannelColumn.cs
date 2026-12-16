@@ -6,9 +6,13 @@ namespace TvProgrammeSchedule.WinForms.Forms;
 // The channel column has its own viewport; only vertical scrolling is shared.
 internal sealed class ScheduleChannelColumn : Control
 {
+    // The timeline that this column scrolls together with.
     private readonly ScrollableControl timeline;
+
+    // The channels shown in the column.
     private List<Channel> channels = new();
 
+    // Creates the column next to a timeline.
     public ScheduleChannelColumn(ScrollableControl timeline)
     {
         this.timeline = timeline;
@@ -23,6 +27,7 @@ internal sealed class ScheduleChannelColumn : Control
         timeline.Layout += refreshLayout;
     }
 
+    // Sets the channels shown in the column and redraws it.
     public void setChannels(List<Channel> values)
     {
         channels = values.ToList();
@@ -30,9 +35,13 @@ internal sealed class ScheduleChannelColumn : Control
         Invalidate();
     }
 
+    // Redraws the column.
     private void refresh(object? sender, EventArgs e) { Invalidate(); }
+    
+    // Redraws the column after the layout changed.
     private void refreshLayout(object? sender, LayoutEventArgs e) { Invalidate(); }
 
+    // Draws the channel names and numbers, lined up with the timeline's rows.
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
@@ -59,6 +68,7 @@ internal sealed class ScheduleChannelColumn : Control
         graphics.DrawLine(edge, Width - 1, 0, Width - 1, Height);
     }
 
+    // Scrolls the timeline when the mouse wheel is used over the column.
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
@@ -67,6 +77,7 @@ internal sealed class ScheduleChannelColumn : Control
         Invalidate();
     }
 
+    // Stops listening to the timeline when the control is closed.
     protected override void Dispose(bool disposing)
     {
         if (disposing)

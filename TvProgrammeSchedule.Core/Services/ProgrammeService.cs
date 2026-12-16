@@ -11,9 +11,12 @@ namespace TvProgrammeSchedulingSystem.Services;
 // Manages programme records in SQL and the in-memory AVL catalogue.
 public class ProgrammeService
 {
+    // The database options used to open a new context for each operation.
     private readonly DbContextOptions<TvScheduleContext> _options;
+    // The cache that holds every programme.
     private readonly SnapshotCache<Programme> cache;
 
+    // Creates the service and sets up the programme cache.
     public ProgrammeService(DbContextOptions<TvScheduleContext> options)
     {
         _options = options;
@@ -23,6 +26,7 @@ public class ProgrammeService
             programme => programme); // The AVL tree already copies records.
     }
 
+    // Reads every programme from the database. Used to fill the cache.
     private async Task<List<Programme>> LoadAllAsync()
     {
         await using var db = new TvScheduleContext(_options);
@@ -34,17 +38,20 @@ public class ProgrammeService
             .ToListAsync();
     }
 
+    // Returns every programme sorted by title.
     public async Task<List<Programme>> GetAllAsync()
     {
         Programme[] programmes = await cache.GetAllAsync();
         return programmes.OrderBy(programme => programme.Title).ToList();
     }
 
+    // Reloads all programmes from the database, to pick up changes made elsewhere.
     public Task RefreshAsync()
     {
         return cache.RefreshAsync();
     }
 
+    // Returns the programmes of one genre. Reads the database directly.
     public async Task<List<Programme>> GetByGenreAsync(int genreId)
     {
         await using var db = new TvScheduleContext(_options);
@@ -60,6 +67,7 @@ public class ProgrammeService
         return programmes;
     }
 
+    // Returns the episodes of one series. Reads the database directly.
     public async Task<List<Programme>> GetBySeriesAsync(int seriesId)
     {
         await using var db = new TvScheduleContext(_options);
@@ -76,11 +84,14 @@ public class ProgrammeService
         return programmes;
     }
 
+    // Returns the programme with this ID, or null when there is none.
     public Task<Programme?> GetByIdAsync(int id)
     {
         return cache.GetByIdAsync(id);
     }
 
+    // Adds a programme after checking its values, artwork, genre and series. An uploaded image, when given, is saved
+    // with it.
     public async Task<Programme> AddAsync(Programme programme, byte[]? customImageData = null, AuthenticationService? artworkSession = null)
     {
         Validate(programme);
@@ -238,6 +249,8 @@ public class ProgrammeService
         });
     }
 
+    // Deletes a programme. Throws an exception while it is still scheduled. Returns false when the programme no
+    // longer exists.
     public async Task<bool> DeleteAsync(int id)
     {
         if (id <= 0)
@@ -282,6 +295,8 @@ public class ProgrammeService
         });
     }
 
+    // Saves the changes. A clash with another change, a duplicate or a programme still in use becomes a friendly
+    // message.
     private static async Task SaveAsync(TvScheduleContext db, bool deleting = false)
     {
         try
@@ -397,6 +412,7 @@ public class ProgrammeService
         }
     }
 
+    // Copies the editable values from the changes onto the stored programme.
     private static void ApplyChanges(Programme programme, Programme changes)
     {
         programme.Title = changes.Title;
@@ -408,6 +424,7 @@ public class ProgrammeService
         programme.DurationMinutes = changes.DurationMinutes;
     }
 
+    // Copies the artwork choice from the changes onto the stored programme.
     private static void applyArtwork(Programme programme, Programme changes)
     {
         programme.imageSource = changes.imageSource;
@@ -415,6 +432,7 @@ public class ProgrammeService
         programme.customImageId = changes.customImageId;
     }
 
+    // Throws an exception when the genre or the series of the programme does not exist.
     private static async Task CheckParentsExistAsync(TvScheduleContext db, Programme programme)
     {
         bool genreExists = await db.Genres.AnyAsync(g => g.GenreId == programme.GenreId);
@@ -472,6 +490,7 @@ public class ProgrammeService
         }
     }
 
+    // Throws an exception when the title, description, duration, or season and episode numbers break the rules.
     private static void Validate(Programme programme)
     {
         if (programme == null)

@@ -1,42 +1,68 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.Json;
 using TvProgrammeSchedule.Core.Api;
 
 namespace TvProgrammeSchedule.Core.Services;
 
+// One episode in a manifest: its TMDB ID, season and episode number.
 public class TmdbManifestEpisode
 {
+    // The episode's TMDB ID.
     public int episodeId { get; set; }
+
+    // The season number.
     public int seasonNumber { get; set; }
+
+    // The episode number within its season.
     public int episodeNumber { get; set; }
 }
 
+// One series in a manifest, with the episodes to import.
 public class TmdbManifestSeries
 {
+    // The series' TMDB ID.
     public int seriesId { get; set; }
+
+    // The episodes to import.
     public List<TmdbManifestEpisode> episodes { get; set; } = new();
 }
 
+// A fixed list of TMDB titles to import. It is saved as a versioned JSON file.
 public class TmdbDatasetManifest
 {
+    // The name of the dataset, for example "channelguru-v1". It is also the key in the seed history.
     public string datasetVersion { get; set; } = string.Empty;
+
+    // The earliest release date any title may have (yyyy-MM-dd).
     public string minimumDate { get; set; } = string.Empty;
+
+    // The latest release date any title may have (yyyy-MM-dd).
     public string maximumDate { get; set; } = string.Empty;
+
+    // The TMDB IDs of the movies to import.
     public List<int> movieIds { get; set; } = new();
+
+    // The series to import, with their episodes.
     public List<TmdbManifestSeries> series { get; set; } = new();
 }
 
 // Creates and replays a fixed selection of TMDB IDs across separate databases.
 public class TmdbDatasetManifestService
 {
+    // The TMDB client used to download titles.
     private readonly TmdbApiClient apiClient;
+
+    // True to download up to four titles at the same time.
     private readonly bool useConcurrency;
+    
+    // The JSON settings used to save and load manifests (indented, case-insensitive names).
     private static readonly JsonSerializerOptions jsonOptions = new JsonSerializerOptions
     {
         WriteIndented = true,
         PropertyNameCaseInsensitive = false
     };
 
+    // Creates the service. Throws an exception when no TMDB client is given.
     public TmdbDatasetManifestService(TmdbApiClient apiClient, bool useConcurrency = true)
     {
         if (apiClient == null)
@@ -48,6 +74,7 @@ public class TmdbDatasetManifestService
         this.useConcurrency = useConcurrency;
     }
 
+    // Builds a manifest from a preview, keeping only the IDs and numbers needed to download the same titles again.
     public TmdbDatasetManifest createManifest(
         TmdbDatasetPreview preview, string datasetVersion,
         DateOnly minimumDate, DateOnly maximumDate)
@@ -93,6 +120,7 @@ public class TmdbDatasetManifestService
         return manifest;
     }
 
+    // Saves a manifest as a JSON file. The path must end with .json.
     public static async Task saveManifestAsync(
         TmdbDatasetManifest manifest, string filePath,
         CancellationToken cancellationToken = default)
@@ -128,6 +156,7 @@ public class TmdbDatasetManifestService
         }
     }
 
+    // Loads a manifest from a JSON file and checks it.
     public static async Task<TmdbDatasetManifest> loadManifestAsync(
         string filePath, CancellationToken cancellationToken = default)
     {
@@ -145,6 +174,7 @@ public class TmdbDatasetManifestService
         return manifest;
     }
 
+    // Downloads exactly the titles listed in a manifest from TMDB and returns them as a preview.
     public async Task<TmdbDatasetPreview> buildPreviewAsync(
         TmdbDatasetManifest manifest, CancellationToken cancellationToken = default)
     {
@@ -175,6 +205,7 @@ public class TmdbDatasetManifestService
         return preview;
     }
 
+    // Downloads one series and the episodes the manifest lists for it.
     private async Task<TmdbSeriesPreview> loadSeriesAsync(TmdbManifestSeries selectedSeries,
         DateOnly minimumDate, DateOnly maximumDate, CancellationToken cancellationToken)
     {
@@ -221,6 +252,8 @@ public class TmdbDatasetManifestService
         return selected;
     }
 
+    // Throws an exception when the manifest has a missing version, a bad date range, duplicate IDs or invalid
+    // episodes.
     public static void validateManifest(TmdbDatasetManifest manifest)
     {
         if (manifest == null)
@@ -290,6 +323,7 @@ public class TmdbDatasetManifestService
         }
     }
 
+    // Throws an exception unless the path ends with .json.
     private static void validatePath(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath) || !filePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
@@ -298,17 +332,20 @@ public class TmdbDatasetManifestService
         }
     }
 
+    // Converts a yyyy-MM-dd text into a date. Throws an exception when it is not valid.
     private static DateOnly parseDate(string value)
     {
         return DateOnly.ParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
+    // Converts a yyyy-MM-dd text into a date. Returns false when it is not valid.
     private static bool tryParseDate(string? value, out DateOnly date)
     {
         return DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture,
             DateTimeStyles.None, out date);
     }
 
+    // Returns true when the text is a yyyy-MM-dd date inside the allowed range.
     private static bool validDate(string? value, DateOnly minimumDate, DateOnly maximumDate)
     {
         if (!tryParseDate(value, out DateOnly date))
@@ -319,11 +356,13 @@ public class TmdbDatasetManifestService
         return date >= minimumDate && date <= maximumDate;
     }
 
+    // Returns true when the running time is between 1 and 1439 minutes.
     private static bool validRuntime(int? duration)
     {
         return duration.HasValue && duration.Value >= 1 && duration.Value <= 1439;
     }
 
+    // Returns true when the title has some text.
     private static bool validTitle(string? title)
     {
         return !string.IsNullOrWhiteSpace(title);

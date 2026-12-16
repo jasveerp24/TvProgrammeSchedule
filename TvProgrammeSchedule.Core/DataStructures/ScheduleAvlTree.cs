@@ -11,15 +11,20 @@ namespace TvProgrammeSchedule.Core.DataStructures
     //   - the overlap check only has to look at one broadcast (FindOverlap)
     // The tree has no lock of its own. Like the hash tables, it is protected by the one
     // WriteLock held by the SnapshotCache that holds it (IIdTable is what the cache needs).
+    // AVL tree (a binary search tree that keeps its height balanced) is adapted.
+    // Adapted to store Schedule objects ordered by channel and then by start date-time.
     public class ScheduleAvlTree : IIdTable<Schedule>
     {
+        // The top node of the tree, or null when the tree is empty.
         private ScheduleNode? root;
+        // How many broadcasts the tree holds.
         private int count;
 
         // Finds a broadcast's stored record by its ID. The tree itself is sorted by channel and time,
         // so without this, deleting by ID would mean searching every node.
         private readonly IntHashTable<Schedule> recordsById;
 
+        // The number of broadcasts stored.
         public int Count
         {
             get { return count; }
@@ -31,6 +36,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             get { return GetHeight(root); }
         }
 
+        // Creates an empty tree.
         public ScheduleAvlTree()
         {
             root = null;
@@ -38,8 +44,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             recordsById = new IntHashTable<Schedule>();
         }
 
-        // ---------- Sort order ----------
-
+        // Sort order 
         // Compares a key (channel, start) with a stored broadcast.
         // Negative: the key comes first. Zero: same key. Positive: the key comes after.
         // The channel is compared first, so all of one channel's broadcasts sit together.
@@ -53,8 +58,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return startsAt.CompareTo(stored.StartsAt);
         }
 
-        // ---------- Height, balance and rotations ----------
-
+        //Height, balance and rotations
+        // Returns the height of a node, counting a missing node as 0.
         private int GetHeight(ScheduleNode? node)
         {
             if (node == null)
@@ -67,6 +72,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             }
         }
 
+        // Recalculates a node's height from the heights of its two children.
         private void UpdateHeight(ScheduleNode node)
         {
             int leftHeight = GetHeight(node.Left);
@@ -74,6 +80,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
             node.Height = 1 + Math.Max(leftHeight, rightHeight);
         }
 
+        // Returns the left height minus the right height. A value above 1 or below -1 means the node is out of
+        // balance.
         private int GetBalanceFactor(ScheduleNode? node)
         {
             if (node == null)
@@ -86,6 +94,10 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return leftHeight - rightHeight;
         }
 
+        // Left and right rotations adapted.
+        // Adapted to keep AVL heights up to date instead of red-black colours.
+        // Rotates the subtree to the right: the left child becomes the new top and the old top becomes its right
+        // child.
         private ScheduleNode RotateRight(ScheduleNode node)
         {
             ScheduleNode? newRoot = node.Left;
@@ -105,6 +117,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return newRoot;
         }
 
+        // Rotates the subtree to the left: the right child becomes the new top and the old top becomes its left
+        // child.
         private ScheduleNode RotateLeft(ScheduleNode node)
         {
             ScheduleNode? newRoot = node.Right;
@@ -124,6 +138,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
         }
 
         // Corrects the four AVL imbalance cases after an insert or a delete.
+        // The four imbalance cases (left-left, left-right, right-right, right-left).
         private ScheduleNode Rebalance(ScheduleNode node)
         {
             UpdateHeight(node);
@@ -161,8 +176,9 @@ namespace TvProgrammeSchedule.Core.DataStructures
             }
         }
 
-        // ---------- Validation and copies ----------
-
+        // Validation and copies
+        // Returns true when the broadcast has valid IDs and times. An end time before the start time is allowed (it
+        // ends the next day).
         private bool ValidateSchedule(Schedule? schedule)
         {
             if (schedule == null)
@@ -240,8 +256,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return copy;
         }
 
-        // ---------- Insert ----------
-
+        // Insert
         // Adds a broadcast. Returns false if it is invalid, its ID is already stored,
         // or its channel already has a broadcast starting at the same date and time.
         public bool InsertSchedule(Schedule? schedule)
@@ -271,6 +286,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
 
         // Walks down to an empty spot, adds the node there,
         // then rebalances every node on the way back up.
+        // Binary search tree insertion adapted followed by AVL rebalancing.
+        // Adapted to compare broadcasts by channel and start time instead of by a single key.
         private ScheduleNode InsertNode(ScheduleNode? node, Schedule schedule)
         {
             if (node == null)
@@ -295,6 +312,9 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return Rebalance(node);
         }
 
+        // Binary search tree search is adapted.
+        // Adapted to search by channel and start time, and to use a loop instead of recursion.
+        // Returns the node for this channel and start time, or null when there is none.
         private ScheduleNode? FindNode(int channelId, DateTime startsAt)
         {
             ScheduleNode? currentNode = root;
@@ -318,8 +338,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return null;
         }
 
-        // ---------- Delete ----------
-
+        // Delete 
         // Removes a broadcast by its ID. Returns false if it is not in the tree.
         public bool DeleteSchedule(int scheduleId)
         {
@@ -340,6 +359,9 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return true;
         }
 
+        // Binary search tree deletion is adapted followed by AVL rebalancing.
+        // Adapted to copy the in-order successor's broadcast into the node instead of moving nodes. Returns the new
+        // top of the subtree.
         private ScheduleNode? DeleteNode(ScheduleNode? node, int channelId, DateTime startsAt)
         {
             if (node == null)
@@ -380,6 +402,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return Rebalance(node);
         }
 
+        // Returns the node with the earliest broadcast in a subtree by following the left children.
         private ScheduleNode FindMinimumNode(ScheduleNode node)
         {
             ScheduleNode currentNode = node;
@@ -391,8 +414,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return currentNode;
         }
 
-        // ---------- Range and day queries ----------
-
+        // Range and day queries
         // Broadcasts that START between from (included) and to (not included).
         // channelId null means every channel. Results are sorted by channel, then start time.
         public List<Schedule> GetRange(int? channelId, DateTime from, DateTime to)
@@ -442,6 +464,9 @@ namespace TvProgrammeSchedule.Core.DataStructures
         }
 
         // In-order walk that skips any part of the tree that is completely outside the range.
+        // In-order traversal is adapted.
+        // Adapted to skip whole subtrees that fall outside the range, and to add only broadcasts on the given
+        // channel.
         private void CollectRange(ScheduleNode? node, int channelId, DateTime from, DateTime to, List<Schedule> results)
         {
             if (node == null)
@@ -501,11 +526,9 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return best;
         }
 
-        // ---------- Overlap ----------
-
+        // Overlap
         // Returns a copy of the broadcast that clashes with the given time on the channel, or null.
         // ignoreScheduleId is the broadcast being moved, so it does not clash with itself (0 for a new one).
-        //
         // Only one broadcast needs checking: the one on this channel with the latest start before endsAt.
         // Stored broadcasts never overlap each other, so every earlier one ends before that one starts.
         // Back to back is allowed: a broadcast ending exactly when the new one starts is not a clash.
@@ -556,8 +579,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return best;
         }
 
-        // ---------- All broadcasts ----------
-
+        // All broadcasts
         // Every broadcast, sorted by channel and then start time.
         public Schedule[] GetAllSchedules()
         {
@@ -568,6 +590,8 @@ namespace TvProgrammeSchedule.Core.DataStructures
         }
 
         // Shares the array position across recursive calls to keep the sort order.
+        // In-order traversal is adapted.
+        // Adapted to fill an array with copies of the broadcasts instead of printing them.
         private void InOrderTraversal(ScheduleNode? node, Schedule[] schedules, ref int position)
         {
             if (node == null)
@@ -581,8 +605,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             InOrderTraversal(node.Right, schedules, ref position);
         }
 
-        // ---------- What the shared cache needs (IIdTable) ----------
-
+        // What the shared cache needs (IIdTable)
         // Returns a copy of the broadcast with this ID, or null.
         Schedule? IIdTable<Schedule>.FindById(int id)
         {
@@ -625,8 +648,7 @@ namespace TvProgrammeSchedule.Core.DataStructures
             return GetAllSchedules();
         }
 
-        // ---------- Self-check for the tests ----------
-
+        // Self-check for the tests
         // True if the tree is correct: sorted order, stored heights, balance and counts.
         internal bool ValidateInvariants()
         {

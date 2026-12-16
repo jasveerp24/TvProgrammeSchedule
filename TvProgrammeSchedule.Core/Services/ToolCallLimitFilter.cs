@@ -1,4 +1,4 @@
-﻿using Microsoft.SemanticKernel;
+using Microsoft.SemanticKernel;
 
 namespace TvProgrammeSchedule.Core.Services;
 
@@ -6,19 +6,25 @@ namespace TvProgrammeSchedule.Core.Services;
 // skipped and the loop ends, so one run cannot use up the daily quota.
 public class ToolCallLimitFilter : IAutoFunctionInvocationFilter
 {
+    // The most tool calls one run may make.
     private readonly int maximumCalls;
+
+    // How many tool calls have been requested so far.
     private int callCount;
 
+    // True once the AI has asked to run at least one tool.
     internal bool hasStartedToolCall => callCount > 0;
 
-    // Step 17: each call as "name(arguments) -> result", for the run log.
+    // each call as "name(arguments) -> result", for the run log.
     public List<string> calls { get; } = new List<string>();
 
+    // Creates the filter with the call limit.
     public ToolCallLimitFilter(int maximumCalls)
     {
         this.maximumCalls = maximumCalls;
     }
 
+    // Runs before each tool call. Records the call, and blocks it and ends the run when the limit is passed.
     public async Task OnAutoFunctionInvocationAsync(
         AutoFunctionInvocationContext context,
         Func<AutoFunctionInvocationContext, Task> next)
@@ -35,6 +41,7 @@ public class ToolCallLimitFilter : IAutoFunctionInvocationFilter
         calls.Add(call + " -> " + context.Result.ToString());
     }
 
+    // Turns the tool's arguments into short text for the run log.
     private static string describeArguments(KernelArguments? arguments)
     {
         List<string> parts = new List<string>();

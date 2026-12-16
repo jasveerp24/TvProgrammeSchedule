@@ -10,24 +10,50 @@ using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.WinForms.Forms
 {
-    // Task 17: One dashboard and one persistent sidebar for every signed-in user.
-    // Task 23: Sign-out and consistent feedback.
+    // One dashboard and one persistent sidebar for every signed-in user.
+    // Sign-out and consistent feedback.
     public partial class DashboardForm : Form
     {
+        // The signed-in session.
         private readonly AuthenticationService session;
+
+        // The database options passed to every page.
         private readonly DbContextOptions<TvScheduleContext> options;
+
+        // The name shown in the account menu.
         private readonly string displayName;
+
+        // The area where the current page is shown.
         private readonly Panel pageHost = new Panel();
+
+        // The buttons in the left menu.
         private readonly List<Button> menuButtons = new List<Button>();
+
+        // The status bar text on the left.
         private readonly ToolStripStatusLabel statusText = new ToolStripStatusLabel("Workspace ready");
+
+        // The clock text on the right of the status bar.
         private readonly ToolStripStatusLabel clockText = new ToolStripStatusLabel();
+
+        // Ticks every second to update the clock.
         private readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 1000 };
+
+        // The tooltips for the menu buttons.
         private readonly ToolTip hints = PreferencesService.createToolTip();
+
+        // The status bar at the bottom.
         private StatusStrip? statusBar;
+
+        // The account button in the top corner.
         private AccountMenu? accountButton;
+
+        // The width of the left menu, in pixels.
         private const int sidebarWidth = 218;
+        
+        // The panel that holds the logo at the top of the left menu.
         private Panel brandPanel = null!;
 
+        // Creates the dashboard for the signed-in user.
         public DashboardForm(AuthenticationService currentUser, DbContextOptions<TvScheduleContext> databaseOptions)
         {
             InitializeComponent();
@@ -58,6 +84,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             };
         }
 
+        // Builds the layout: the left menu, the top bar, the page area and the status bar.
         private void BuildLayout()
         {
             TableLayoutPanel outer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
@@ -206,6 +233,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             outer.Controls.Add(status, 0, 1);
         }
 
+        // Adds a menu button for a page. Pages the user may not open are shown locked or left out.
         private void AddNav(Panel area, string caption, string icon, string page, ref int y)
         {
             Button button = new PageNavigationButton();
@@ -307,6 +335,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             if (page == "welcome") statusText.Text = "Welcome to ChannelGuru";
         }
 
+        // Applies the user's preferences, such as tooltips, to the dashboard.
         private void applyPreferences()
         {
             hints.Active = PreferencesService.account.showTooltips;
@@ -322,6 +351,7 @@ namespace TvProgrammeSchedule.WinForms.Forms
             ShowPage("programmes", programmeId);
         }
 
+        // Returns the role's name as shown to the user. Admin becomes "Administrator".
         private static string FormatRole(UserRole role)
         {
             if (role == UserRole.Admin)
@@ -334,11 +364,14 @@ namespace TvProgrammeSchedule.WinForms.Forms
             }
         }
 
+        // Signs the user out by closing the dashboard.
         private void Logout()
         {
             Close();
         }
 
+        // Handles closing the dashboard. Asks for confirmation first and stops the close when the Catalogue Manager
+        // is still busy or the user says no.
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             base.OnFormClosing(e);

@@ -7,10 +7,16 @@ namespace TvProgrammeSchedule.WinForms.Forms;
 // Step 16: the Import History tab. One row per finished import (seed_history), newest first.
 public sealed partial class CatalogueManagerForm
 {
+    // The table of past imports.
     private readonly DataGridView historyGrid = Ui.Grid();
+
+    // The label that shows the database name and server.
     private readonly Label databaseDetailsLabel = Ui.Label("Database not yet checked", 9, false);
+    
+    // The button that fetches missing artwork for the imported titles.
     private readonly Button refreshArtworkButton = Ui.Button("Refresh missing artwork", false);
 
+    // Builds the Import History tab.
     private Control buildHistoryTab()
     {
         Ui.setEmptyText(historyGrid, "No imports yet.");
@@ -43,6 +49,7 @@ public sealed partial class CatalogueManagerForm
         return card;
     }
 
+    // Fetches missing artwork from TMDB and shows the result in a dialog. Admin only.
     private async Task refreshMissingArtworkAsync()
     {
         if (operationCancellation != null || !Permissions.CanManageUsers(session))
@@ -64,6 +71,7 @@ public sealed partial class CatalogueManagerForm
         });
     }
 
+    // Fills the history table with one row per installed dataset version, newest first.
     private void fillHistoryGrid(TmdbCatalogueStatus history)
     {
         historyGrid.Rows.Clear();

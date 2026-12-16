@@ -8,24 +8,44 @@ using TvProgrammeSchedulingSystem.Services;
 
 namespace TvProgrammeSchedule.Core.Services;
 
+// The numbers reported after an import.
 public class TmdbImportResult
 {
+    // How many movies were added.
     public int importedMovies { get; set; }
+
+    // How many series were added.
     public int importedSeries { get; set; }
+
+    // How many series already existed and were reused so their new episodes could be added.
     public int reusedSeries { get; set; }
+
+    // How many episodes were added.
     public int importedEpisodes { get; set; }
+
+    // How many genres were created because they did not exist yet.
     public int createdGenres { get; set; }
+
+    // How many movies were skipped because they already exist.
     public int skippedMovies { get; set; }
+
+    // How many series were skipped because they already exist.
     public int skippedSeries { get; set; }
+
+    // How many episodes were skipped because they already exist.
     public int skippedEpisodes { get; set; }
 }
 
 // Imports a validated TMDB preview and fills a missing primary genre on a reused series.
 public class TmdbCatalogueImportService
 {
+    // The database options used to open a new context.
     private readonly DbContextOptions<TvScheduleContext> databaseOptions;
+    
+    // The value stored in ExternalSource for titles that came from TMDB.
     private const string externalSource = "tmdb";
 
+    // Creates the service. Throws an exception when no database options are given.
     public TmdbCatalogueImportService(DbContextOptions<TvScheduleContext> databaseOptions)
     {
         if (databaseOptions == null)
@@ -36,6 +56,8 @@ public class TmdbCatalogueImportService
         this.databaseOptions = databaseOptions;
     }
 
+    // Checks a downloaded preview and saves it in one transaction. Titles that already exist are skipped, never
+    // overwritten.
     public async Task<TmdbImportResult> importAsync(
         TmdbDatasetPreview preview, DateOnly minimumDate, DateOnly maximumDate,
         CancellationToken cancellationToken = default)
@@ -90,6 +112,8 @@ public class TmdbCatalogueImportService
         }
     }
 
+    // Adds the preview's movies, series and episodes to the database context and reports how many were added or
+    // skipped. Does not save by itself.
     internal static async Task<TmdbImportResult> insertPreviewAsync(
         TvScheduleContext database, TmdbDatasetPreview preview,
         DateOnly minimumDate, DateOnly maximumDate, CancellationToken cancellationToken)
@@ -294,6 +318,8 @@ public class TmdbCatalogueImportService
         return result;
     }
 
+    // Finds the genre in the database by name, or adds it when it does not exist. Returns null when the TMDB genre
+    // list is not usable.
     private static Genre? findOrAddGenre(
         TvScheduleContext database, Dictionary<string, Genre> genresByName,
         List<TmdbGenre>? sourceGenres, TmdbImportResult result)
@@ -328,6 +354,7 @@ public class TmdbCatalogueImportService
         return null;
     }
 
+    // Builds a new Programme record from TMDB values, shortening the text to fit the database columns.
     private static Programme createProgramme(
         string title, string? overview, int durationMinutes,
         int externalId, string originalDate, Genre genre, decimal? voteAverage, int? voteCount)
@@ -357,6 +384,8 @@ public class TmdbCatalogueImportService
         return programme;
     }
 
+    // Throws an exception when any movie, series or episode in the preview breaks the import rules (dates, genres,
+    // running time, ID).
     internal static void validateVersionedPreview(TmdbDatasetPreview preview,
         DateOnly minimumDate, DateOnly maximumDate)
     {
@@ -379,12 +408,15 @@ public class TmdbCatalogueImportService
         }
     }
 
+    // Returns true when the list holds at least one genre with an ID and a name.
     private static bool hasValidGenre(List<TmdbGenre>? genres)
     {
         return genres != null && genres.Any(genre => genre.id > 0 &&
             !string.IsNullOrWhiteSpace(genre.name) && genre.name.Trim().Length <= 100);
     }
 
+    // Returns true when the movie has an ID, a title, a valid genre, a valid running time and a release date in
+    // range.
     private static bool isValidMovie(TmdbMovieDetails movie, DateOnly minimumDate, DateOnly maximumDate)
     {
         return movie != null && movie.id > 0 && !movie.adult &&
@@ -392,6 +424,7 @@ public class TmdbCatalogueImportService
             validDate(movie.releaseDate, minimumDate, maximumDate);
     }
 
+    // Returns true when the series has an ID, a name, a valid genre and a first air date in range.
     private static bool isValidSeries(TmdbSeriesDetails series, DateOnly minimumDate, DateOnly maximumDate)
     {
         return series != null && series.id > 0 && !series.adult &&
@@ -400,6 +433,7 @@ public class TmdbCatalogueImportService
             validDate(series.firstAirDate, DateOnly.MinValue, maximumDate);
     }
 
+    // Returns true when the episode has an ID, a name, a valid running time and an air date in range.
     private static bool isValidEpisode(TmdbEpisode episode, DateOnly minimumDate, DateOnly maximumDate)
     {
         return episode != null && episode.id > 0 && episode.seasonNumber > 0 && episode.episodeNumber > 0 &&
@@ -407,11 +441,13 @@ public class TmdbCatalogueImportService
             validDate(episode.airDate, minimumDate, maximumDate);
     }
 
+    // Returns true when the running time is between 1 and 1439 minutes.
     private static bool validRuntime(int? durationMinutes)
     {
         return durationMinutes.HasValue && durationMinutes.Value >= 1 && durationMinutes.Value <= 1439;
     }
 
+    // Returns true when the text is a yyyy-MM-dd date inside the allowed range.
     private static bool validDate(string? date, DateOnly minimumDate, DateOnly maximumDate)
     {
         if (string.IsNullOrWhiteSpace(date))
@@ -424,12 +460,14 @@ public class TmdbCatalogueImportService
         return parsed && originalDate >= minimumDate && originalDate <= maximumDate;
     }
 
+    // Converts a yyyy-MM-dd date into a DateTime.
     private static DateTime parseDate(string date)
     {
         DateOnly parsedDate = DateOnly.ParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         return parsedDate.ToDateTime(TimeOnly.MinValue);
     }
 
+    // Trims the text and cuts it to the maximum length.
     private static string shorten(string value, int maximumLength)
     {
         string trimmed = value.Trim();
@@ -447,6 +485,7 @@ public class TmdbCatalogueImportService
         return trimmed.Substring(0, length);
     }
 
+    // Trims the text and cuts it to the maximum length. Returns null when the text is empty.
     private static string? shortenOptional(string? value, int maximumLength)
     {
         if (string.IsNullOrWhiteSpace(value))
