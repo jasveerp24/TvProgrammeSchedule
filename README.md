@@ -93,7 +93,13 @@ notepad .env        # paste your Gemini key (optional) and TMDB token
 dotnet run --project TvProgrammeSchedule.WinForms
 ```
 
-Sign in as **Tommy** (the demo Admin created by the SQL script). Ask the team for the password; it is not stored in the repository.
+Sign in with the demo Admin account created by the SQL script:
+
+| Username | Password | Role |
+| --- | --- | --- |
+| `Tommy` | `12345678` | Admin |
+
+This is a shared coursework account for local demonstration and testing only. Do not use these credentials for a real deployment or any other system. The password is stored in the SQL script as a PBKDF2-SHA256 hash, not as plain text.
 
 The rest of this document explains each step, how the app works, and what to do when something goes wrong.
 
@@ -272,8 +278,8 @@ The repository root has `.env.example`:
 GEMINI_API_KEY=
 TMDB_READ_ACCESS_TOKEN=
 
-# Optional. Leave blank to retain the original model and default reasoning.
-GEMINI_MODEL=
+# Optional Gemini configuration. This project uses the Lite model for team testing.
+GEMINI_MODEL=gemini-3.5-flash-lite
 GEMINI_REASONING_EFFORT=
 ```
 
@@ -304,7 +310,7 @@ GEMINI_REASONING_EFFORT=
 | --- | --- | --- |
 | `GEMINI_API_KEY` | Your Gemini API key | none (AI agent disabled) |
 | `TMDB_READ_ACCESS_TOKEN` | Your TMDB API Read Access Token | none (imports unavailable) |
-| `GEMINI_MODEL` | Gemini model name | `gemini-3.5-flash` |
+| `GEMINI_MODEL` | Gemini model name. The team configuration uses `gemini-3.5-flash-lite`; leave it blank to use the code default. | `gemini-3.5-flash` |
 | `GEMINI_REASONING_EFFORT` | Blank, or `low`. Any other value makes the agent stop with an error. | blank |
 
 Leave the two optional settings blank unless you have a reason to change them.
@@ -340,7 +346,7 @@ dotnet run --project TvProgrammeSchedule.WinForms
 
 ### Signing in
 
-- Sign in as the demo Admin **Tommy**, created by the SQL script. The team shares the password separately; it is not stored in the repository.
+- For the coursework demo, sign in with username **Tommy** and password **`12345678`**. This is the Admin account inserted by the SQL script. It is intended for local testing only; do not reuse it outside the project.
 - After **3 wrong passwords in a row**, that username is locked for **30 seconds**, even for the correct password. The lock is kept in memory, so closing the app clears it.
 - After sign-in you land on the page you chose as your default landing page (Home by default).
 
@@ -619,51 +625,82 @@ Design decisions worth knowing:
 
 ## 16. Architecture
 
-```
-┌──────────────────────────────┐   ┌──────────────────────────────┐
-│  TvProgrammeSchedule.WinForms │   │  TvProgrammeSchedule.Setup   │
-│  (forms, artwork, settings)   │   │  (console: manifests/seeding)│
-└───────────────┬──────────────┘   └───────────────┬──────────────┘
-                │                                  │
-                └────────────────┬─────────────────┘
-                                 ▼
-              ┌──────────────────────────────────────┐
-              │        TvProgrammeSchedule.Core        │
-              │  Services  ·  Data structures  ·  EF   │
-              │  Security  ·  TMDB client  ·  AI agent │
-              └─────────┬───────────────┬─────────────┘
-                        ▼               ▼
-                 SQL Server LocalDB   TMDB API / Gemini API
+The solution is split into four projects. The WinForms application is the part users interact with, while the Setup project provides a separate way to load a catalogue. Both use the Core project for the rules and operations they share. The Tests project checks those rules without needing to launch the desktop interface.
+
+The main connections are shown below. The external services are only needed for catalogue and artwork features; normal scheduling and catalogue management use the local SQL Server database.
+
+```mermaid
+flowchart TB
+    subgraph Apps[Application entry points]
+        UI[WinForms desktop app
+Screens, forms and user settings]
+        Setup[Setup console app
+Manifest preview and catalogue seeding]
+    end
+
+    subgraph Core[TvProgrammeSchedule.Core]
+        Services[Services
+Validation, permissions and workflows]
+        Data[Data access
+EF Core, repositories and SQL helpers]
+        Cache[In-memory data structures
+AVL trees, hash tables and snapshot cache]
+        Security[Security
+Password hashing, validation and .env loading]
+        Integrations[Catalogue integrations
+TMDB client, manifests and Gemini agent]
+    end
+
+    DB[(SQL Server LocalDB
+TvProgrammeSchedulingSystem)]
+    TMDB[TMDB API]
+    Gemini[Google Gemini API]
+    Tests[Automated MSTest project]
+
+    UI --> Services
+    Setup --> Services
+    Services --> Data
+    Services <--> Cache
+    Services --> Security
+    Services --> Integrations
+    Data <--> DB
+    Integrations --> TMDB
+    Integrations --> Gemini
+    Tests -. tests Core behaviour .-> Services
 ```
 
-### Layers
+### How a request moves through the application
 
-- **Presentation (`WinForms`)**: forms and custom-drawn controls. It checks `Permissions` before showing or enabling actions and never talks to SQL directly.
-- **Services (`Core/Services`)**: one service per area (`ScheduleService`, `ProgrammeService`, `SeriesService`, `GenreService`, `ChannelService`, `UserService`, `AuthenticationService`, plus the TMDB and agent services). Services validate input, enforce permissions and talk to the database through EF Core.
-- **Data (`Core/Data`)**: the `TvScheduleContext` EF Core context, the user repository, database-error helpers and the schedule lock.
-- **Data structures (`Core/DataStructures`)**: hand-written in-memory structures that cache the data for fast reads.
-- **Security (`Core/Security`)**: password hashing, password and username validation, and the `.env` loader.
-- **TMDB and AI (`Core/Api`, `Core/Services`)**: the TMDB client, dataset manifests, import services and the Gemini agent.
+When someone uses a screen in the WinForms application, the form passes the requested operation to the relevant Core service. The service checks the input and the user's permissions, applies the business rules, and then uses the data layer to read or update SQL Server. The forms do not issue SQL commands themselves. This keeps the same rules in place whether an operation starts in the desktop app or in the Setup tool.
+
+For reads, services can use their in-memory snapshot instead of querying SQL for every request. When data changes, the database is updated first and the cache is then refreshed. The database remains the persistent source of truth; the cache is there to make common lookups quicker.
+
+### Main responsibilities
+
+- **WinForms (`TvProgrammeSchedule.WinForms`)** – Provides the login window, dashboard, schedule timeline, catalogue pages, administration screens and settings. It handles presentation and user interaction, then calls Core services. It does not access SQL directly.
+- **Services (`TvProgrammeSchedule.Core/Services`)** – Coordinate the application operations. Services such as `ScheduleService`, `ProgrammeService`, `SeriesService`, `GenreService`, `ChannelService` and `UserService` validate requests, enforce permissions and apply the scheduling and catalogue rules.
+- **Data access (`TvProgrammeSchedule.Core/Data`)** – Uses the `TvScheduleContext` Entity Framework Core context, repositories and database helpers to communicate with SQL Server. The schedule lock is also handled here so concurrent schedule changes are coordinated by the database.
+- **Data structures (`TvProgrammeSchedule.Core/DataStructures`)** – Keep in-memory copies of frequently accessed records. The project uses AVL trees for ordered data and hash tables for ID-based lookups, managed through `SnapshotCache<T>` and `WriteLock`.
+- **Security (`TvProgrammeSchedule.Core/Security`)** – Contains password hashing, password and username validation, and the `.env` loader. Passwords are stored as hashes rather than plain text.
+- **Catalogue integrations (`TvProgrammeSchedule.Core/Api` and `Services`)** – Handles TMDB requests, versioned catalogue manifests, imports and the optional Gemini-powered import agent.
+- **Setup (`TvProgrammeSchedule.Setup`)** – A command-line entry point for validating tokens, previewing imports, seeding manifests and refreshing ratings. It reuses the Core services rather than implementing a separate set of catalogue rules.
+- **Tests (`TvProgrammeSchedule.Tests`)** – Exercises the Core logic, data structures, validation, authentication, scheduling rules and catalogue workflows using MSTest and test doubles where appropriate.
 
 ### In-memory data structures
 
-Each service keeps a copy of its table in memory and serves reads from it. Changes go to SQL first and then update the copy.
+The services keep a snapshot of frequently used records in memory. This reduces repeated database reads, while SQL Server remains the source of truth for saved data. A successful write is committed to SQL before the in-memory copy is updated.
 
-| Data | Structure | Why |
+| Data | Structure | Why it is used |
 | --- | --- | --- |
-| Broadcasts | `ScheduleAvlTree`, a self-balancing binary search tree sorted by **channel, then start date-time**, plus an ID hash table | A channel's day is one short walk through the tree, and the overlap check only has to look at one neighbouring broadcast |
-| Programmes | `ProgrammeAvlTree`, an AVL tree keyed by ID | Ordered, balanced lookups |
-| Channels, genres, series, users | Hash tables with separate chaining, built on `IntHashTable` | O(1) lookup by ID |
+| Broadcasts | `ScheduleAvlTree`, ordered by channel and start date-time, plus an ID hash table | Supports ordered schedule lookups and efficient checks around a proposed broadcast slot. |
+| Programmes | `ProgrammeAvlTree`, keyed by ID | Keeps programme lookups balanced as the catalogue grows. |
+| Channels, genres, series and users | Hash tables with separate chaining, built on `IntHashTable` | Provides direct lookup by record ID. |
 
-All of them sit inside a **`SnapshotCache<T>`**, which owns two locks:
+Each structure is managed through `SnapshotCache<T>`, which coordinates reloads and writes. Its `SemaphoreSlim` gate allows only one change or reload at a time, including the database operation. A separate `WriteLock` protects the in-memory table: multiple readers can access it together, while a writer gets exclusive access. That table lock is held only briefly and is not held across an `await`.
 
-- a **gate** (`SemaphoreSlim`) so only one change or reload runs at a time, held across the database work, and
-- a **`WriteLock`** (many readers or one writer, waiting writers first) held only for an instant and never across an `await`.
+The lock order is always the cache gate followed by the table lock. Callers receive copies of records rather than references to objects inside the shared cache. If a refresh fails, the previous snapshot is retained. If SQL has accepted a change but the cache cannot be refreshed, the cache is discarded and rebuilt on the next read.
 
-The lock order is always gate, then table lock, so deadlocks cannot happen; calling a write from inside a write throws immediately instead of hanging. Callers always receive **copies**, never references into the shared table. The schedule additionally uses the SQL Server application lock described in [section 14](#14-scheduling-rules-and-data-rules) so that several PCs cooperate.
-
-If a cache refresh fails, the previous data is kept. If SQL saved a change but reading it back failed, the cache is discarded and reloaded on the next read.
-
+The in-memory cache belongs to one running application instance. To prevent two users on different computers from booking the same slot at the same time, schedule changes also use a SQL Server application lock, as described in [section 14](#14-scheduling-rules-and-data-rules).
 ---
 
 ## 17. Project structure
@@ -779,7 +816,7 @@ Authentication, lockout and password hashing; user, role and permission rules; t
 - **Role checks** run in the service layer as well as in the UI, so hiding a button is not the only protection.
 - **Secrets** (`.env`, API keys) stay on your computer. The AI run log holds no keys or tokens. Treat anything you paste into the AI description box as sent to Google.
 - **Database errors** are translated into plain messages; provider text is never shown in dialogs.
-- **The Tommy account** is a shared demo Admin for coursework testing. Do not reuse it or its password anywhere real, and change its password if the app is ever used beyond testing.
+- **The Tommy account** (`Tommy` / `12345678`) is a shared demo Admin for coursework testing only. Do not reuse it or its password anywhere real. If the application is ever used beyond testing, replace the demo account and its credentials.
 - **LocalDB connection** uses Windows integrated security with `TrustServerCertificate=True`, appropriate for a local development database only.
 
 ---
