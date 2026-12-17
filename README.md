@@ -4,11 +4,34 @@
 
 The catalogue can be filled automatically from [TMDB](https://www.themoviedb.org/) (The Movie Database), either from a fixed, versioned list of titles or by an optional **Gemini AI agent** that turns a plain-English request such as "10 anime films rated 7+" into a reviewed import proposal.
 
+---
 
+## Project links
+
+- **GitHub repository:** [View the source code](https://github.com/jasveerp24/TvProgrammeSchedule)
+- **GitHub commit history:** [View project commits](https://github.com/jasveerp24/TvProgrammeSchedule/commits/main/)
+- **Azure DevOps project:** [Open project overview](https://dev.azure.com/TvProgrammeSchedulingSystem/TV%20Programme%20Scheduling%20System/)
+- **Work items:** [View recently updated work items](https://dev.azure.com/TvProgrammeSchedulingSystem/TV%20Programme%20Scheduling%20System/_workitems/recentlyupdated/)
+- **Boards:** [View the Stories board](https://dev.azure.com/TvProgrammeSchedulingSystem/TV%20Programme%20Scheduling%20System/_boards/board/t/TV%20Programme%20Scheduling%20System%20Team/Stories)
+- **Backlog:** [View the Stories backlog](https://dev.azure.com/TvProgrammeSchedulingSystem/TV%20Programme%20Scheduling%20System/_backlogs/backlog/TV%20Programme%20Scheduling%20System%20Team/Stories)
+
+To link to an individual GitHub commit, replace `COMMIT_ID` with the commit's full or abbreviated hash:
+
+```markdown
+[View this commit](https://github.com/jasveerp24/TvProgrammeSchedule/commit/COMMIT_ID)
+```
+
+For example, a commit with the hash `a1b2c3d` would use:
+
+```markdown
+[View this commit](https://github.com/jasveerp24/TvProgrammeSchedule/commit/a1b2c3d)
+```
 
 ---
 
-## Table of contents
+## Contents
+
+**Getting started:** [Setup, API keys, database and tests](#start-here-setup-api-keys-database-and-tests)
 
 1. [Features](#1-features)
 2. [Quick start](#2-quick-start)
@@ -33,6 +56,176 @@ The catalogue can be filled automatically from [TMDB](https://www.themoviedb.org
 21. [Security notes](#21-security-notes)
 22. [Team](#team)
 23. [Acknowledgements and data attribution](#acknowledgements-and-data-attribution)
+
+---
+
+## Start here: setup, API keys, database, and tests
+
+Follow this section when setting up ChannelGuru on a new Windows PC. The detailed explanations are linked throughout and remain in their relevant sections below.
+
+### 1. Install the prerequisites
+
+Install or make sure you have:
+
+- **Windows 10 or 11** (the application uses Windows Forms).
+- **.NET 10 SDK**.
+- **Git**.
+- **SQL Server Express LocalDB**.
+- **`sqlcmd`** or SQL Server Management Studio (SSMS), to create the database.
+- Internet access for TMDB imports, artwork downloads, and optional Gemini features.
+
+Check the command-line tools in PowerShell:
+
+```powershell
+dotnet --version
+git --version
+sqllocaldb versions
+sqlcmd -?
+```
+
+The .NET version should be 10.x. If `sqlcmd` is missing, install it with `winget install Microsoft.Sqlcmd`. See [What you need installed](#3-what-you-need-installed) for more detail.
+
+### 2. Download the project and build it
+
+Run these commands in PowerShell:
+
+```powershell
+git clone https://github.com/jasveerp24/TvProgrammeSchedule.git
+cd TvProgrammeSchedule
+git switch main
+dotnet restore TvProgrammeSchedule.slnx
+dotnet build TvProgrammeSchedule.slnx
+```
+
+Run all commands in this README from the repository root (the folder containing `TvProgrammeSchedule.slnx`), unless stated otherwise.
+
+### 3. Configure the external APIs
+
+ChannelGuru uses two external services for catalogue features. **TMDB is required for imports and artwork/rating refreshes. Gemini is optional** and is only needed for the AI-assisted import functions. Normal scheduling and local catalogue management do not require either API key.
+
+**TMDB Read Access Token (required for TMDB imports):**
+
+1. Create an account at [TMDB](https://www.themoviedb.org/signup) and verify your email.
+2. Open [TMDB API settings](https://www.themoviedb.org/settings/api) and request API access.
+3. Copy the long **API Read Access Token** (it starts with `eyJ`). Do not use the shorter API Key.
+
+**Gemini API key (optional):**
+
+1. Open [Google AI Studio API keys](https://aistudio.google.com/apikey).
+2. Create an API key and copy it. The free tier has usage limits; no Gemini key is needed for **Run without AI**.
+
+**Create the local `.env` file:**
+
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
+
+Add your own values after the equals signs, without quotation marks:
+
+```ini
+TMDB_READ_ACCESS_TOKEN=your-tmdb-read-access-token
+GEMINI_API_KEY=your-gemini-api-key
+```
+
+If you do not plan to use the AI agent, leave `GEMINI_API_KEY` blank. Keep `.env` local: never commit it, share it, or paste API keys into screenshots or chat. Check that Git ignores it:
+
+```powershell
+git check-ignore -v .env
+git status
+```
+
+The `.env` file is read when the application starts, so restart the app after changing a key. See [API keys and the .env file](#8-api-keys-and-the-env-file) for model settings, token behaviour, and further details.
+
+### 4. Start LocalDB and create the database
+
+Start the default LocalDB instance:
+
+```powershell
+sqllocaldb info MSSQLLocalDB
+sqllocaldb start MSSQLLocalDB
+```
+
+If the instance does not exist, create it first:
+
+```powershell
+sqllocaldb create MSSQLLocalDB
+sqllocaldb start MSSQLLocalDB
+```
+
+Create the application database by running the supplied SQL script once on a new install:
+
+```powershell
+sqlcmd -S "(localdb)\MSSQLLocalDB" -E -i "TvProgrammeSchedule.Core\Data\TvProgrammeSchedulingSystem.sql"
+```
+
+The script creates `TvProgrammeSchedulingSystem`, its tables and indexes, sample records, and the demo Admin account. It is designed for a new, empty database; do not rerun it against an existing populated database. See [Create the database](#6-create-the-database) for the SSMS method and reset instructions.
+
+**Team setup warning:** check the local connection configuration before using the Setup console tool. The current `appsettings.Local.json` may contain a team member's machine-specific SQL Server name and can override the normal setting. Follow [Connection string and configuration files](#7-connection-string-and-configuration-files); do not commit your machine-specific connection string.
+
+### 5. Run the automated tests
+
+From the repository root, run:
+
+```powershell
+dotnet test
+```
+
+This runs the automated MSTest suite that does not require live network services or API keys. Tests needing live Gemini, live TMDB, or SQL Server are skipped unless explicitly enabled. To run those optional groups, set the relevant environment variable in the same PowerShell window first:
+
+```powershell
+# Optional: live Gemini tests (uses your Gemini key and quota)
+$env:RUN_LIVE_GEMINI = "1"
+
+# Optional: live TMDB tests (uses your TMDB token)
+$env:RUN_LIVE_TMDB = "1"
+
+# Optional: SQL Server integration tests (use a dedicated test database)
+$env:TVSCHEDULE_TEST_SQLSERVER = "Server=(localdb)\MSSQLLocalDB;Database=ChannelGuruTest;Integrated Security=True;TrustServerCertificate=True"
+
+dotnet test
+```
+
+Use a separate test database such as `ChannelGuruTest`. **Never point the test setting at `TvProgrammeSchedulingSystem` or `master`**, because integration tests create and modify test data. To run a specific test group:
+
+```powershell
+dotnet test TvProgrammeSchedule.Tests --filter "FullyQualifiedName~AgentImportEndToEndTests"
+```
+
+The environment variables only apply to the current PowerShell window. Live tests may consume API quota or take longer. See [Run the tests](#19-run-the-tests) for the test categories and further notes.
+
+### 6. Launch and sign in
+
+```powershell
+dotnet run --project TvProgrammeSchedule.WinForms
+```
+
+Alternatively, open `TvProgrammeSchedule.slnx` in Visual Studio, set `TvProgrammeSchedule.WinForms` as the startup project, and press F5.
+
+Use the local demonstration account created by the SQL script:
+
+| Username | Password | Role |
+| --- | --- | --- |
+| `Tommy` | `12345678` | Admin |
+
+This shared account is for coursework demonstration and local testing only. Do not reuse these credentials outside this project or in a real deployment.
+
+### 7. Optional: populate the catalogue
+
+After configuring the TMDB token, validate it and check the supplied sample manifest before importing:
+
+```powershell
+dotnet run --project TvProgrammeSchedule.Setup -- --validate-token
+dotnet run --project TvProgrammeSchedule.Setup -- --seed-status CatalogueManifests\channelguru-sample-v1.json
+```
+
+To import the sample catalogue, run:
+
+```powershell
+dotnet run --project TvProgrammeSchedule.Setup -- --seed CatalogueManifests\channelguru-sample-v1.json
+```
+
+Review the summary and type `IMPORT` when prompted. Alternatively, use **Catalogue Manager → Import Agent** in the app. The AI-assisted option requires the Gemini key; **Run without AI** does not. Imports do not overwrite existing records. See [Fill the catalogue](#11-fill-the-catalogue) for the full and sample manifests and the in-app workflow.
 
 ---
 
@@ -76,7 +269,7 @@ The catalogue can be filled automatically from [TMDB](https://www.themoviedb.org
 
 ## 2. Quick start
 
-If you already have the tools in [section 3](#3-what-you-need-installed), the whole setup is these commands, run from the repository root in PowerShell:
+For the complete first-time setup (including API keys, database creation and tests), follow [Start here](#start-here-setup-api-keys-database-and-tests). If you already have the tools in [section 3](#3-what-you-need-installed), the short setup is these commands, run from the repository root in PowerShell:
 
 ```powershell
 git clone https://github.com/jasveerp24/TvProgrammeSchedule.git
@@ -93,7 +286,13 @@ notepad .env        # paste your Gemini key (optional) and TMDB token
 dotnet run --project TvProgrammeSchedule.WinForms
 ```
 
-Sign in as **Tommy** (the demo Admin created by the SQL script). Ask the team for the password; it is not stored in the repository.
+Sign in with the demo Admin account created by the SQL script:
+
+| Username | Password | Role |
+| --- | --- | --- |
+| `Tommy` | `12345678` | Admin |
+
+This is a shared coursework account for local demonstration and testing only. Do not use these credentials for a real deployment or any other system. The password is stored in the SQL script as a PBKDF2-SHA256 hash, not as plain text.
 
 The rest of this document explains each step, how the app works, and what to do when something goes wrong.
 
@@ -272,8 +471,8 @@ The repository root has `.env.example`:
 GEMINI_API_KEY=
 TMDB_READ_ACCESS_TOKEN=
 
-# Optional. Leave blank to retain the original model and default reasoning.
-GEMINI_MODEL=
+# Optional Gemini configuration. This project uses the Lite model for team testing.
+GEMINI_MODEL=gemini-3.5-flash-lite
 GEMINI_REASONING_EFFORT=
 ```
 
@@ -304,7 +503,7 @@ GEMINI_REASONING_EFFORT=
 | --- | --- | --- |
 | `GEMINI_API_KEY` | Your Gemini API key | none (AI agent disabled) |
 | `TMDB_READ_ACCESS_TOKEN` | Your TMDB API Read Access Token | none (imports unavailable) |
-| `GEMINI_MODEL` | Gemini model name | `gemini-3.5-flash` |
+| `GEMINI_MODEL` | Gemini model name. The team configuration uses `gemini-3.5-flash-lite`; leave it blank to use the code default. | `gemini-3.5-flash` |
 | `GEMINI_REASONING_EFFORT` | Blank, or `low`. Any other value makes the agent stop with an error. | blank |
 
 Leave the two optional settings blank unless you have a reason to change them.
@@ -340,7 +539,7 @@ dotnet run --project TvProgrammeSchedule.WinForms
 
 ### Signing in
 
-- Sign in as the demo Admin **Tommy**, created by the SQL script. The team shares the password separately; it is not stored in the repository.
+- For the coursework demo, sign in with username **Tommy** and password **`12345678`**. This is the Admin account inserted by the SQL script. It is intended for local testing only; do not reuse it outside the project.
 - After **3 wrong passwords in a row**, that username is locked for **30 seconds**, even for the correct password. The lock is kept in memory, so closing the app clears it.
 - After sign-in you land on the page you chose as your default landing page (Home by default).
 
@@ -504,6 +703,29 @@ If Gemini is rate-limited, over quota or temporarily unavailable (HTTP 503), the
 
 ---
 
+### Optional Developer Utility — Catalogue Setup
+
+The `TvProgrammeSchedule.Setup` project is a standalone console utility for catalogue preparation, maintenance and performance evaluation.
+
+It supports:
+
+- Importing predefined TMDB catalogue datasets.
+- Creating and validating catalogue manifests.
+- Checking dataset installation status.
+- Refreshing TMDB audience ratings.
+- Validating TMDB API credentials.
+- Comparing sequential and parallel API retrieval performance.
+
+The Setup project shares the application's Core services but runs independently of the Windows Forms application.
+
+**Running Setup is not required to use ChannelGuru.** Administrators can import and manage catalogue records through the integrated Catalogue Manager, with or without AI assistance.
+
+To preview a catalogue using the optional utility, run this command from the repository root:
+
+```powershell
+dotnet run --project TvProgrammeSchedule.Setup -- --preview
+```
+
 ## 13. Setup tool command reference
 
 Run from the repository root:
@@ -619,51 +841,82 @@ Design decisions worth knowing:
 
 ## 16. Architecture
 
-```
-┌──────────────────────────────┐   ┌──────────────────────────────┐
-│  TvProgrammeSchedule.WinForms │   │  TvProgrammeSchedule.Setup   │
-│  (forms, artwork, settings)   │   │  (console: manifests/seeding)│
-└───────────────┬──────────────┘   └───────────────┬──────────────┘
-                │                                  │
-                └────────────────┬─────────────────┘
-                                 ▼
-              ┌──────────────────────────────────────┐
-              │        TvProgrammeSchedule.Core        │
-              │  Services  ·  Data structures  ·  EF   │
-              │  Security  ·  TMDB client  ·  AI agent │
-              └─────────┬───────────────┬─────────────┘
-                        ▼               ▼
-                 SQL Server LocalDB   TMDB API / Gemini API
+The solution is split into four projects. The WinForms application is the part users interact with, while the Setup project provides a separate way to load a catalogue. Both use the Core project for the rules and operations they share. The Tests project checks those rules without needing to launch the desktop interface.
+
+The main connections are shown below. The external services are only needed for catalogue and artwork features; normal scheduling and catalogue management use the local SQL Server database.
+
+```mermaid
+flowchart TB
+    subgraph Apps[Application entry points]
+        UI[WinForms desktop app
+Screens, forms and user settings]
+        Setup[Setup console app
+Manifest preview and catalogue seeding]
+    end
+
+    subgraph Core[TvProgrammeSchedule.Core]
+        Services[Services
+Validation, permissions and workflows]
+        Data[Data access
+EF Core, repositories and SQL helpers]
+        Cache[In-memory data structures
+AVL trees, hash tables and snapshot cache]
+        Security[Security
+Password hashing, validation and .env loading]
+        Integrations[Catalogue integrations
+TMDB client, manifests and Gemini agent]
+    end
+
+    DB[(SQL Server LocalDB
+TvProgrammeSchedulingSystem)]
+    TMDB[TMDB API]
+    Gemini[Google Gemini API]
+    Tests[Automated MSTest project]
+
+    UI --> Services
+    Setup --> Services
+    Services --> Data
+    Services <--> Cache
+    Services --> Security
+    Services --> Integrations
+    Data <--> DB
+    Integrations --> TMDB
+    Integrations --> Gemini
+    Tests -. tests Core behaviour .-> Services
 ```
 
-### Layers
+### How a request moves through the application
 
-- **Presentation (`WinForms`)**: forms and custom-drawn controls. It checks `Permissions` before showing or enabling actions and never talks to SQL directly.
-- **Services (`Core/Services`)**: one service per area (`ScheduleService`, `ProgrammeService`, `SeriesService`, `GenreService`, `ChannelService`, `UserService`, `AuthenticationService`, plus the TMDB and agent services). Services validate input, enforce permissions and talk to the database through EF Core.
-- **Data (`Core/Data`)**: the `TvScheduleContext` EF Core context, the user repository, database-error helpers and the schedule lock.
-- **Data structures (`Core/DataStructures`)**: hand-written in-memory structures that cache the data for fast reads.
-- **Security (`Core/Security`)**: password hashing, password and username validation, and the `.env` loader.
-- **TMDB and AI (`Core/Api`, `Core/Services`)**: the TMDB client, dataset manifests, import services and the Gemini agent.
+When someone uses a screen in the WinForms application, the form passes the requested operation to the relevant Core service. The service checks the input and the user's permissions, applies the business rules, and then uses the data layer to read or update SQL Server. The forms do not issue SQL commands themselves. This keeps the same rules in place whether an operation starts in the desktop app or in the Setup tool.
+
+For reads, services can use their in-memory snapshot instead of querying SQL for every request. When data changes, the database is updated first and the cache is then refreshed. The database remains the persistent source of truth; the cache is there to make common lookups quicker.
+
+### Main responsibilities
+
+- **WinForms (`TvProgrammeSchedule.WinForms`)** – Provides the login window, dashboard, schedule timeline, catalogue pages, administration screens and settings. It handles presentation and user interaction, then calls Core services. It does not access SQL directly.
+- **Services (`TvProgrammeSchedule.Core/Services`)** – Coordinate the application operations. Services such as `ScheduleService`, `ProgrammeService`, `SeriesService`, `GenreService`, `ChannelService` and `UserService` validate requests, enforce permissions and apply the scheduling and catalogue rules.
+- **Data access (`TvProgrammeSchedule.Core/Data`)** – Uses the `TvScheduleContext` Entity Framework Core context, repositories and database helpers to communicate with SQL Server. The schedule lock is also handled here so concurrent schedule changes are coordinated by the database.
+- **Data structures (`TvProgrammeSchedule.Core/DataStructures`)** – Keep in-memory copies of frequently accessed records. The project uses AVL trees for ordered data and hash tables for ID-based lookups, managed through `SnapshotCache<T>` and `WriteLock`.
+- **Security (`TvProgrammeSchedule.Core/Security`)** – Contains password hashing, password and username validation, and the `.env` loader. Passwords are stored as hashes rather than plain text.
+- **Catalogue integrations (`TvProgrammeSchedule.Core/Api` and `Services`)** – Handles TMDB requests, versioned catalogue manifests, imports and the optional Gemini-powered import agent.
+- **Setup (`TvProgrammeSchedule.Setup`)** – A command-line entry point for validating tokens, previewing imports, seeding manifests and refreshing ratings. It reuses the Core services rather than implementing a separate set of catalogue rules.
+- **Tests (`TvProgrammeSchedule.Tests`)** – Exercises the Core logic, data structures, validation, authentication, scheduling rules and catalogue workflows using MSTest and test doubles where appropriate.
 
 ### In-memory data structures
 
-Each service keeps a copy of its table in memory and serves reads from it. Changes go to SQL first and then update the copy.
+The services keep a snapshot of frequently used records in memory. This reduces repeated database reads, while SQL Server remains the source of truth for saved data. A successful write is committed to SQL before the in-memory copy is updated.
 
-| Data | Structure | Why |
+| Data | Structure | Why it is used |
 | --- | --- | --- |
-| Broadcasts | `ScheduleAvlTree`, a self-balancing binary search tree sorted by **channel, then start date-time**, plus an ID hash table | A channel's day is one short walk through the tree, and the overlap check only has to look at one neighbouring broadcast |
-| Programmes | `ProgrammeAvlTree`, an AVL tree keyed by ID | Ordered, balanced lookups |
-| Channels, genres, series, users | Hash tables with separate chaining, built on `IntHashTable` | O(1) lookup by ID |
+| Broadcasts | `ScheduleAvlTree`, ordered by channel and start date-time, plus an ID hash table | Supports ordered schedule lookups and efficient checks around a proposed broadcast slot. |
+| Programmes | `ProgrammeAvlTree`, keyed by ID | Keeps programme lookups balanced as the catalogue grows. |
+| Channels, genres, series and users | Hash tables with separate chaining, built on `IntHashTable` | Provides direct lookup by record ID. |
 
-All of them sit inside a **`SnapshotCache<T>`**, which owns two locks:
+Each structure is managed through `SnapshotCache<T>`, which coordinates reloads and writes. Its `SemaphoreSlim` gate allows only one change or reload at a time, including the database operation. A separate `WriteLock` protects the in-memory table: multiple readers can access it together, while a writer gets exclusive access. That table lock is held only briefly and is not held across an `await`.
 
-- a **gate** (`SemaphoreSlim`) so only one change or reload runs at a time, held across the database work, and
-- a **`WriteLock`** (many readers or one writer, waiting writers first) held only for an instant and never across an `await`.
+The lock order is always the cache gate followed by the table lock. Callers receive copies of records rather than references to objects inside the shared cache. If a refresh fails, the previous snapshot is retained. If SQL has accepted a change but the cache cannot be refreshed, the cache is discarded and rebuilt on the next read.
 
-The lock order is always gate, then table lock, so deadlocks cannot happen; calling a write from inside a write throws immediately instead of hanging. Callers always receive **copies**, never references into the shared table. The schedule additionally uses the SQL Server application lock described in [section 14](#14-scheduling-rules-and-data-rules) so that several PCs cooperate.
-
-If a cache refresh fails, the previous data is kept. If SQL saved a change but reading it back failed, the cache is discarded and reloaded on the next read.
-
+The in-memory cache belongs to one running application instance. To prevent two users on different computers from booking the same slot at the same time, schedule changes also use a SQL Server application lock, as described in [section 14](#14-scheduling-rules-and-data-rules).
 ---
 
 ## 17. Project structure
@@ -779,7 +1032,7 @@ Authentication, lockout and password hashing; user, role and permission rules; t
 - **Role checks** run in the service layer as well as in the UI, so hiding a button is not the only protection.
 - **Secrets** (`.env`, API keys) stay on your computer. The AI run log holds no keys or tokens. Treat anything you paste into the AI description box as sent to Google.
 - **Database errors** are translated into plain messages; provider text is never shown in dialogs.
-- **The Tommy account** is a shared demo Admin for coursework testing. Do not reuse it or its password anywhere real, and change its password if the app is ever used beyond testing.
+- **The Tommy account** (`Tommy` / `12345678`) is a shared demo Admin for coursework testing only. Do not reuse it or its password anywhere real. If the application is ever used beyond testing, replace the demo account and its credentials.
 - **LocalDB connection** uses Windows integrated security with `TrustServerCertificate=True`, appropriate for a local development database only.
 
 ---
