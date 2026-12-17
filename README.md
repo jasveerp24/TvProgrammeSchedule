@@ -6,6 +6,29 @@ The catalogue can be filled automatically from [TMDB](https://www.themoviedb.org
 
 ---
 
+## Project links
+
+- **GitHub repository:** [View the source code](https://github.com/jasveerp24/TvProgrammeSchedule)
+- **GitHub commit history:** [View project commits](https://github.com/jasveerp24/TvProgrammeSchedule/commits/main/)
+- **Azure DevOps project:** [Open project overview](https://dev.azure.com/TvProgrammeSchedulingSystem/TV%20Programme%20Scheduling%20System/)
+- **Work items:** [View recently updated work items](https://dev.azure.com/TvProgrammeSchedulingSystem/TV%20Programme%20Scheduling%20System/_workitems/recentlyupdated/)
+- **Boards:** [View the Stories board](https://dev.azure.com/TvProgrammeSchedulingSystem/TV%20Programme%20Scheduling%20System/_boards/board/t/TV%20Programme%20Scheduling%20System%20Team/Stories)
+- **Backlog:** [View the Stories backlog](https://dev.azure.com/TvProgrammeSchedulingSystem/TV%20Programme%20Scheduling%20System/_backlogs/backlog/TV%20Programme%20Scheduling%20System%20Team/Stories)
+
+To link to an individual GitHub commit, replace `COMMIT_ID` with the commit's full or abbreviated hash:
+
+```markdown
+[View this commit](https://github.com/jasveerp24/TvProgrammeSchedule/commit/COMMIT_ID)
+```
+
+For example, a commit with the hash `a1b2c3d` would use:
+
+```markdown
+[View this commit](https://github.com/jasveerp24/TvProgrammeSchedule/commit/a1b2c3d)
+```
+
+---
+
 ## Contents
 
 **Getting started:** [Setup, API keys, database and tests](#start-here-setup-api-keys-database-and-tests)
@@ -679,6 +702,29 @@ The agent is deliberately constrained so that it can propose but never act on it
 If Gemini is rate-limited, over quota or temporarily unavailable (HTTP 503), the tab tells you and you can use **Run without AI**.
 
 ---
+
+### Optional Developer Utility — Catalogue Setup
+
+The `TvProgrammeSchedule.Setup` project is a standalone console utility for catalogue preparation, maintenance and performance evaluation.
+
+It supports:
+
+- Importing predefined TMDB catalogue datasets.
+- Creating and validating catalogue manifests.
+- Checking dataset installation status.
+- Refreshing TMDB audience ratings.
+- Validating TMDB API credentials.
+- Comparing sequential and parallel API retrieval performance.
+
+The Setup project shares the application's Core services but runs independently of the Windows Forms application.
+
+**Running Setup is not required to use ChannelGuru.** Administrators can import and manage catalogue records through the integrated Catalogue Manager, with or without AI assistance.
+
+To preview a catalogue using the optional utility, run this command from the repository root:
+
+```powershell
+dotnet run --project TvProgrammeSchedule.Setup -- --preview
+```
 
 ## 13. Setup tool command reference
 
