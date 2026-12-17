@@ -4,11 +4,11 @@
 
 The catalogue can be filled automatically from [TMDB](https://www.themoviedb.org/) (The Movie Database), either from a fixed, versioned list of titles or by an optional **Gemini AI agent** that turns a plain-English request such as "10 anime films rated 7+" into a reviewed import proposal.
 
-
-
 ---
 
-## Table of contents
+## Contents
+
+**Getting started:** [Setup, API keys, database and tests](#start-here-setup-api-keys-database-and-tests)
 
 1. [Features](#1-features)
 2. [Quick start](#2-quick-start)
@@ -33,6 +33,176 @@ The catalogue can be filled automatically from [TMDB](https://www.themoviedb.org
 21. [Security notes](#21-security-notes)
 22. [Team](#team)
 23. [Acknowledgements and data attribution](#acknowledgements-and-data-attribution)
+
+---
+
+## Start here: setup, API keys, database, and tests
+
+Follow this section when setting up ChannelGuru on a new Windows PC. The detailed explanations are linked throughout and remain in their relevant sections below.
+
+### 1. Install the prerequisites
+
+Install or make sure you have:
+
+- **Windows 10 or 11** (the application uses Windows Forms).
+- **.NET 10 SDK**.
+- **Git**.
+- **SQL Server Express LocalDB**.
+- **`sqlcmd`** or SQL Server Management Studio (SSMS), to create the database.
+- Internet access for TMDB imports, artwork downloads, and optional Gemini features.
+
+Check the command-line tools in PowerShell:
+
+```powershell
+dotnet --version
+git --version
+sqllocaldb versions
+sqlcmd -?
+```
+
+The .NET version should be 10.x. If `sqlcmd` is missing, install it with `winget install Microsoft.Sqlcmd`. See [What you need installed](#3-what-you-need-installed) for more detail.
+
+### 2. Download the project and build it
+
+Run these commands in PowerShell:
+
+```powershell
+git clone https://github.com/jasveerp24/TvProgrammeSchedule.git
+cd TvProgrammeSchedule
+git switch main
+dotnet restore TvProgrammeSchedule.slnx
+dotnet build TvProgrammeSchedule.slnx
+```
+
+Run all commands in this README from the repository root (the folder containing `TvProgrammeSchedule.slnx`), unless stated otherwise.
+
+### 3. Configure the external APIs
+
+ChannelGuru uses two external services for catalogue features. **TMDB is required for imports and artwork/rating refreshes. Gemini is optional** and is only needed for the AI-assisted import functions. Normal scheduling and local catalogue management do not require either API key.
+
+**TMDB Read Access Token (required for TMDB imports):**
+
+1. Create an account at [TMDB](https://www.themoviedb.org/signup) and verify your email.
+2. Open [TMDB API settings](https://www.themoviedb.org/settings/api) and request API access.
+3. Copy the long **API Read Access Token** (it starts with `eyJ`). Do not use the shorter API Key.
+
+**Gemini API key (optional):**
+
+1. Open [Google AI Studio API keys](https://aistudio.google.com/apikey).
+2. Create an API key and copy it. The free tier has usage limits; no Gemini key is needed for **Run without AI**.
+
+**Create the local `.env` file:**
+
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
+
+Add your own values after the equals signs, without quotation marks:
+
+```ini
+TMDB_READ_ACCESS_TOKEN=your-tmdb-read-access-token
+GEMINI_API_KEY=your-gemini-api-key
+```
+
+If you do not plan to use the AI agent, leave `GEMINI_API_KEY` blank. Keep `.env` local: never commit it, share it, or paste API keys into screenshots or chat. Check that Git ignores it:
+
+```powershell
+git check-ignore -v .env
+git status
+```
+
+The `.env` file is read when the application starts, so restart the app after changing a key. See [API keys and the .env file](#8-api-keys-and-the-env-file) for model settings, token behaviour, and further details.
+
+### 4. Start LocalDB and create the database
+
+Start the default LocalDB instance:
+
+```powershell
+sqllocaldb info MSSQLLocalDB
+sqllocaldb start MSSQLLocalDB
+```
+
+If the instance does not exist, create it first:
+
+```powershell
+sqllocaldb create MSSQLLocalDB
+sqllocaldb start MSSQLLocalDB
+```
+
+Create the application database by running the supplied SQL script once on a new install:
+
+```powershell
+sqlcmd -S "(localdb)\MSSQLLocalDB" -E -i "TvProgrammeSchedule.Core\Data\TvProgrammeSchedulingSystem.sql"
+```
+
+The script creates `TvProgrammeSchedulingSystem`, its tables and indexes, sample records, and the demo Admin account. It is designed for a new, empty database; do not rerun it against an existing populated database. See [Create the database](#6-create-the-database) for the SSMS method and reset instructions.
+
+**Team setup warning:** check the local connection configuration before using the Setup console tool. The current `appsettings.Local.json` may contain a team member's machine-specific SQL Server name and can override the normal setting. Follow [Connection string and configuration files](#7-connection-string-and-configuration-files); do not commit your machine-specific connection string.
+
+### 5. Run the automated tests
+
+From the repository root, run:
+
+```powershell
+dotnet test
+```
+
+This runs the automated MSTest suite that does not require live network services or API keys. Tests needing live Gemini, live TMDB, or SQL Server are skipped unless explicitly enabled. To run those optional groups, set the relevant environment variable in the same PowerShell window first:
+
+```powershell
+# Optional: live Gemini tests (uses your Gemini key and quota)
+$env:RUN_LIVE_GEMINI = "1"
+
+# Optional: live TMDB tests (uses your TMDB token)
+$env:RUN_LIVE_TMDB = "1"
+
+# Optional: SQL Server integration tests (use a dedicated test database)
+$env:TVSCHEDULE_TEST_SQLSERVER = "Server=(localdb)\MSSQLLocalDB;Database=ChannelGuruTest;Integrated Security=True;TrustServerCertificate=True"
+
+dotnet test
+```
+
+Use a separate test database such as `ChannelGuruTest`. **Never point the test setting at `TvProgrammeSchedulingSystem` or `master`**, because integration tests create and modify test data. To run a specific test group:
+
+```powershell
+dotnet test TvProgrammeSchedule.Tests --filter "FullyQualifiedName~AgentImportEndToEndTests"
+```
+
+The environment variables only apply to the current PowerShell window. Live tests may consume API quota or take longer. See [Run the tests](#19-run-the-tests) for the test categories and further notes.
+
+### 6. Launch and sign in
+
+```powershell
+dotnet run --project TvProgrammeSchedule.WinForms
+```
+
+Alternatively, open `TvProgrammeSchedule.slnx` in Visual Studio, set `TvProgrammeSchedule.WinForms` as the startup project, and press F5.
+
+Use the local demonstration account created by the SQL script:
+
+| Username | Password | Role |
+| --- | --- | --- |
+| `Tommy` | `12345678` | Admin |
+
+This shared account is for coursework demonstration and local testing only. Do not reuse these credentials outside this project or in a real deployment.
+
+### 7. Optional: populate the catalogue
+
+After configuring the TMDB token, validate it and check the supplied sample manifest before importing:
+
+```powershell
+dotnet run --project TvProgrammeSchedule.Setup -- --validate-token
+dotnet run --project TvProgrammeSchedule.Setup -- --seed-status CatalogueManifests\channelguru-sample-v1.json
+```
+
+To import the sample catalogue, run:
+
+```powershell
+dotnet run --project TvProgrammeSchedule.Setup -- --seed CatalogueManifests\channelguru-sample-v1.json
+```
+
+Review the summary and type `IMPORT` when prompted. Alternatively, use **Catalogue Manager → Import Agent** in the app. The AI-assisted option requires the Gemini key; **Run without AI** does not. Imports do not overwrite existing records. See [Fill the catalogue](#11-fill-the-catalogue) for the full and sample manifests and the in-app workflow.
 
 ---
 
@@ -76,7 +246,7 @@ The catalogue can be filled automatically from [TMDB](https://www.themoviedb.org
 
 ## 2. Quick start
 
-If you already have the tools in [section 3](#3-what-you-need-installed), the whole setup is these commands, run from the repository root in PowerShell:
+For the complete first-time setup (including API keys, database creation and tests), follow [Start here](#start-here-setup-api-keys-database-and-tests). If you already have the tools in [section 3](#3-what-you-need-installed), the short setup is these commands, run from the repository root in PowerShell:
 
 ```powershell
 git clone https://github.com/jasveerp24/TvProgrammeSchedule.git
